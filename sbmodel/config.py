@@ -1,0 +1,41 @@
+"""Settings. Everything can be overridden with an environment variable of the same name."""
+import os
+
+
+def _env(name, default, cast=str):
+    v = os.environ.get(name)
+    return cast(v) if v not in (None, "") else default
+
+
+DATABASE_URL = _env("DATABASE_URL", "")
+
+DATA_API = _env("PM_DATA_API", "https://data-api.polymarket.com")
+GAMMA_API = _env("PM_GAMMA_API", "https://gamma-api.polymarket.com")
+
+# Bankroll (phase 1 sizing reads these).
+BANKROLL = _env("BANKROLL", 10_000.0, float)
+UNIT = _env("UNIT", 100.0, float)
+
+# Discovery
+LEADERBOARD_BOARDS = [  # (time_period, sort_by, how many wallets)
+    ("month", "PNL", _env("LB_MONTH_PNL", 500, int)),
+    ("all", "PNL", _env("LB_ALL_PNL", 500, int)),
+    ("month", "VOLUME", _env("LB_MONTH_VOLUME", 300, int)),
+    ("week", "PNL", _env("LB_WEEK_PNL", 200, int)),
+]
+LOSER_EVENT_DAYS = _env("LOSER_EVENT_DAYS", 14, int)       # look back this far for big settled games
+LOSER_EVENTS = _env("LOSER_EVENTS", 60, int)               # how many of the biggest games to walk
+LOSER_MIN_TRADE_USDC = _env("LOSER_MIN_TRADE_USDC", 250.0, float)
+
+# Sync
+LOOKBACK_DAYS = _env("LOOKBACK_DAYS", 90, int)
+MAX_FILLS_PER_WALLET_RUN = _env("MAX_FILLS_PER_WALLET_RUN", 25_000, int)
+RUN_BUDGET_MINUTES = _env("RUN_BUDGET_MINUTES", 300, int)  # stop starting new work after this
+WORKERS = _env("WORKERS", 8, int)
+
+# Picks / scoring
+MIN_PICK_USDC = _env("MIN_PICK_USDC", 5.0, float)          # ignore dust positions
+LAG_SECONDS = _env("LAG_SECONDS", 600, int)                # our alert delay for lagged CLV
+MIN_SETTLED = _env("MIN_SETTLED", 50, int)                 # bets needed to be ranked
+SHRINK_K = _env("SHRINK_K", 150, int)                      # shrunk edge = clv * n / (n + k)
+PRICE_WINDOW_DAYS = _env("PRICE_WINDOW_DAYS", 14, int)     # price history fetched before game start

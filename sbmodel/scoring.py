@@ -1,0 +1,140 @@
+"""Nightly per-wallet scores: record, P&L, ROI, raw and lagged CLV, shrunk edge, bot flags."""
+from __future__ import annotations
+
+import logging
+import math
+import statistics
+from collections import defaultdict
+from datetime import date
+
+from psycopg.types.json import Jsonb
+
+from . import config
+
+log = logging.getLogger(__name__)
+
+EXCLUDE_FLAGS = {"arb_bot", "market_maker", "high_frequency"}
+
+
+def _mean(xs):
+    return sum(xs) / len(xs) if xs else None
+
+
+def _se(xs):
+    return statistics.stdev(xs) / math.sqrt(len(xs)) if len(xs) > 1 else None
+
+
+def score_wallet(picks: list[dict], fills_total: int, inplay_total: int, capped: bool) -> dict:
+    settled = [p for p in picks if p["settled"]]
+    clv = [p for p in picks if p["lag_clv"] is not None]
+    raw = [float(p["raw_clv"]) for p in picks if p["raw_clv"] is not None]
+    lag = [float(p["lag_clv"]) for p in clv]
+    staked = sum(float(p["buy_usdc"]) for p in settled)
+    pnl = sum(float(p["pnl"]) for p in settled)
+    wins = sum(1 for p in settled if float(p["payout"]) == 1.0)
+    pushes = sum(1 for p in settled if float(p["payout"]) == 0.5)
+    n = len(lag)
+    lag_clv = _mean(lag)
+    se = _se(lag)
+
+    flags = []
+    if picks and sum(1 for p in picks if float(p["avg_price"]) >= 0.97) / len(picks) > 0.5:
+        flags.append("arb_bot")
+    by_cond = defaultdict(int)
+    for p in picks:
+        by_cond[p["condition_id"]] += 1
+    if by_cond and sum(1 for v in by_cond.values() if v > 1) / len(by_cond) > 0.25:
+        flags.append("market_maker")
+    if fills_total and inplay_total / fills_total > 0.8:
+        flags.append("in_play")
+    if capped:
+        flags.append("high_frequency")
+
+    sports = defaultdict(list)
+    for p in picks:
+        sports[p["sport"] or "?"].append(p)
+    by_sport = {}
+    for s, ps in sports.items():
+        st = [p for p in ps if p["settled"]]
+        stk = sum(float(p["buy_usdc"]) for p in st)
+        pl = sum(float(p["pnl"]) for p in st)
+        lg = [float(p["lag_clv"]) for p in ps if p["lag_clv"] is not None]
+        by_sport[s] = {"n": len(ps), "settled": len(st), "pnl": round(pl, 2),
+                       "roi": round(pl / stk, 4) if stk else None,
+                       "lag_clv": round(_mean(lg), 3) if lg else None}
+
+    eligible = n >= config.MIN_SETTLED and not (set(flags) & EXCLUDE_FLAGS)
+    if set(flags) & EXCLUDE_FLAGS:
+        role = "excluded"
+    elif not eligible:
+        role = "thin"
+    elif se and lag_clv > se:
+        role = "tail"
+    elif se and lag_clv < -se and pnl < 0:
+        role = "fade"
+    else:
+        role = "neutral"
+
+    return {
+        "n_picks": len(picks), "n_settled": len(settled), "n_clv": n,
+        "wins": wins, "losses": len(settled) - wins - pushes, "pushes": pushes,
+        "staked": round(staked, 2), "pnl": round(pnl, 2),
+        "roi": round(pnl / staked, 5) if staked else None,
+        "raw_clv": round(_mean(raw), 4) if raw else None,
+        "lag_clv": round(lag_clv, 4) if lag_clv is not None else None,
+        "lag_clv_se": round(se, 4) if se is not None else None,
+        "shrunk_edge": round(lag_clv * n / (n + config.SHRINK_K), 4) if lag_clv is not None else None,
+        "median_stake": round(statistics.median([float(p["buy_usdc"]) for p in picks]), 2) if picks else None,
+        "by_sport": by_sport, "flags": flags, "eligible": eligible, "role": role,
+    }
+
+
+def score_all(conn, day: date | None = None) -> dict:
+    day = day or date.today()
+    picks = conn.execute(
+        """SELECT p.wallet, p.condition_id, p.avg_price, p.buy_usdc, p.pnl, p.payout, p.settled,
+                  p.raw_clv, p.lag_clv, m.sport
+           FROM picks p JOIN markets m USING (condition_id)""").fetchall()
+    by_wallet = defaultdict(list)
+    for p in picks:
+        by_wallet[p["wallet"]].append(p)
+    fills = {r["wallet"]: r for r in conn.execute(
+        """SELECT f.wallet, count(*) AS n,
+                  count(*) FILTER (WHERE f.ts >= extract(epoch FROM m.game_start)) AS inplay
+           FROM fills f JOIN markets m USING (condition_id) GROUP BY f.wallet""")}
+    capped = {r["wallet"]: r["sync_capped"] for r in conn.execute("SELECT wallet, sync_capped FROM sources")}
+    roles = defaultdict(int)
+    with conn.cursor() as cur:
+        for w, ps in by_wallet.items():
+            f = fills.get(w) or {"n": 0, "inplay": 0}
+            s = score_wallet(ps, f["n"], f["inplay"], capped.get(w, False))
+            roles[s["role"]] += 1
+            cur.execute(
+                """INSERT INTO scores (wallet, day, n_picks, n_settled, n_clv, wins, losses, pushes, staked, pnl, roi,
+                       raw_clv, lag_clv, lag_clv_se, shrunk_edge, median_stake, by_sport, flags, eligible, role)
+                   VALUES (%(wallet)s, %(day)s, %(n_picks)s, %(n_settled)s, %(n_clv)s, %(wins)s, %(losses)s,
+                       %(pushes)s, %(staked)s, %(pnl)s, %(roi)s, %(raw_clv)s, %(lag_clv)s, %(lag_clv_se)s,
+                       %(shrunk_edge)s, %(median_stake)s, %(by_sport_j)s, %(flags)s, %(eligible)s, %(role)s)
+                   ON CONFLICT (wallet, day) DO UPDATE SET
+                       n_picks=EXCLUDED.n_picks, n_settled=EXCLUDED.n_settled, n_clv=EXCLUDED.n_clv,
+                       wins=EXCLUDED.wins, losses=EXCLUDED.losses, pushes=EXCLUDED.pushes, staked=EXCLUDED.staked,
+                       pnl=EXCLUDED.pnl, roi=EXCLUDED.roi, raw_clv=EXCLUDED.raw_clv, lag_clv=EXCLUDED.lag_clv,
+                       lag_clv_se=EXCLUDED.lag_clv_se, shrunk_edge=EXCLUDED.shrunk_edge,
+                       median_stake=EXCLUDED.median_stake, by_sport=EXCLUDED.by_sport, flags=EXCLUDED.flags,
+                       eligible=EXCLUDED.eligible, role=EXCLUDED.role""",
+                {**s, "wallet": w, "day": day, "by_sport_j": Jsonb(s["by_sport"])})
+    conn.commit()
+    return dict(roles)
+
+
+LEADERBOARD_SQL = """
+SELECT s.wallet, src.name, src.x_handle, s.role, s.n_clv, s.n_settled, s.wins, s.losses, s.pushes,
+       s.staked, s.pnl, s.roi, s.raw_clv, s.lag_clv, s.lag_clv_se, s.shrunk_edge, s.median_stake, s.flags
+FROM scores s JOIN sources src USING (wallet)
+WHERE s.day = (SELECT max(day) FROM scores)
+ORDER BY s.eligible DESC, s.shrunk_edge DESC NULLS LAST
+"""
+
+
+def leaderboard(conn, limit: int = 50) -> list[dict]:
+    return conn.execute(LEADERBOARD_SQL + " LIMIT %s", (limit,)).fetchall()

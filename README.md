@@ -1,0 +1,46 @@
+# SB Model: Polymarket sports bettor tracker
+
+Phase 0/1 of the consensus betting model (paper trading only). It finds several hundred active
+Polymarket sports wallets, records every pre-game bet they make, attaches the closing price and the
+price we could still get 10 minutes after their entry, and scores each wallet every night.
+
+## What runs each night (`python -m sbmodel nightly`)
+
+1. **discover**: wallets from the sports leaderboards (month and all-time by P&L, month by volume,
+   week by P&L) plus every wallet that made a $250+ trade in the 60 biggest settled games of the last
+   14 days. The second source is how losing wallets get in; the leaderboard only shows winners.
+2. **sync**: each wallet's trades since the last run (`/v2/activity`, 90 days back on first sync).
+   Only trades on sports *games* are kept (Gamma market has a game start time). Wallets with more
+   than 25,000 trades in a run are flagged `high_frequency` (market makers and bots).
+3. **picks**: one pick per wallet per outcome token, from pre-game buys only (in-play fills are
+   counted but excluded). Stake, average price, estimated taker fee. Settled from Gamma's final
+   prices; P&L assumes the pre-game position was held to settlement, which is what we would copy.
+4. **prices**: once a game starts, one `/v2/prices-history` call per token gives the closing price
+   (last before start) and each pick's lagged price (`LAG_SECONDS`, default 600).
+   - raw CLV = close − their average entry, in points
+   - lagged CLV = close − price 10 minutes after their first entry (what we could actually copy)
+5. **score**: per wallet: record, staked, P&L, ROI, raw CLV, lagged CLV ± standard error, shrunk edge
+   = lagged CLV × n / (n + 150), median stake, by-sport breakdown, and flags (`arb_bot`,
+   `market_maker`, `in_play`, `high_frequency`). Role: `tail` (lagged CLV more than 1 SE above 0),
+   `fade` (more than 1 SE below 0 and losing money), `neutral`, `thin` (< 50 bets with CLV) or
+   `excluded` (bot flags).
+6. Pushes the source leaderboard to the Google Sheet if `GOOGLE_SERVICE_ACCOUNT_JSON` and `SHEET_ID`
+   are set.
+
+Other commands: `init-db`, `discover`, `sync`, `picks`, `score`, `report`, `validate`
+(phase 0 test: our P&L vs Polymarket's own on the same markets, for 20 wallets, should be within 2%).
+
+## Setup
+
+- Secret `DATABASE_URL`: Supabase Session pooler connection string (Settings → Secrets and variables → Actions).
+- Optional: secret `GOOGLE_SERVICE_ACCOUNT_JSON` and variable `SHEET_ID` for the Sheets push.
+- Run the workflow by hand from the Actions tab (`nightly` with limit `25` for a quick first test).
+  It also runs every day at 10:00 UTC.
+
+Settings live in `sbmodel/config.py` and can be overridden with environment variables of the same name.
+
+## Tests
+
+```
+TEST_DATABASE_URL=postgresql://... pytest -q
+```

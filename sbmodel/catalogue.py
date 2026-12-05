@@ -1,0 +1,151 @@
+"""Sports market catalogue from Gamma, filled lazily for every condition id a tracked wallet trades."""
+from __future__ import annotations
+
+import logging
+from datetime import datetime, timezone
+
+from psycopg.types.json import Jsonb
+
+from .client import PolymarketClient, parse_json_list
+
+log = logging.getLogger(__name__)
+
+_sport_codes: set[str] | None = None
+
+
+def sport_codes(client: PolymarketClient) -> set[str]:
+    global _sport_codes
+    if _sport_codes is None:
+        try:
+            _sport_codes = {s["sport"].lower() for s in client.gamma_sports() if s.get("sport")}
+        except Exception as e:  # catalogue still works without it
+            log.warning("could not load /sports: %s", e)
+            _sport_codes = set()
+    return _sport_codes
+
+
+def parse_ts(v) -> datetime | None:
+    if not v:
+        return None
+    s = str(v).strip().replace(" ", "T", 1)
+    if s.endswith("Z"):
+        s = s[:-1] + "+00:00"
+    elif len(s) >= 3 and s[-3] in "+-" and s[-3:].lstrip("+-").isdigit() and ":" not in s[-3:]:
+        s = s + ":00"  # "+00" -> "+00:00"
+    try:
+        dt = datetime.fromisoformat(s)
+    except ValueError:
+        return None
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+def parse_market(m: dict, codes: set[str]) -> dict:
+    events = m.get("events") or []
+    ev = events[0] if events else {}
+    slug = ev.get("slug") or m.get("slug") or ""
+    prefix = slug.split("-", 1)[0].lower() if slug else None
+    game_start = parse_ts(m.get("gameStartTime")) or (parse_ts(ev.get("startTime")) if m.get("sportsMarketType") else None)
+    smt = m.get("sportsMarketType")
+    is_game = bool(game_start) and (bool(smt) or (prefix in codes))
+    outcomes = parse_json_list(m.get("outcomes"))
+    tokens = [str(t) for t in parse_json_list(m.get("clobTokenIds"))]
+    closed = bool(m.get("closed"))
+    payouts = None
+    if closed:
+        prices = []
+        for p in parse_json_list(m.get("outcomePrices")):
+            try:
+                prices.append(float(p))
+            except (TypeError, ValueError):
+                prices.append(None)
+        # A settled market shows 1/0 (or 0.5/0.5 for a push). Anything else is not final yet.
+        if prices and all(p is not None for p in prices):
+            rounded = [1.0 if p >= 0.99 else 0.0 if p <= 0.01 else 0.5 if abs(p - 0.5) < 0.01 else None for p in prices]
+            if all(r is not None for r in rounded):
+                payouts = rounded
+    fee = m.get("feeSchedule") or {}
+    fee_rate = float(fee.get("rate") or 0) if m.get("feesEnabled") else 0.0
+    line = m.get("line")
+    return {
+        "condition_id": m.get("conditionId"),
+        "question": m.get("question"),
+        "event_slug": slug,
+        "event_title": ev.get("title"),
+        "sport": prefix if is_game else None,
+        "market_type": smt,
+        "line": float(line) if isinstance(line, (int, float)) else None,
+        "game_start": game_start,
+        "is_game": is_game,
+        "outcomes": outcomes,
+        "token_ids": tokens,
+        "neg_risk": bool(m.get("negRisk")),
+        "fee_rate": fee_rate,
+        "closed": closed and payouts is not None,
+        "payouts": payouts,
+    }
+
+
+UPSERT = """
+INSERT INTO markets (condition_id, question, event_slug, event_title, sport, market_type, line, game_start,
+                     is_game, outcomes, token_ids, neg_risk, fee_rate, closed, payouts, updated_at)
+VALUES (%(condition_id)s, %(question)s, %(event_slug)s, %(event_title)s, %(sport)s, %(market_type)s, %(line)s,
+        %(game_start)s, %(is_game)s, %(outcomes_j)s, %(token_ids)s, %(neg_risk)s, %(fee_rate)s, %(closed)s,
+        %(payouts)s, now())
+ON CONFLICT (condition_id) DO UPDATE SET
+    question = EXCLUDED.question, event_slug = EXCLUDED.event_slug, event_title = EXCLUDED.event_title,
+    sport = EXCLUDED.sport, market_type = EXCLUDED.market_type, line = EXCLUDED.line,
+    game_start = EXCLUDED.game_start, is_game = EXCLUDED.is_game, outcomes = EXCLUDED.outcomes,
+    token_ids = EXCLUDED.token_ids, neg_risk = EXCLUDED.neg_risk, fee_rate = EXCLUDED.fee_rate,
+    closed = EXCLUDED.closed, payouts = EXCLUDED.payouts, updated_at = now()
+"""
+
+
+def store_markets(conn, rows: list[dict]) -> None:
+    with conn.cursor() as cur:
+        for r in rows:
+            if not r["condition_id"]:
+                continue
+            cur.execute(UPSERT, {**r, "outcomes_j": Jsonb(r["outcomes"])})
+            for i, t in enumerate(r["token_ids"]):
+                outcome = r["outcomes"][i] if i < len(r["outcomes"]) else None
+                cur.execute("""INSERT INTO tokens (token_id, condition_id, outcome_index, outcome)
+                               VALUES (%s,%s,%s,%s) ON CONFLICT (token_id) DO NOTHING""",
+                            (t, r["condition_id"], i, outcome))
+
+
+def ensure_markets(conn, client: PolymarketClient, condition_ids: set[str], refresh_unsettled: bool = False) -> int:
+    """Fetch any condition ids we don't know yet (and, optionally, re-check unsettled games)."""
+    if not condition_ids:
+        return 0
+    ids = list(condition_ids)
+    known = {r["condition_id"]: r for r in conn.execute(
+        "SELECT condition_id, closed, is_game, game_start FROM markets WHERE condition_id = ANY(%s)", (ids,))}
+    now = datetime.now(timezone.utc)
+    todo = [c for c in ids if c not in known or (
+        refresh_unsettled and known[c]["is_game"] and not known[c]["closed"]
+        and known[c]["game_start"] and known[c]["game_start"] < now)]
+    codes = sport_codes(client)
+    fetched = 0
+    for i in range(0, len(todo), 40):
+        batch = todo[i:i + 40]
+        rows = [parse_market(m, codes) for m in client.gamma_markets(batch)]
+        found = {r["condition_id"] for r in rows}
+        # Markets Gamma doesn't return are stored as non-game placeholders so we don't ask again.
+        for c in batch:
+            if c not in found and c not in known:
+                rows.append({"condition_id": c, "question": None, "event_slug": None, "event_title": None,
+                             "sport": None, "market_type": None, "line": None, "game_start": None,
+                             "is_game": False, "outcomes": [], "token_ids": [], "neg_risk": None,
+                             "fee_rate": 0, "closed": False, "payouts": None})
+        store_markets(conn, rows)
+        conn.commit()
+        fetched += len(rows)
+    return fetched
+
+
+def refresh_unsettled(conn, client: PolymarketClient) -> int:
+    ids = {r["condition_id"] for r in conn.execute(
+        """SELECT condition_id FROM markets WHERE is_game AND NOT closed AND game_start < now()
+           AND game_start > now() - interval '30 days'""")}
+    return ensure_markets(conn, client, ids, refresh_unsettled=True)
+

@@ -1,0 +1,169 @@
+"""Polymarket Data API v2 + Gamma client with per-endpoint rate limits, retries and cursor paging."""
+from __future__ import annotations
+
+import json
+import logging
+import random
+import re
+import threading
+import time
+from typing import Any, Iterator
+
+import httpx
+
+from . import config
+
+log = logging.getLogger(__name__)
+
+GAME_SLUG = re.compile(r"-\d{4}-\d{2}-\d{2}$")
+
+# Published limits are per 10 s; we stay at ~70% of them.
+LIMITS = {
+    "/v2/positions": 140,
+    "/v2/prices-history": 140,
+    "/v2/holders": 200,
+    "/v2/trades": 200,
+    "/v2/activity": 100,
+    "/v2/leaderboard": 60,
+    "gamma": 300,
+    "default": 60,
+}
+
+
+class RateLimiter:
+    def __init__(self, per_10s: int):
+        self.rate = per_10s / 10.0
+        self.capacity = max(1.0, per_10s / 5.0)
+        self.tokens = self.capacity
+        self.t = time.monotonic()
+        self.lock = threading.Lock()
+
+    def acquire(self):
+        while True:
+            with self.lock:
+                now = time.monotonic()
+                self.tokens = min(self.capacity, self.tokens + (now - self.t) * self.rate)
+                self.t = now
+                if self.tokens >= 1:
+                    self.tokens -= 1
+                    return
+                wait = (1 - self.tokens) / self.rate
+            time.sleep(wait)
+
+
+class PolymarketClient:
+    def __init__(self, timeout: float = 30.0):
+        self.http = httpx.Client(timeout=timeout, headers={"User-Agent": "sb-model/0.1"})
+        self.limiters = {k: RateLimiter(v) for k, v in LIMITS.items()}
+        self.calls = 0
+
+    # ---- low level -------------------------------------------------------
+    def _limiter(self, base: str, path: str) -> RateLimiter:
+        if base == config.GAMMA_API:
+            return self.limiters["gamma"]
+        return self.limiters.get(path, self.limiters["default"])
+
+    def get(self, base: str, path: str, params: Any = None) -> Any:
+        lim = self._limiter(base, path)
+        for attempt in range(6):
+            lim.acquire()
+            self.calls += 1
+            try:
+                r = self.http.get(base + path, params=params)
+            except httpx.HTTPError as e:
+                log.warning("GET %s failed (%s), retry %d", path, e, attempt)
+                time.sleep(2 ** attempt + random.random())
+                continue
+            if r.status_code == 429 or r.status_code >= 500:
+                retry_after = float(r.headers.get("retry-after", 0) or 0)
+                time.sleep(max(retry_after, 2 ** attempt) + random.random())
+                continue
+            if r.status_code >= 400:
+                raise httpx.HTTPStatusError(f"{r.status_code} {path} {r.text[:300]}", request=r.request, response=r)
+            return r.json()
+        raise RuntimeError(f"gave up on {path} {params}")
+
+    def data(self, path: str, **params) -> Any:
+        return self.get(config.DATA_API, path, {k: v for k, v in params.items() if v is not None})
+
+    def paged(self, path: str, max_rows: int | None = None, **params) -> Iterator[dict]:
+        """Yield rows across cursor pages of a Data API v2 list endpoint."""
+        n = 0
+        cursor = None
+        while True:
+            q = dict(params)
+            if cursor:
+                q = {k: v for k, v in q.items() if k not in ("limit",)}
+                q["cursor"] = cursor
+            body = self.data(path, **q)
+            rows = body.get("data") or []
+            for row in rows:
+                yield row
+                n += 1
+                if max_rows and n >= max_rows:
+                    return
+            pag = body.get("pagination") or {}
+            cursor = pag.get("next_cursor")
+            if not pag.get("has_more") or not cursor or not rows:
+                return
+
+    def gamma(self, path: str, params: Any = None) -> Any:
+        return self.get(config.GAMMA_API, path, params)
+
+    # ---- endpoints -------------------------------------------------------
+    def leaderboard(self, time_period: str, sort_by: str, limit: int) -> list[dict]:
+        return list(self.paged("/v2/leaderboard", max_rows=limit, category="sports",
+                               time_period=time_period, sort_by=sort_by, limit=min(limit, 1000)))
+
+    def activity(self, wallet: str, start: int, max_rows: int) -> Iterator[dict]:
+        return self.paged("/v2/activity", max_rows=max_rows, user=wallet, type="TRADE",
+                          start=max(start, 1), sort_by="TIMESTAMP", sort_direction="ASC", limit=1000)
+
+    def event_trades(self, event_id: str, min_usdc: float, max_rows: int = 5000) -> Iterator[dict]:
+        return self.paged("/v2/trades", max_rows=max_rows, event_id=event_id, filter_type="CASH",
+                          filter_amount=min_usdc, limit=1000)
+
+    def price_history(self, token_id: str, start: int, end: int, bucket_seconds: int) -> list[dict]:
+        return list(self.paged("/v2/prices-history", token_id=token_id, start=start, end=end,
+                               bucket_seconds=bucket_seconds))
+
+    def positions(self, wallet: str, condition_ids: list[str], status: str) -> list[dict]:
+        return list(self.paged("/v2/positions", user=wallet, condition=",".join(condition_ids),
+                               status=status, limit=1000))
+
+    def gamma_markets(self, condition_ids: list[str]) -> list[dict]:
+        """Gamma hides closed markets unless closed=true, so ask both ways."""
+        out = {}
+        for closed in ("false", "true"):
+            params = [("condition_ids", c) for c in condition_ids]
+            params += [("closed", closed), ("limit", str(len(condition_ids) + 10))]
+            for m in self.gamma("/markets", params) or []:
+                out[m.get("conditionId")] = m
+        return list(out.values())
+
+    def gamma_sports(self) -> list[dict]:
+        return self.gamma("/sports") or []
+
+    def gamma_big_closed_events(self, since_iso: str, until_iso: str, limit: int) -> list[dict]:
+        """Biggest settled single games (slug ends in a date), skipping season-long futures."""
+        out, offset = [], 0
+        while len(out) < limit and offset < limit * 4:
+            page = self.gamma("/events", {"tag_slug": "sports", "closed": "true", "end_date_min": since_iso,
+                                          "end_date_max": until_iso, "order": "volume", "ascending": "false",
+                                          "limit": 50, "offset": offset}) or []
+            out += [e for e in page if GAME_SLUG.search(e.get("slug") or "")]
+            if len(page) < 50:
+                break
+            offset += len(page)
+        return out[:limit]
+
+
+def parse_json_list(v) -> list:
+    if v is None:
+        return []
+    if isinstance(v, list):
+        return v
+    try:
+        return json.loads(v)
+    except (TypeError, ValueError):
+        return []
