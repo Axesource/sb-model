@@ -24,8 +24,8 @@ LEADERBOARD_BOARDS = [  # (time_period, sort_by, how many wallets)
     ("week", "PNL", _env("LB_WEEK_PNL", 200, int)),
 ]
 LOSER_EVENT_DAYS = _env("LOSER_EVENT_DAYS", 14, int)       # look back this far for big settled games
-LOSER_EVENTS = _env("LOSER_EVENTS", 60, int)               # how many of the biggest games to walk
-LOSER_MIN_TRADE_USDC = _env("LOSER_MIN_TRADE_USDC", 250.0, float)
+LOSER_EVENTS = _env("LOSER_EVENTS", 40, int)               # how many of the biggest games to walk
+LOSER_MIN_TRADE_USDC = _env("LOSER_MIN_TRADE_USDC", 1000.0, float)
 
 # Sync
 LOOKBACK_DAYS = _env("LOOKBACK_DAYS", 90, int)

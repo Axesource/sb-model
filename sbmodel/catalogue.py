@@ -85,6 +85,13 @@ def parse_market(m: dict, codes: set[str]) -> dict:
     }
 
 
+def placeholder(condition_id: str) -> dict:
+    """A market Gamma didn't return: stored as non-game so we don't ask again."""
+    return {"condition_id": condition_id, "question": None, "event_slug": None, "event_title": None,
+            "sport": None, "market_type": None, "line": None, "game_start": None, "is_game": False,
+            "outcomes": [], "token_ids": [], "neg_risk": None, "fee_rate": 0, "closed": False, "payouts": None}
+
+
 UPSERT = """
 INSERT INTO markets (condition_id, question, event_slug, event_title, sport, market_type, line, game_start,
                      is_game, outcomes, token_ids, neg_risk, fee_rate, closed, payouts, updated_at)
@@ -129,12 +136,7 @@ def ensure_markets(conn, client: PolymarketClient, condition_ids: set[str], refr
         rows = [parse_market(m, codes) for m in client.gamma_markets(batch)]
         found = {r["condition_id"] for r in rows}
         # Markets Gamma doesn't return are stored as non-game placeholders so we don't ask again.
-        for c in batch:
-            if c not in found and c not in known:
-                rows.append({"condition_id": c, "question": None, "event_slug": None, "event_title": None,
-                             "sport": None, "market_type": None, "line": None, "game_start": None,
-                             "is_game": False, "outcomes": [], "token_ids": [], "neg_risk": None,
-                             "fee_rate": 0, "closed": False, "payouts": None})
+        rows += [placeholder(c) for c in batch if c not in found and c not in known]
         store_markets(conn, rows)
         conn.commit()
         fetched += len(rows)

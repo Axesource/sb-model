@@ -132,13 +132,18 @@ class PolymarketClient:
                                status=status, limit=1000))
 
     def gamma_markets(self, condition_ids: list[str]) -> list[dict]:
-        """Gamma hides closed markets unless closed=true, so ask both ways."""
+        """Gamma hides closed markets unless closed=true: ask for closed ones first (most of them),
+        then open ones only for ids still missing."""
         out = {}
-        for closed in ("false", "true"):
-            params = [("condition_ids", c) for c in condition_ids]
-            params += [("closed", closed), ("limit", str(len(condition_ids) + 10))]
+        todo = list(condition_ids)
+        for closed in ("true", "false"):
+            if not todo:
+                break
+            params = [("condition_ids", c) for c in todo]
+            params += [("closed", closed), ("limit", str(len(todo) + 10))]
             for m in self.gamma("/markets", params) or []:
                 out[m.get("conditionId")] = m
+            todo = [c for c in todo if c not in out]
         return list(out.values())
 
     def gamma_sports(self) -> list[dict]:
