@@ -11,9 +11,13 @@ on:
       limit:
         description: "max wallets / tokens this run (blank = all)"
         default: ""
+      args:
+        description: "extra arguments, e.g. --wallet 0xabc for inspect"
+        default: ""
 
 concurrency:
-  group: sbmodel
+  # one run per command at a time; read-only commands (report, inspect, dbstats) can run beside a long one
+  group: sbmodel-${{ github.event.inputs.command || 'nightly' }}
   cancel-in-progress: false
 
 jobs:
@@ -35,8 +39,9 @@ jobs:
         env:
           CMD: ${{ github.event.inputs.command || 'nightly' }}
           LIMIT: ${{ github.event.inputs.limit }}
+          ARGS: ${{ github.event.inputs.args }}
         # CMD may list several commands, e.g. "picks score report"
-        run: python -m sbmodel $CMD ${LIMIT:+--limit "$LIMIT"}
+        run: python -m sbmodel $CMD ${LIMIT:+--limit "$LIMIT"} $ARGS
 
   test:
     if: github.event_name == 'workflow_dispatch'

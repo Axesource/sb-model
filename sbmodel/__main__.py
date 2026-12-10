@@ -17,7 +17,7 @@ import json
 import logging
 import time
 
-from . import catalogue, config, db, discover, picks, scoring, sheets, sync, validate
+from . import catalogue, config, db, discover, picks, scoring, sheets, sync, validate  # noqa: F401
 from .client import PolymarketClient
 
 log = logging.getLogger("sbmodel")
@@ -26,9 +26,10 @@ log = logging.getLogger("sbmodel")
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="sbmodel")
     ap.add_argument("commands", nargs="+", choices=["init-db", "discover", "sync", "picks", "score", "nightly", "report",
-                                        "validate", "dbstats"])
+                                        "validate", "dbstats", "inspect"])
     ap.add_argument("--limit", type=int, default=None, help="max wallets / tokens this run")
     ap.add_argument("--skip-discover", action="store_true")
+    ap.add_argument("--wallet", action="append", default=[], help="wallet(s) for inspect")
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -75,6 +76,10 @@ def main(argv=None):
         print(dict(conn.execute("SELECT count(*) AS rows, count(DISTINCT wallet_id) AS wallets FROM picks").fetchone()))
         print(dict(conn.execute("SELECT count(*) FILTER (WHERE active) AS active_wallets, "
                                 "count(*) FILTER (WHERE sync_capped) AS capped FROM sources").fetchone()))
+    if "inspect" in cmds:
+        from .inspect_wallet import inspect
+        for w in args.wallet:
+            inspect(conn, client, w)
     if "validate" in cmds:
         res = validate.validate(conn, client)
         for r in res:
