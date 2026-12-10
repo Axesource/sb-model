@@ -37,3 +37,8 @@ def describe_url(url: str) -> dict:
         "password_is_placeholder": "YOUR-PASSWORD" in pw.upper(),
         "has_surrounding_quotes_or_spaces": raw != url,
     }
+
+
+def init_schema(conn: psycopg.Connection) -> None:
+    conn.execute(SCHEMA.read_text())
+    conn.commit()
