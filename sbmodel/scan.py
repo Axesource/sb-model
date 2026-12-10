@@ -143,24 +143,24 @@ def main() -> None:
                 break
             continue
         for p in rows:
-            stats["rows"] += 1
+            stats["pos_rows"] += 1
             slug = str(pick(p, "event_slug", "eventSlug", "slug", "market_slug") or "")
             if slug:  # no slug in the row: keep it and let Gamma's start time decide
                 m = GAME_SLUG.search(slug)
                 if not m or slug[m.start() + 1:m.start() + 11] not in dates:
                     continue
-            stats["in_window"] += 1
-            size = fnum(pick(p, "size", "shares", "amount")) or 0.0
+            stats["pos_in_window"] += 1
+            size = fnum(pick(p, "current_size", "total_size", "size", "shares")) or 0.0
             avg = fnum(pick(p, "avg_price", "avgPrice", "average_price")) or 0.0
-            init = fnum(pick(p, "initial_value", "initialValue", "total_bought", "totalBought"))
-            value = init if init else size * avg
+            cost = fnum(pick(p, "total_cost_usdc", "entry_cost_usdc", "initial_value", "initialValue"))
+            value = cost if cost else size * avg
             if value < MIN_VALUE or size <= 0:
                 continue
             held.append({"wallet": w, "group": g, "token": str(pick(p, "token_id", "asset", "tokenId")),
                          "cond": str(pick(p, "condition_id", "conditionId", "condition")),
                          "slug": slug, "title": pick(p, "title", "market_title", "question"),
                          "outcome": pick(p, "outcome"), "size": size, "avg": avg, "value": round(value, 2),
-                         "cur": fnum(pick(p, "cur_price", "curPrice", "current_price"))})
+                         "cur": fnum(pick(p, "current_price", "cur_price", "curPrice"))})
         if i % 50 == 0:
             log.info("positions %d/%d wallets, %d held rows", i, len(wallets), len(held))
     out("diag", what="held", rows=len(held), wallets=len({h["wallet"] for h in held}), failed=failed, **stats)
