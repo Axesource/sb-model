@@ -1,4 +1,5 @@
-"""Where the database's space goes, and what is running in it. Read-only.
+"""Where the database's space goes, and what is running in it. Read-only, and light: no full scans
+of the big tables, which a free-tier database can't afford after a busy day.
 
 Each query has its own time limit and a failure is printed, not raised, so one slow query can't hide the rest.
 """
@@ -10,8 +11,6 @@ import time
 import psycopg
 
 from . import config
-
-GAME_DATE = r"-\d{4}-\d{2}-\d{2}(-|$)"  # game markets' event slugs end in their date
 
 
 def dbstats(conn, limit: str = "5min") -> None:
@@ -46,7 +45,6 @@ def project_ref(url: str | None) -> str:
 
 
 def _all(conn) -> None:
-    main = list(config.MAIN_LINES)
     print("PROJECT", project_ref(config.DATABASE_URL))
     _show(conn, "ACTIVITY", """
         SELECT pid, usename, application_name, backend_type, state, wait_event_type, wait_event,
@@ -64,27 +62,10 @@ def _all(conn) -> None:
         SELECT relname, round(pg_total_relation_size(relid) / 1e6, 1) AS mb, n_live_tup, n_dead_tup
         FROM pg_stat_user_tables ORDER BY pg_total_relation_size(relid) DESC LIMIT 12""", many=True)
     _show(conn, "DB", "SELECT round(pg_database_size(current_database()) / 1e6) AS db_mb")
-    _show(conn, "PICKS", "SELECT count(*) AS rows, count(DISTINCT wallet_id) AS wallets FROM picks")
     _show(conn, "SOURCES", """
         SELECT count(*) FILTER (WHERE active) AS active_wallets, count(*) FILTER (WHERE sync_capped) AS capped,
                count(*) FILTER (WHERE heavy) AS heavy,
                count(*) FILTER (WHERE heavy AND last_synced_ts > 0) AS heavy_synced FROM sources""")
-    _show(conn, "NODATE", """
-        SELECT count(*) AS games, count(*) FILTER (WHERE event_slug !~ %s) AS no_date_slug
-        FROM markets WHERE is_game""", (GAME_DATE,))
-    _show(conn, "SPLIT", """
-        SELECT count(*) FILTER (WHERE market_type = ANY(%s)) AS main_markets,
-               count(*) FILTER (WHERE NOT coalesce(market_type = ANY(%s), false)) AS other_markets
-        FROM markets""", (main, main))
-    _show(conn, "SPLIT", """
-        SELECT count(*) AS tokens,
-               count(*) FILTER (WHERE NOT EXISTS (SELECT 1 FROM picks p WHERE p.token = t.id))
-                   AS tokens_without_picks
-        FROM tokens t""")
-    _show(conn, "SPLIT", """
-        SELECT count(*) AS markets_without_picks FROM markets m
-        WHERE NOT EXISTS (SELECT 1 FROM tokens t JOIN picks p ON p.token = t.id
-                          WHERE t.condition_id = m.condition_id)""")
     # The dashboard's views, as the page reads them.
     for view in ("status", "leaderboard", "today_sides", "today_positions"):
         t = time.time()
