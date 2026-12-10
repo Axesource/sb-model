@@ -1,0 +1,30 @@
+name: scan
+
+# Tonight's scan: open positions of every tracked wallet with a clear record, any sport. Read-only.
+on:
+  push:
+    branches: [claude/project-thread-i6o2rk]
+    paths: [sbmodel/scan.py, .github/workflows/scan.yml]
+  workflow_dispatch:
+
+concurrency:
+  group: sbmodel-scan
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python -m sbmodel.scan
