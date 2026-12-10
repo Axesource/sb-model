@@ -28,7 +28,7 @@ def rows(conn, limit: int = 500) -> list[list]:
 
 def push(conn, tab: str = "Sources") -> bool:
     creds = os.environ.get("GOOGLE_SERVICE_ACCOUNT_JSON")
-    sheet_id = os.environ.get("SHEET_ID")
+    sheet_id = os.environ.get("SHEET_ID") or "1H3QIY20XFMeKH9GYTcq9RzUvwglw3LNz5PAOMSg3eaw"
     if not creds or not sheet_id:
         log.info("Sheets push skipped (GOOGLE_SERVICE_ACCOUNT_JSON / SHEET_ID not set)")
         return False
