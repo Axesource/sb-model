@@ -38,8 +38,16 @@ def _show(conn, label: str, sql: str, params=None, many: bool = False) -> None:
         print(f"{label} took {time.time() - t:.0f}s")
 
 
+def project_ref(url: str | None) -> str:
+    """The Supabase project's reference (an id, not a secret), from the pooler user or the direct host."""
+    import re
+    m = re.search(r"//postgres\.([a-z0-9]{20})[:@]", url or "") or re.search(r"@db\.([a-z0-9]{20})\.supabase\.co", url or "")
+    return m.group(1) if m else "?"
+
+
 def _all(conn) -> None:
     main = list(config.MAIN_LINES)
+    print("PROJECT", project_ref(config.DATABASE_URL))
     _show(conn, "ACTIVITY", """
         SELECT pid, usename, application_name, backend_type, state, wait_event_type, wait_event,
                date_trunc('second', now() - xact_start) AS xact_age,
