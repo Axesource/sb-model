@@ -30,6 +30,10 @@ LOSER_MIN_TRADE_USDC = _env("LOSER_MIN_TRADE_USDC", 1000.0, float)
 # Sync
 LOOKBACK_DAYS = _env("LOOKBACK_DAYS", 90, int)
 MAX_FILLS_PER_WALLET_RUN = _env("MAX_FILLS_PER_WALLET_RUN", 25_000, int)
+# Past that cap a wallet is "heavy": we read its positions to find the sports games it bet, then only those
+# games' trades. A wallet over these limits even so is a bot and is dropped.
+HEAVY_MAX_POSITIONS = _env("HEAVY_MAX_POSITIONS", 30_000, int)
+HEAVY_MAX_FILLS = _env("HEAVY_MAX_FILLS", 150_000, int)
 RUN_BUDGET_MINUTES = _env("RUN_BUDGET_MINUTES", 300, int)  # stop starting new work after this
 WORKERS = _env("WORKERS", 8, int)
 

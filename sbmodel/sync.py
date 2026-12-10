@@ -2,9 +2,12 @@
 from __future__ import annotations
 
 import logging
+import re
 import threading
 import time
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+
+import httpx
 
 from . import config
 from .catalogue import parse_market, sport_codes, store_markets
@@ -156,13 +159,57 @@ class MarketClaims:
         return self.status.get(cid) is False
 
 
-def fetch_wallet(client: PolymarketClient, wallet: str, since_ts: int, claims: MarketClaims):
-    """Runs in a worker thread: the wallet's new trades plus catalogue rows for markets nobody has looked up."""
-    rows = list(client.activity(wallet, since_ts + 1, config.MAX_FILLS_PER_WALLET_RUN))
-    capped = len(rows) >= config.MAX_FILLS_PER_WALLET_RUN
-    if capped:  # bots and market makers: not tracked, so don't spend lookups on their markets
-        return [], True, []
-    rows = [r for r in rows if r.get("type", "TRADE") == "TRADE" and r.get("token_id") and r.get("condition_id")]
+# A game event's slug ends with its date; "more markets" companions (totals, BTTS) add a suffix after it.
+GAME_EVENT = re.compile(r"-\d{4}-\d{2}-\d{2}(-|$)")
+POSITION_STATUSES = ("OPEN", "CLOSED", "REDEEMABLE", "REDEEMABLE_LOST", "MERGEABLE")
+_KEEP = ("type", "side", "condition_id", "token_id", "price", "size", "usdc_size", "timestamp")
+
+
+def _slim(r: dict) -> dict:
+    """Only what the totals need: activity rows also carry titles, icons and profile text."""
+    return {k: r.get(k) for k in _KEEP}
+
+
+def heavy_rows(client: PolymarketClient, wallet: str, since_ts: int) -> tuple[list[dict], bool]:
+    """For a wallet with too many trades to read in full: find the sports games it bet through its
+    positions, then read only those games' trades. Returns (rows, capped)."""
+    conds: set[str] = set()
+    seen = 0
+    for status in POSITION_STATUSES:
+        n = 0
+        try:
+            for p in client.positions_since(wallet, status, since_ts + 1, config.HEAVY_MAX_POSITIONS):
+                n += 1
+                if p.get("condition_id") and GAME_EVENT.search(p.get("event_slug") or ""):
+                    conds.add(p["condition_id"])
+        except httpx.HTTPStatusError as e:
+            log.warning("positions %s %s: %s", wallet, status, e)
+        if n >= config.HEAVY_MAX_POSITIONS:
+            return [], True
+        seen += n
+    rows: list[dict] = []
+    ids = sorted(conds)
+    for i in range(0, len(ids), 20):
+        for r in client.activity_in(wallet, ids[i:i + 20], since_ts + 1):
+            rows.append(_slim(r))
+            if len(rows) >= config.HEAVY_MAX_FILLS:
+                return [], True
+    log.info("heavy wallet %s: %d positions, %d on games, %d trades", wallet, seen, len(conds), len(rows))
+    return rows, False
+
+
+def fetch_wallet(client: PolymarketClient, wallet: str, since_ts: int, claims: MarketClaims, heavy: bool = False):
+    """Runs in a worker thread: the wallet's new trades plus catalogue rows for markets nobody has looked up.
+    Returns (rows, capped, markets, heavy)."""
+    rows: list[dict] = []
+    if not heavy:
+        rows = [_slim(r) for r in client.activity(wallet, since_ts + 1, config.MAX_FILLS_PER_WALLET_RUN)]
+        heavy = len(rows) >= config.MAX_FILLS_PER_WALLET_RUN
+    if heavy:
+        rows, capped = heavy_rows(client, wallet, since_ts)
+        if capped:  # too many even on sports games alone: a bot, not tracked
+            return [], True, [], True
+    rows = [r for r in rows if (r.get("type") or "TRADE") == "TRADE" and r.get("token_id") and r.get("condition_id")]
     new = claims.claim({r["condition_id"] for r in rows})
     codes = sport_codes(client)
     markets = []
@@ -176,11 +223,11 @@ def fetch_wallet(client: PolymarketClient, wallet: str, since_ts: int, claims: M
     except Exception:
         claims.release(new)
         raise
-    return rows, False, markets
+    return rows, False, markets, heavy
 
 
 def store_wallet(conn, wallet: str, wallet_id: int, rows: list[dict], capped: bool, markets: list[dict],
-                 claims: MarketClaims) -> tuple[int, list]:
+                 claims: MarketClaims, heavy: bool = False) -> tuple[int, list]:
     """Add one wallet's new fills to its totals. Returns (fills used, fills whose market isn't stored yet)."""
     if markets:
         store_markets(conn, markets)
@@ -190,8 +237,8 @@ def store_wallet(conn, wallet: str, wallet_id: int, rows: list[dict], capped: bo
     write_picks(conn, wallet_id, aggregate(use, games))
     newest = max((int(r["timestamp"]) for r in rows), default=None)
     conn.execute("""UPDATE sources SET last_synced_ts = GREATEST(last_synced_ts, COALESCE(%s, last_synced_ts)),
-                    last_sync_at = now(), sync_capped = %s, active = NOT %s WHERE wallet = %s""",
-                 (newest, capped, capped, wallet))
+                    last_sync_at = now(), sync_capped = %s, active = NOT %s, heavy = %s WHERE wallet = %s""",
+                 (newest, capped, capped, heavy, wallet))
     conn.commit()  # totals and the sync marker commit together, so a crash can't double-count
     return len(use), [(wallet_id, r) for r in pending]
 
@@ -199,9 +246,9 @@ def store_wallet(conn, wallet: str, wallet_id: int, rows: list[dict], capped: bo
 def sync_all(conn, client: PolymarketClient, limit: int | None = None, deadline: float | None = None) -> dict:
     floor = int(time.time()) - config.LOOKBACK_DAYS * 86400
     wallets = conn.execute(
-        """SELECT wallet, id, GREATEST(last_synced_ts, %s) AS since FROM sources WHERE active
+        """SELECT wallet, id, heavy, GREATEST(last_synced_ts, %s) AS since FROM sources WHERE active
            ORDER BY last_sync_at NULLS FIRST, wallet LIMIT %s""", (floor, limit or 1_000_000)).fetchall()
-    stats = {"wallets": 0, "fills": 0, "capped": 0}
+    stats = {"wallets": 0, "fills": 0, "capped": 0, "heavy": 0}
     claims = MarketClaims({r["condition_id"] for r in conn.execute("SELECT condition_id FROM markets")})
     sport_codes(client)
     pending: list[tuple] = []  # fills whose market another worker was still looking up
@@ -214,7 +261,7 @@ def sync_all(conn, client: PolymarketClient, limit: int | None = None, deadline:
         def refill():
             while queue and len(futs) < config.WORKERS * 2:
                 w = queue.pop(0)
-                futs[pool.submit(_guarded_fetch, client, w["wallet"], w["since"], deadline, claims)] = w
+                futs[pool.submit(_guarded_fetch, client, w["wallet"], w["since"], deadline, claims, w["heavy"])] = w
 
         refill()
         while futs:
@@ -228,12 +275,13 @@ def sync_all(conn, client: PolymarketClient, limit: int | None = None, deadline:
                     continue
                 if res is None:
                     continue
-                rows, capped, markets = res
-                kept, pend = store_wallet(conn, w["wallet"], w["id"], rows, capped, markets, claims)
+                rows, capped, markets, heavy = res
+                kept, pend = store_wallet(conn, w["wallet"], w["id"], rows, capped, markets, claims, heavy)
                 stats["fills"] += kept
                 pending += pend
                 stats["wallets"] += 1
                 stats["capped"] += int(capped)
+                stats["heavy"] += int(heavy)
                 if stats["wallets"] % 25 == 0:
                     log.info("synced %d/%d wallets, %d sports fills", stats["wallets"], len(wallets), stats["fills"])
             refill()
@@ -250,7 +298,7 @@ def sync_all(conn, client: PolymarketClient, limit: int | None = None, deadline:
     return stats
 
 
-def _guarded_fetch(client, wallet, since, deadline, claims):
+def _guarded_fetch(client, wallet, since, deadline, claims, heavy=False):
     if deadline and time.time() > deadline:
         return None
-    return fetch_wallet(client, wallet, since, claims)
+    return fetch_wallet(client, wallet, since, claims, heavy)

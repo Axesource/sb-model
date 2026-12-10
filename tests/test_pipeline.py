@@ -62,6 +62,8 @@ ACTIVITY = {
     ],
 }
 
+HEAVY_POSITIONS = {}  # wallet -> positions listed by the positions endpoint (heavy wallets)
+
 PRICES = {  # token -> [(ts, price)]
     "t1a": [(T1 - 7300, 0.50), (T1 - 6600, 0.52), (T1 - 2400, 0.53), (T1 - 60, 0.55), (T1 + 600, 0.80)],
     "t1b": [(T1 - 7300, 0.50), (T1 - 600, 0.47), (T1 - 60, 0.45)],
@@ -74,6 +76,15 @@ class FakeClient:
 
     def activity(self, wallet, start, max_rows):
         return iter([r for r in ACTIVITY.get(wallet, []) if r["timestamp"] >= start][:max_rows])
+
+    def positions_since(self, wallet, status, start, max_rows):
+        if status != "CLOSED":
+            return iter([])
+        return iter([p for p in HEAVY_POSITIONS.get(wallet, []) if p["last_event_at"] >= start][:max_rows])
+
+    def activity_in(self, wallet, ids, start):
+        assert len(ids) <= 20
+        return iter([r for r in ACTIVITY.get(wallet, []) if r["condition_id"] in ids and r["timestamp"] >= start])
 
     def gamma_markets(self, ids):
         return [MARKETS[c] for c in ids if c in MARKETS]
@@ -205,7 +216,8 @@ def test_end_to_end(conn, monkeypatch):
 
 def test_flags():
     base = {"condition_id": "c", "settled": True, "buy_usdc": 10, "pnl": 0.1, "payout": 1, "raw_clv": 0,
-            "lag_clv": 0, "sport": "nba", "buy_shares": 20, "sell_shares": 0, "lag_price": None}
+            "lag_clv": 0, "sport": "nba", "buy_shares": 20, "sell_shares": 0, "lag_price": None,
+            "market_type": "moneyline"}
     arb = [dict(base, avg_price=0.98, condition_id=f"c{i}") for i in range(10)]
     assert "arb_bot" in scoring.score_wallet(arb, 10, 0, False)["flags"]
     mm = [dict(base, avg_price=0.5, condition_id=f"c{i // 2}") for i in range(10)]
@@ -254,7 +266,7 @@ def test_incremental_totals_and_migration(conn):
 
 def test_flipped_and_off_market_picks_do_not_count():
     base = {"settled": True, "buy_usdc": 10, "pnl": 1, "payout": 1, "raw_clv": 1, "lag_clv": 1, "sport": "nba",
-            "buy_shares": 20, "sell_shares": 0, "avg_price": 0.5, "lag_price": 0.5}
+            "buy_shares": 20, "sell_shares": 0, "avg_price": 0.5, "lag_price": 0.5, "market_type": "spreads"}
     good = [dict(base, condition_id=f"g{i}") for i in range(10)]
     # bought at 2c, sold at 98c minutes later, while the market was near 50c: a transfer between accounts
     wash = [dict(base, condition_id=f"w{i}", avg_price=0.02, lag_price=0.49, raw_clv=97, lag_clv=50,
@@ -267,3 +279,67 @@ def test_flipped_and_off_market_picks_do_not_count():
     s = scoring.score_wallet(flips * 3 + good[:2], 11, 0, False)
     assert "flipper" in s["flags"]
 
+
+    # Player props and other thin markets don't count; a tail must clear 1.96 standard errors.
+    props = [dict(base, condition_id=f"p{i}", market_type="points", lag_clv=30) for i in range(10)]
+    s = scoring.score_wallet(good + props, 20, 0, False)
+    assert s["n_clv"] == 10 and s["lag_clv"] == 1
+    noisy = [dict(base, condition_id=f"n{i}", lag_clv=(4 if i % 2 else -2)) for i in range(60)]
+    s = scoring.score_wallet(noisy, 60, 0, False)       # mean 1, SE ~0.39: clears 1.96 SE
+    assert s["role"] == "tail"
+    noisy = [dict(base, condition_id=f"n{i}", lag_clv=(10 if i % 2 else -8)) for i in range(60)]
+    s = scoring.score_wallet(noisy, 60, 0, False)       # mean 1, SE ~1.17: inside the luck range
+    assert s["role"] == "neutral"
+
+
+def test_heavy_wallet_synced_through_positions(conn, monkeypatch):
+    from sbmodel import config
+    monkeypatch.setattr(config, "MAX_FILLS_PER_WALLET_RUN", 3)
+    client = FakeClient()
+    H = "0xeeee"
+    ACTIVITY[H] = [fill(H, "0xm3", "t3a", "BUY", 0.5, 10, T1 - 9000 + i, f"tz{i}") for i in range(4)]
+    ACTIVITY[H].append(fill(H, "0xm1", "t1a", "BUY", 0.50, 100, T1 - 7200, "tz9"))
+    HEAVY_POSITIONS[H] = [
+        {"condition_id": "0xm1", "event_slug": "nba-sas-dal-2026-12-07", "last_event_at": T1 - 7200},
+        {"condition_id": "0xm3", "event_slug": "btc-up-or-down", "last_event_at": T1 - 8996},
+    ]
+    conn.execute("INSERT INTO sources (wallet) VALUES (%s)", (H,))
+    conn.commit()
+    stats = sync.sync_all(conn, client)
+    assert stats["heavy"] == 1 and stats["capped"] == 0
+    src = conn.execute("SELECT * FROM sources WHERE wallet = %s", (H,)).fetchone()
+    assert src["heavy"] and src["active"] and not src["sync_capped"] and src["last_synced_ts"] == T1 - 7200
+    ps = picks_of(conn, H)
+    assert len(ps) == 1 and ps[0]["token_id"] == "t1a" and ps[0]["buy_shares"] == 100
+
+    # The next run goes straight to positions and doesn't count a trade twice.
+    ACTIVITY[H].append(fill(H, "0xm1", "t1a", "BUY", 0.60, 50, T1 - 3000, "tz10"))
+    HEAVY_POSITIONS[H][0]["last_event_at"] = T1 - 3000
+    sync.sync_all(conn, client)
+    p = picks_of(conn, H)[0]
+    assert p["buy_shares"] == 150 and p["n_fills"] == 2
+
+    # Too many positions even so: a bot, dropped.
+    monkeypatch.setattr(config, "HEAVY_MAX_POSITIONS", 1)
+    ACTIVITY[H].append(fill(H, "0xm1", "t1a", "BUY", 0.60, 50, T1 - 2000, "tz11"))
+    HEAVY_POSITIONS[H][0]["last_event_at"] = T1 - 2000
+    stats = sync.sync_all(conn, client)
+    src = conn.execute("SELECT * FROM sources WHERE wallet = %s", (H,)).fetchone()
+    assert stats["capped"] == 1 and src["sync_capped"] and not src["active"]
+    assert picks_of(conn, H)[0]["buy_shares"] == 150
+    del ACTIVITY[H], HEAVY_POSITIONS[H]
+
+
+def test_wallets_dropped_as_bots_come_back_heavy(conn):
+    conn.execute("INSERT INTO sources (wallet, sync_capped, active) VALUES ('0x1', true, false), ('0x2', false, true)")
+    conn.execute("ALTER TABLE sources DROP COLUMN heavy")
+    conn.commit()
+    db.init_schema(conn)
+    rows = {r["wallet"]: r for r in conn.execute("SELECT * FROM sources")}
+    assert rows["0x1"]["heavy"] and rows["0x1"]["active"] and not rows["0x1"]["sync_capped"]
+    assert not rows["0x2"]["heavy"] and rows["0x2"]["active"]
+    db.init_schema(conn)  # runs once: a wallet capped later in heavy mode stays dropped
+    conn.execute("UPDATE sources SET sync_capped = true, active = false WHERE wallet = '0x1'")
+    conn.commit()
+    db.init_schema(conn)
+    assert not conn.execute("SELECT active FROM sources WHERE wallet = '0x1'").fetchone()["active"]

@@ -18,6 +18,11 @@ EXCLUDE_FLAGS = {"arb_bot", "market_maker", "high_frequency", "flipper", "wash"}
 OFF_MARKET = 0.25   # entry this far from the price 10 minutes later: a trade between related accounts, not a bet
 FLIPPED = 0.5       # sold more than half of the position before the game: a trade, not a pick
 NEAR_CERTAIN = 0.97
+LUCK_Z = 1.96       # a tail or fade must clear the 95% luck range: |lagged CLV| > 1.96 standard errors
+
+# Sides and totals (and their esports equivalents). Player props, halves, corners, exact scores and the like
+# trade so thinly that the quoted price sits 10-16c from where people actually trade, so CLV there is noise.
+MAIN_LINES = {"moneyline", "spreads", "totals", "child_moneyline", "map_handicap", "both_teams_to_score"}
 
 
 def _mean(xs):
@@ -39,10 +44,13 @@ def classify(p: dict) -> str | None:
         return "off_market"
     if float(p["avg_price"]) >= NEAR_CERTAIN:
         return "near_certain"
+    if p.get("market_type") not in MAIN_LINES:
+        return "side_market"
     return None
 
 
-def score_wallet(all_picks: list[dict], fills_total: int, inplay_total: int, capped: bool) -> dict:
+def score_wallet(all_picks: list[dict], fills_total: int, inplay_total: int, capped: bool,
+                 heavy: bool = False) -> dict:
     kinds = [classify(p) for p in all_picks]
     picks = [p for p, k in zip(all_picks, kinds) if k is None]
     n_all = len(all_picks) or 1
@@ -74,6 +82,8 @@ def score_wallet(all_picks: list[dict], fills_total: int, inplay_total: int, cap
         flags.append("in_play")
     if capped:
         flags.append("high_frequency")
+    if heavy:
+        flags.append("heavy")  # informational: synced through its positions
 
     sports = defaultdict(list)
     for p in picks:
@@ -93,9 +103,9 @@ def score_wallet(all_picks: list[dict], fills_total: int, inplay_total: int, cap
         role = "excluded"
     elif not eligible:
         role = "thin"
-    elif se and lag_clv > se:
+    elif se and lag_clv > LUCK_Z * se:
         role = "tail"
-    elif se and lag_clv < -se and pnl < 0:
+    elif se and lag_clv < -LUCK_Z * se and pnl < 0:
         role = "fade"
     else:
         role = "neutral"
@@ -118,7 +128,7 @@ def score_all(conn, day: date | None = None) -> dict:
     day = day or date.today()
     picks = conn.execute(
         """SELECT s.wallet, t.condition_id, p.avg_price, p.buy_usdc, p.buy_shares, p.sell_shares, p.pnl,
-                  p.payout, p.settled, p.raw_clv, p.lag_price, p.lag_clv, m.sport
+                  p.payout, p.settled, p.raw_clv, p.lag_price, p.lag_clv, m.sport, m.market_type
            FROM picks p JOIN sources s ON s.id = p.wallet_id JOIN tokens t ON t.id = p.token
            JOIN markets m ON m.condition_id = t.condition_id
            WHERE p.buy_usdc >= %s""", (config.MIN_PICK_USDC,)).fetchall()
@@ -128,12 +138,13 @@ def score_all(conn, day: date | None = None) -> dict:
     fills = {r["wallet"]: r for r in conn.execute(
         """SELECT s.wallet, sum(p.n_fills + p.inplay_fills) AS n, sum(p.inplay_fills) AS inplay
            FROM picks p JOIN sources s ON s.id = p.wallet_id GROUP BY s.wallet""")}
-    capped = {r["wallet"]: r["sync_capped"] for r in conn.execute("SELECT wallet, sync_capped FROM sources")}
+    src = {r["wallet"]: r for r in conn.execute("SELECT wallet, sync_capped, heavy FROM sources")}
     roles = defaultdict(int)
     params = []
     for w, ps in by_wallet.items():
         f = fills.get(w) or {"n": 0, "inplay": 0}
-        s = score_wallet(ps, f["n"], f["inplay"], capped.get(w, False))
+        info = src.get(w) or {"sync_capped": False, "heavy": False}
+        s = score_wallet(ps, f["n"], f["inplay"], info["sync_capped"], info["heavy"])
         roles[s["role"]] += 1
         params.append({**s, "wallet": w, "day": day, "by_sport_j": Jsonb(s["by_sport"])})
     with conn.cursor() as cur:

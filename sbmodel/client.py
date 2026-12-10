@@ -131,6 +131,16 @@ class PolymarketClient:
         return list(self.paged("/v2/positions", user=wallet, condition=",".join(condition_ids),
                                status=status, limit=1000))
 
+    def positions_since(self, wallet: str, status: str, start: int, max_rows: int) -> Iterator[dict]:
+        """A wallet's positions in one status whose last trade or redemption is at or after start."""
+        return self.paged("/v2/positions", max_rows=max_rows, user=wallet, status=status, start=max(start, 1),
+                          limit=1000)
+
+    def activity_in(self, wallet: str, condition_ids: list[str], start: int) -> Iterator[dict]:
+        """A wallet's trades in up to 20 markets, oldest first."""
+        return self.paged("/v2/activity", user=wallet, type="TRADE", condition=",".join(condition_ids),
+                          start=max(start, 1), sort_by="TIMESTAMP", sort_direction="ASC", limit=1000)
+
     def gamma_markets(self, condition_ids: list[str]) -> list[dict]:
         """Gamma hides closed markets unless closed=true: ask for closed ones first (most of them),
         then open ones only for ids still missing."""

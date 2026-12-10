@@ -7,26 +7,32 @@ price we could still get 10 minutes after their entry, and scores each wallet ev
 ## What runs each night (`python -m sbmodel nightly`)
 
 1. **discover**: wallets from the sports leaderboards (month and all-time by P&L, month by volume,
-   week by P&L) plus every wallet that made a $250+ trade in the 60 biggest settled games of the last
+   week by P&L) plus every wallet that made a $1,000+ trade in the 40 biggest settled games of the last
    14 days. The second source is how losing wallets get in; the leaderboard only shows winners.
 2. **sync**: each wallet's trades since the last run (`/v2/activity`, 90 days back on first sync).
-   Only trades on sports *games* are kept (Gamma market has a game start time). Wallets with more
-   than 25,000 trades in a run are flagged `high_frequency` (market makers and bots).
-3. **picks**: raw trades are not stored, nor are non-sports markets, and wallets with more than
-   25,000 trades in a run (bots, market makers) are dropped, so the data fits the free 500 MB database. Each sync adds
-   the new trades to one row per wallet per outcome token: pre-game buys and sells (the pick),
-   in-play totals (for the P&L check only), stake, average price and estimated taker fee. Settled
-   from Gamma's final prices; P&L assumes the pre-game position was held to settlement, which is
-   what we would copy. A row with at least $5 of pre-game buys counts as a pick.
+   Only trades on sports *games* are kept (Gamma market has a game start time). A wallet with more
+   than 25,000 trades in a run (counting every market, not just sports) is synced as `heavy`: its
+   positions name the sports games it bet, and only those games' trades are read. A wallet with more
+   than 30,000 positions in one status, or 150,000 sports trades, is a bot: flagged `high_frequency`
+   and dropped.
+3. **picks**: raw trades are not stored, nor are non-sports markets, so the data fits the free
+   500 MB database. Each sync adds the new trades to one row per wallet per outcome token: pre-game
+   buys and sells (the pick), in-play totals (for the P&L check only), stake, average price and
+   estimated taker fee. Settled from Gamma's final prices; P&L assumes the pre-game position was held
+   to settlement, which is what we would copy. A row with at least $5 of pre-game buys counts as a pick.
 4. **prices**: once a game starts, one `/v2/prices-history` call per token gives the closing price
    (last before start) and each pick's lagged price (`LAG_SECONDS`, default 600).
    - raw CLV = close − their average entry, in points
    - lagged CLV = close − price 10 minutes after their first entry (what we could actually copy)
 5. **score**: per wallet: record, staked, P&L, ROI, raw CLV, lagged CLV ± standard error, shrunk edge
-   = lagged CLV × n / (n + 150), median stake, by-sport breakdown, and flags (`arb_bot`,
-   `market_maker`, `in_play`, `high_frequency`). Role: `tail` (lagged CLV more than 1 SE above 0),
-   `fade` (more than 1 SE below 0 and losing money), `neutral`, `thin` (< 50 bets with CLV) or
-   `excluded` (bot flags).
+   = lagged CLV × n / (n + 150), median stake, by-sport breakdown, and flags. Only sides and totals
+   count (moneyline, spreads, totals, esports maps, BTTS): props and other thin markets quote a price
+   10–16¢ from where people trade, so their CLV is noise. A pick is also left out when it was mostly
+   sold again before the game (`flipped`), bought 25¢+ away from the market (`off_market`, transfers
+   between related accounts) or bought at 97¢+ (`near_certain`). Wallet flags that exclude: `arb_bot`,
+   `market_maker`, `high_frequency`, `flipper`, `wash`; informational: `in_play`, `heavy`.
+   Role: `tail` (lagged CLV above the 95% luck range, 1.96 standard errors), `fade` (below it and
+   losing money), `neutral`, `thin` (< 50 bets with CLV) or `excluded`.
 6. Pushes the source leaderboard to the Google Sheet if `GOOGLE_SERVICE_ACCOUNT_JSON` and `SHEET_ID`
    are set.
 
