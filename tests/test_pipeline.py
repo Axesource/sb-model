@@ -425,3 +425,21 @@ def test_prune_keeps_only_picked_sides_and_totals(conn):
     assert prune.compact(conn, tables=("picks", "tokens")) > 0
     assert len(picks_of(conn, W)) == 1
     del ACTIVITY[W], MARKETS["0xm5"]
+
+
+def test_sheet_values_keep_tails_fades_and_the_best_neutral_as_text():
+    from sbmodel import sheets
+    def row(wallet, name, role, flags=""):
+        r = [None] * len(sheets.HEADER)
+        r[0], r[1], r[3], r[4], r[18] = wallet, name, role, "nba 3", flags
+        r[19] = f"https://polymarket.com/profile/{wallet}"
+        return r
+    table = [sheets.HEADER, row("0x1", "-ace", "tail"), row("0x2", None, "fade", "heavy"),
+             row("0x3", "=sum", "neutral"), row("0x4", "n4", "neutral"), row("0x5", "n5", "neutral"),
+             row("0x6", "thin one", "thin")]
+    out = sheets.sheet_values(table, neutral=2)
+    assert [r[0] for r in out[1:]] == ["0x1", "0x2", "0x3", "0x4"]
+    assert out[1][1] == "'-ace" and out[2][1] == "" and out[3][1] == "'=sum" and out[2][18] == "'heavy"
+    assert out[1][4] == "'nba 3" and out[1][2] == "" and out[1][3] == "tail"
+    assert out[4][19] == '=HYPERLINK("https://polymarket.com/profile/"&A5,"profile")'
+    assert all(len(r) == len(sheets.HEADER) for r in out)
