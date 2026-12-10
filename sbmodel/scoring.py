@@ -19,10 +19,7 @@ OFF_MARKET = 0.25   # entry this far from the price 10 minutes later: a trade be
 FLIPPED = 0.5       # sold more than half of the position before the game: a trade, not a pick
 NEAR_CERTAIN = 0.97
 LUCK_Z = 1.96       # a tail or fade must clear the 95% luck range: |lagged CLV| > 1.96 standard errors
-
-# Sides and totals (and their esports equivalents). Player props, halves, corners, exact scores and the like
-# trade so thinly that the quoted price sits 10-16c from where people actually trade, so CLV there is noise.
-MAIN_LINES = {"moneyline", "spreads", "totals", "child_moneyline", "map_handicap", "both_teams_to_score"}
+MAIN_LINES = set(config.MAIN_LINES)
 
 
 def _mean(xs):

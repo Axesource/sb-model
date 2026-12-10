@@ -52,7 +52,7 @@ def tokens_needing_prices(conn, limit: int | None = None) -> list[dict]:
         """SELECT p.token, t.token_id, extract(epoch FROM m.game_start)::bigint AS gs, min(p.first_at) AS first
            FROM picks p JOIN tokens t ON t.id = p.token JOIN markets m ON m.condition_id = t.condition_id
            LEFT JOIN price_fetches pf ON pf.token = p.token
-           WHERE m.game_start < now() AND p.buy_usdc >= %s
+           WHERE m.game_start < now() AND p.buy_usdc >= %s AND m.market_type = ANY(%s)
            GROUP BY p.token, t.token_id, m.game_start, pf.window_start, pf.close_price
            -- fetch if never fetched, if a new earlier pick needs an earlier window,
            -- or if picks were added after the fetch (e.g. a newly discovered wallet)
@@ -62,7 +62,8 @@ def tokens_needing_prices(conn, limit: int | None = None) -> list[dict]:
                OR (pf.close_price IS NOT NULL AND bool_or(p.lag_price IS NULL OR p.close_price IS NULL)
                    AND bool_or(p.updated_at > pf.fetched_at))
            ORDER BY m.game_start DESC LIMIT %s""",
-        (config.MIN_PICK_USDC, config.PRICE_WINDOW_DAYS * 86400, limit or 10_000_000)).fetchall()
+        (config.MIN_PICK_USDC, list(config.MAIN_LINES), config.PRICE_WINDOW_DAYS * 86400,
+         limit or 10_000_000)).fetchall()
 
 
 UPSERT_FETCH = """

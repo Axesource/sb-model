@@ -43,3 +43,7 @@ LAG_SECONDS = _env("LAG_SECONDS", 600, int)                # our alert delay for
 MIN_SETTLED = _env("MIN_SETTLED", 50, int)                 # bets needed to be ranked
 SHRINK_K = _env("SHRINK_K", 150, int)                      # shrunk edge = clv * n / (n + k)
 PRICE_WINDOW_DAYS = _env("PRICE_WINDOW_DAYS", 14, int)     # price history fetched before game start
+# Sides and totals (and their esports equivalents): the only markets scored, so the only ones priced.
+# Player props, halves, corners, exact scores and the like trade so thinly that the quoted price sits
+# 10-16c from where people actually trade, so CLV there is noise.
+MAIN_LINES = ("moneyline", "spreads", "totals", "child_moneyline", "map_handicap", "both_teams_to_score")
