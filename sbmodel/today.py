@@ -75,11 +75,25 @@ def find_events(client: PolymarketClient) -> list[dict]:
     targets = load_targets()
     found, seen, offset = [], set(), 0
     prefixes = defaultdict(int)
-    while offset < 6000:
-        page = client.gamma("/events", {"tag_slug": "sports", "closed": "false",
-                                        "end_date_min": (now - timedelta(hours=12)).strftime(FMT),
-                                        "end_date_max": (now + timedelta(days=6)).strftime(FMT),
-                                        "limit": 200, "offset": offset}) or []
+    tags = [t.strip() for t in os.environ.get("TODAY_TAGS", "sports,soccer,nba,basketball,boxing").split(",")]
+    pages = [(t, o) for t in tags for o in range(0, 4000, 100)]
+    done_tags: set[str] = set()
+    rows_by_tag: dict[str, int] = defaultdict(int)
+    for tag, offset in pages:
+        if tag in done_tags:
+            continue
+        try:
+            page = client.gamma("/events", {"tag_slug": tag, "closed": "false",
+                                            "end_date_min": (now - timedelta(hours=12)).strftime(FMT),
+                                            "end_date_max": (now + timedelta(days=7)).strftime(FMT),
+                                            "limit": 100, "offset": offset}) or []
+        except Exception as e:
+            out("diag", what="gamma_failed", tag=tag, offset=offset, error=str(e)[:200])
+            page = []
+        if not page:
+            done_tags.add(tag)
+            continue
+        rows_by_tag[tag] += len(page)
         for ev in page:
             slug = ev.get("slug") or ""
             if ev.get("id") in seen or not GAME_SLUG.search(slug):
@@ -96,11 +110,9 @@ def find_events(client: PolymarketClient) -> list[dict]:
                 ev["_start"] = start
                 ev["_target"] = hit
                 found.append(ev)
-        if len(page) < 200:
-            break
-        offset += len(page)
     out("diag", what="prefixes_in_window", prefixes=dict(sorted(prefixes.items(), key=lambda x: -x[1])),
-        events_scanned=len(seen), selected=len(found),
+        events_scanned=len(seen), selected=len(found), rows_by_tag=dict(rows_by_tag),
+        selected_slugs=[e.get("slug") for e in found],
         unmatched_targets=[i for i in range(len(targets)) if not any(i in e["_target"] for e in found)])
     return found
 
