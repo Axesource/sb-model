@@ -9,6 +9,8 @@
   report      print the top of the source leaderboard
   validate    phase 0 test: our P&L vs Polymarket's on the same markets
   dbstats     table sizes and row counts
+  inspect     one wallet's stored rows next to Polymarket's activity and positions (--wallet)
+  apispec     the Data API's own list of parameters and fields for the endpoints we use
 """
 from __future__ import annotations
 
@@ -26,7 +28,7 @@ log = logging.getLogger("sbmodel")
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="sbmodel")
     ap.add_argument("commands", nargs="+", choices=["init-db", "discover", "sync", "picks", "score", "nightly", "report",
-                                        "validate", "dbstats", "inspect"])
+                                        "validate", "dbstats", "inspect", "apispec"])
     ap.add_argument("--limit", type=int, default=None, help="max wallets / tokens this run")
     ap.add_argument("--skip-discover", action="store_true")
     ap.add_argument("--wallet", action="append", default=[], help="wallet(s) for inspect")
@@ -80,6 +82,9 @@ def main(argv=None):
         from .inspect_wallet import inspect
         for w in args.wallet:
             inspect(conn, client, w)
+    if "apispec" in cmds:
+        from .apispec import apispec
+        apispec(client)
     if "validate" in cmds:
         res = validate.validate(conn, client)
         for r in res:
