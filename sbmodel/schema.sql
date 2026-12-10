@@ -158,6 +158,7 @@ CREATE TABLE IF NOT EXISTS bets (
 );
 
 -- Read-only views for the dashboard in Claude, which reads them live through the Supabase connector.
+-- Times are ISO text in UTC, which every browser parses.
 -- Only views live in this schema, so it is rebuilt from scratch each time (dropped at the top).
 CREATE SCHEMA dash;
 
@@ -192,12 +193,14 @@ WITH latest AS (
     SELECT wallet, role, shrunk_edge FROM scores
     WHERE day = (SELECT max(day) FROM scores) AND role IN ('tail', 'fade')
 )
-SELECT m.game_start, m.sport, m.event_title, m.question, m.market_type, m.line::float8 AS line,
+SELECT to_char(m.game_start AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS game_start, m.sport, m.event_title, m.question, m.market_type,
+       m.line::float8 AS line,
        t.outcome, t.token_id, m.condition_id, src.wallet,
        CASE WHEN coalesce(src.name, '') = '' OR src.name ILIKE '0x%' THEN left(src.wallet, 8) ELSE src.name END
            AS name,
        l.role, round(l.shrunk_edge, 2)::float8 AS shrunk_edge, round(p.buy_usdc)::float8 AS stake,
-       round(p.avg_price::numeric, 3)::float8 AS avg_price, to_timestamp(p.last_at) AS last_buy_at
+       round(p.avg_price::numeric, 3)::float8 AS avg_price,
+       to_char(to_timestamp(p.last_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS last_buy_at
 FROM picks p
 JOIN tokens t ON t.id = p.token
 JOIN markets m ON m.condition_id = t.condition_id
@@ -225,7 +228,7 @@ ORDER BY game_start, event_title, question, outcome;
 -- How far the tracker has got: one row, cheap to read (pick counts are the planner's estimate).
 CREATE VIEW dash.status AS
 SELECT r.day::text AS scores_day, r.tails, r.fades, r.neutral, r.thin, r.excluded,
-       (SELECT max(last_sync_at) FROM sources) AS last_sync_at,
+       (SELECT to_char(max(last_sync_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') FROM sources) AS last_sync_at,
        (SELECT count(*) FROM sources WHERE active)::int AS wallets,
        (SELECT count(*) FROM sources WHERE active AND last_synced_ts > 0)::int AS wallets_synced,
        (SELECT count(*) FROM sources WHERE active AND heavy)::int AS heavy,
