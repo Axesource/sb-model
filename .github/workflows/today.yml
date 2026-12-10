@@ -1,0 +1,30 @@
+name: today
+
+# Today's card: tracked wallets' positions on today's games. Read-only; runs alongside the nightly job.
+on:
+  push:
+    branches: [claude/project-thread-i6o2rk]
+    paths: [sbmodel/today.py, today_targets.txt, .github/workflows/today.yml]
+  workflow_dispatch:
+
+concurrency:
+  group: sbmodel-today
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  today:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python -m sbmodel.today

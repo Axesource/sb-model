@@ -1,0 +1,11 @@
+# Games for `python -m sbmodel.today`: the two teams separated by ';', alternative spellings by '|'.
+# Sigorum open picks, 10 Dec 2026
+omonoia ; celtic
+jagiellonia ; crystal palace
+diraiyah|diriyah|dhiraiyah|al-diraiyah ; fayha
+brann ; braga
+benhavn|copenhagen|kobenhavn ; lugano
+thunder ; suns
+pistons ; 76ers
+pelicans ; nets
+fury ; joshua
