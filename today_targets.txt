@@ -9,3 +9,6 @@ thunder ; suns
 pistons ; 76ers
 pelicans ; nets
 fury ; joshua
+# Sigorum picks added for the 3 PM ET games
+sint-truid|sint truid|stvv ; ajax
+lamar ; portland
