@@ -92,15 +92,17 @@ def score_wallet(picks: list[dict], fills_total: int, inplay_total: int, capped:
 def score_all(conn, day: date | None = None) -> dict:
     day = day or date.today()
     picks = conn.execute(
-        """SELECT p.wallet, t.condition_id, p.avg_price, p.buy_usdc, p.pnl, p.payout, p.settled,
+        """SELECT s.wallet, t.condition_id, p.avg_price, p.buy_usdc, p.pnl, p.payout, p.settled,
                   p.raw_clv, p.lag_clv, m.sport
-           FROM picks p JOIN tokens t ON t.token_id = p.token_id JOIN markets m ON m.condition_id = t.condition_id
+           FROM picks p JOIN sources s ON s.id = p.wallet_id JOIN tokens t ON t.id = p.token
+           JOIN markets m ON m.condition_id = t.condition_id
            WHERE p.buy_usdc >= %s""", (config.MIN_PICK_USDC,)).fetchall()
     by_wallet = defaultdict(list)
     for p in picks:
         by_wallet[p["wallet"]].append(p)
     fills = {r["wallet"]: r for r in conn.execute(
-        "SELECT wallet, sum(n_fills + inplay_fills) AS n, sum(inplay_fills) AS inplay FROM picks GROUP BY wallet")}
+        """SELECT s.wallet, sum(p.n_fills + p.inplay_fills) AS n, sum(p.inplay_fills) AS inplay
+           FROM picks p JOIN sources s ON s.id = p.wallet_id GROUP BY s.wallet""")}
     capped = {r["wallet"]: r["sync_capped"] for r in conn.execute("SELECT wallet, sync_capped FROM sources")}
     roles = defaultdict(int)
     params = []

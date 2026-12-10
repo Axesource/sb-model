@@ -19,7 +19,7 @@ UPDATE picks p SET
               + p.sell_usdc - p.buy_usdc - p.fee_est END,
     settled = true
 FROM tokens t, markets m
-WHERE t.token_id = p.token_id AND m.condition_id = t.condition_id
+WHERE t.id = p.token AND m.condition_id = t.condition_id
   AND m.closed AND m.payouts IS NOT NULL AND NOT p.settled
 """
 
@@ -49,11 +49,11 @@ def _bucket(window: int) -> int:
 
 def tokens_needing_prices(conn, limit: int | None = None) -> list[dict]:
     return conn.execute(
-        """SELECT p.token_id, extract(epoch FROM m.game_start)::bigint AS gs, min(p.first_at) AS first
-           FROM picks p JOIN tokens t ON t.token_id = p.token_id JOIN markets m ON m.condition_id = t.condition_id
-           LEFT JOIN price_fetches pf ON pf.token_id = p.token_id
+        """SELECT p.token, t.token_id, extract(epoch FROM m.game_start)::bigint AS gs, min(p.first_at) AS first
+           FROM picks p JOIN tokens t ON t.id = p.token JOIN markets m ON m.condition_id = t.condition_id
+           LEFT JOIN price_fetches pf ON pf.token = p.token
            WHERE m.game_start < now() AND p.buy_usdc >= %s
-           GROUP BY p.token_id, m.game_start, pf.window_start, pf.close_price
+           GROUP BY p.token, t.token_id, m.game_start, pf.window_start, pf.close_price
            -- fetch if never fetched, if a new earlier pick needs an earlier window,
            -- or if picks were added after the fetch (e.g. a newly discovered wallet)
            HAVING pf.window_start IS NULL
@@ -93,24 +93,24 @@ def fetch_prices(conn, client: PolymarketClient, limit: int | None = None, deadl
             gs = int(t["gs"])
             close = price_at(pts, gs - 1)
             with conn.cursor() as cur:
-                cur.execute("""INSERT INTO price_fetches (token_id, window_start, window_end, n_points, close_price)
-                               VALUES (%s,%s,%s,%s,%s) ON CONFLICT (token_id) DO UPDATE SET
+                cur.execute("""INSERT INTO price_fetches (token, window_start, window_end, n_points, close_price)
+                               VALUES (%s,%s,%s,%s,%s) ON CONFLICT (token) DO UPDATE SET
                                window_start = EXCLUDED.window_start, window_end = EXCLUDED.window_end,
                                n_points = EXCLUDED.n_points, close_price = EXCLUDED.close_price,
                                fetched_at = now()""",
-                            (t["token_id"], start, end, len(pts), close))
+                            (t["token"], start, end, len(pts), close))
                 if close is not None:
-                    rows = conn.execute("""SELECT wallet, first_at, avg_price FROM picks
-                                           WHERE token_id = %s AND first_at IS NOT NULL""",
-                                        (t["token_id"],)).fetchall()
+                    rows = conn.execute("""SELECT wallet_id, first_at, avg_price FROM picks
+                                           WHERE token = %s AND first_at IS NOT NULL""",
+                                        (t["token"],)).fetchall()
                     upd = []
                     for r in rows:
                         lag = price_at(pts, min(int(r["first_at"]) + config.LAG_SECONDS, gs - 1))
                         upd.append((close, lag, (close - float(r["avg_price"])) * 100,
-                                    (close - lag) * 100 if lag is not None else None, r["wallet"], t["token_id"]))
+                                    (close - lag) * 100 if lag is not None else None, r["wallet_id"], t["token"]))
                     cur.executemany(
                         """UPDATE picks SET close_price=%s, lag_price=%s, raw_clv=%s, lag_clv=%s, updated_at=now()
-                           WHERE wallet=%s AND token_id=%s""", upd)
+                           WHERE wallet_id=%s AND token=%s""", upd)
             conn.commit()
             done += 1
     return done

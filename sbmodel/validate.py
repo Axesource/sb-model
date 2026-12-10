@@ -8,11 +8,12 @@ from .client import PolymarketClient
 log = logging.getLogger(__name__)
 
 OUR_PNL = """
-SELECT p.token_id, t.condition_id,
+SELECT t.token_id, t.condition_id,
        (p.buy_shares + p.live_buy_shares - p.sell_shares - p.live_sell_shares) * m.payouts[t.outcome_index + 1]
        + p.sell_usdc + p.live_sell_usdc - p.buy_usdc - p.live_buy_usdc AS pnl
-FROM picks p JOIN tokens t ON t.token_id = p.token_id JOIN markets m ON m.condition_id = t.condition_id
-WHERE p.wallet = %s AND m.closed AND m.game_start > now() - interval '80 days'
+FROM picks p JOIN sources s ON s.id = p.wallet_id JOIN tokens t ON t.id = p.token
+JOIN markets m ON m.condition_id = t.condition_id
+WHERE s.wallet = %s AND m.closed AND m.game_start > now() - interval '80 days'
 ORDER BY m.game_start DESC
 LIMIT %s
 """

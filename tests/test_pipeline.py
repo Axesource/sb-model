@@ -95,6 +95,12 @@ class FakeClient:
         return out
 
 
+def picks_of(conn, wallet):
+    return conn.execute(
+        """SELECT p.*, t.token_id FROM picks p JOIN sources s ON s.id = p.wallet_id JOIN tokens t ON t.id = p.token
+           WHERE s.wallet = %s ORDER BY t.token_id""", (wallet,)).fetchall()
+
+
 @pytest.fixture()
 def conn():
     url = os.environ.get("TEST_DATABASE_URL")
@@ -138,12 +144,12 @@ def test_end_to_end(conn, monkeypatch):
     st = sync.sync_all(conn, client)
     assert st["wallets"] == 2
     assert st["fills"] == 6                               # btc fill dropped
-    assert conn.execute("SELECT count(*) AS n FROM markets").fetchone()["n"] == 4
+    assert conn.execute("SELECT count(*) AS n FROM markets").fetchone()["n"] == 3   # btc not stored
 
     picks.settle_picks(conn)
     assert picks.fetch_prices(conn, client) == 3          # t4a game not started
 
-    rows = {r["token_id"]: r for r in conn.execute("SELECT * FROM picks WHERE wallet = %s", (A,))}
+    rows = {r["token_id"]: r for r in picks_of(conn, A)}
     p1 = rows["t1a"]
     assert float(p1["buy_shares"]) == 200 and float(p1["avg_price"]) == pytest.approx(0.51)
     assert p1["n_fills"] == 2 and p1["inplay_fills"] == 1
@@ -161,7 +167,7 @@ def test_end_to_end(conn, monkeypatch):
 
     assert not rows["t4a"]["settled"] and rows["t4a"]["close_price"] is None
 
-    pb = conn.execute("SELECT * FROM picks WHERE wallet = %s", (B,)).fetchone()
+    pb = picks_of(conn, B)[0]
     assert float(pb["lag_price"]) == 0.45                 # lag capped at game start
     assert float(pb["raw_clv"]) == pytest.approx(-2.0)
 
@@ -182,7 +188,7 @@ def test_end_to_end(conn, monkeypatch):
     sync.sync_all(conn, client)
     picks.settle_picks(conn)
     assert picks.fetch_prices(conn, client) == 1
-    pc = conn.execute("SELECT * FROM picks WHERE wallet = %s", (C,)).fetchone()
+    pc = picks_of(conn, C)[0]
     assert float(pc["raw_clv"]) == pytest.approx(2.0) and float(pc["payout"]) == 1.0
     assert picks.fetch_prices(conn, client) == 0
     del ACTIVITY[C]
@@ -224,9 +230,15 @@ def test_incremental_totals_and_migration(conn):
     ACTIVITY[W].append(fill(W, "0xm4", "t4a", "BUY", 0.50, 100, NOW - 300, "ty2"))
     sync.sync_all(conn, client)
     sync.sync_all(conn, client)  # nothing new: totals unchanged
-    p = conn.execute("SELECT * FROM picks WHERE wallet = %s", (W,)).fetchone()
+    p = picks_of(conn, W)[0]
     assert p["buy_shares"] == 200 and p["buy_usdc"] == pytest.approx(90) and p["avg_price"] == pytest.approx(0.45)
     assert p["n_fills"] == 2 and p["first_at"] == NOW - 900 and p["last_at"] == NOW - 300
+    # A small later buy is merged into the existing row; a small buy alone creates nothing.
+    ACTIVITY[W].append(fill(W, "0xm4", "t4a", "BUY", 0.50, 4, NOW - 200, "ty3"))
+    ACTIVITY[W].append(fill(W, "0xm4", "t4b", "BUY", 0.50, 4, NOW - 200, "ty4"))
+    sync.sync_all(conn, client)
+    ps = picks_of(conn, W)
+    assert len(ps) == 1 and ps[0]["buy_shares"] == 204 and ps[0]["n_fills"] == 3
     del ACTIVITY[W]
 
     # An old database with the raw fills table is migrated and resynced.

@@ -66,18 +66,9 @@ def main(argv=None):
                    FROM pg_stat_user_tables ORDER BY 2 DESC"""):
             print(dict(r))
         print(dict(conn.execute("SELECT pg_database_size(current_database()) / 1e6 AS db_mb").fetchone()))
-        print(dict(conn.execute(
-            """SELECT count(*) AS rows,
-                      count(*) FILTER (WHERE s.sync_capped) AS rows_capped_wallets,
-                      count(*) FILTER (WHERE p.buy_usdc < 5) AS rows_under_5,
-                      count(DISTINCT p.wallet) AS wallets,
-                      count(DISTINCT p.wallet) FILTER (WHERE s.sync_capped) AS capped_wallets
-               FROM picks p JOIN sources s USING (wallet)""").fetchone()))
-        print(dict(conn.execute(
-            """WITH w AS (SELECT wallet, count(*) FILTER (WHERE buy_usdc >= 5) AS n FROM picks GROUP BY wallet)
-               SELECT count(*) FILTER (WHERE n >= 50) AS wallets_50plus, sum(n) FILTER (WHERE n >= 50) AS rows_50plus,
-                      count(*) FILTER (WHERE n < 50) AS wallets_under_50, sum(n) FILTER (WHERE n < 50) AS rows_under_50
-               FROM w""").fetchone()))
+        print(dict(conn.execute("SELECT count(*) AS rows, count(DISTINCT wallet_id) AS wallets FROM picks").fetchone()))
+        print(dict(conn.execute("SELECT count(*) FILTER (WHERE active) AS active_wallets, "
+                                "count(*) FILTER (WHERE sync_capped) AS capped FROM sources").fetchone()))
     if cmd == "validate":
         res = validate.validate(conn, client)
         for r in res:

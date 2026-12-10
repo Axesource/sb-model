@@ -94,21 +94,21 @@ def placeholder(condition_id: str) -> dict:
 
 UPSERT = """
 INSERT INTO markets (condition_id, question, event_slug, event_title, sport, market_type, line, game_start,
-                     is_game, outcomes, token_ids, neg_risk, fee_rate, closed, payouts, updated_at)
+                     is_game, outcomes, neg_risk, fee_rate, closed, payouts, updated_at)
 VALUES (%(condition_id)s, %(question)s, %(event_slug)s, %(event_title)s, %(sport)s, %(market_type)s, %(line)s,
-        %(game_start)s, %(is_game)s, %(outcomes_j)s, %(token_ids)s, %(neg_risk)s, %(fee_rate)s, %(closed)s,
+        %(game_start)s, %(is_game)s, %(outcomes_j)s, %(neg_risk)s, %(fee_rate)s, %(closed)s,
         %(payouts)s, now())
 ON CONFLICT (condition_id) DO UPDATE SET
     question = EXCLUDED.question, event_slug = EXCLUDED.event_slug, event_title = EXCLUDED.event_title,
     sport = EXCLUDED.sport, market_type = EXCLUDED.market_type, line = EXCLUDED.line,
     game_start = EXCLUDED.game_start, is_game = EXCLUDED.is_game, outcomes = EXCLUDED.outcomes,
-    token_ids = EXCLUDED.token_ids, neg_risk = EXCLUDED.neg_risk, fee_rate = EXCLUDED.fee_rate,
+    neg_risk = EXCLUDED.neg_risk, fee_rate = EXCLUDED.fee_rate,
     closed = EXCLUDED.closed, payouts = EXCLUDED.payouts, updated_at = now()
 """
 
 
 def store_markets(conn, rows: list[dict]) -> None:
-    rows = [r for r in rows if r["condition_id"]]
+    rows = [r for r in rows if r["condition_id"] and r["is_game"]]  # only sports games are stored
     toks = [(t, r["condition_id"], i, r["outcomes"][i] if i < len(r["outcomes"]) else None)
             for r in rows for i, t in enumerate(r["token_ids"])]
     with conn.cursor() as cur:
@@ -134,9 +134,6 @@ def ensure_markets(conn, client: PolymarketClient, condition_ids: set[str], refr
     for i in range(0, len(todo), 40):
         batch = todo[i:i + 40]
         rows = [parse_market(m, codes) for m in client.gamma_markets(batch)]
-        found = {r["condition_id"] for r in rows}
-        # Markets Gamma doesn't return are stored as non-game placeholders so we don't ask again.
-        rows += [placeholder(c) for c in batch if c not in found and c not in known]
         store_markets(conn, rows)
         conn.commit()
         fetched += len(rows)
