@@ -66,17 +66,6 @@ def _all(conn) -> None:
         SELECT count(*) FILTER (WHERE active) AS active_wallets, count(*) FILTER (WHERE sync_capped) AS capped,
                count(*) FILTER (WHERE heavy) AS heavy,
                count(*) FILTER (WHERE heavy AND last_synced_ts > 0) AS heavy_synced FROM sources""")
-    # What a downloaded heavy bettor holds, to size the ones still waiting: looked up by wallet (the
-    # picks key), never a scan of every pick.
-    _show(conn, "HEAVY PICKS", """
-        SELECT count(*) AS picks, count(DISTINCT p.wallet_id) AS wallets,
-               (SELECT count(*) FROM sources WHERE heavy AND active AND last_synced_ts = 0) AS heavy_waiting,
-               (SELECT count(*) FROM sources WHERE heavy AND NOT active) AS heavy_dropped,
-               (SELECT count(*) FROM sources WHERE NOT heavy AND last_synced_ts > 0) AS others_synced,
-               (SELECT reltuples::bigint FROM pg_class WHERE relname = 'picks') AS all_picks_estimate,
-               round(pg_total_relation_size('picks')
-                     / greatest((SELECT reltuples FROM pg_class WHERE relname = 'picks'), 1)) AS bytes_per_pick
-        FROM picks p WHERE p.wallet_id IN (SELECT id FROM sources WHERE heavy AND last_synced_ts > 0)""")
     # The dashboard's views, as the page reads them.
     for view in ("status", "leaderboard", "today_sides", "today_positions"):
         t = time.time()
