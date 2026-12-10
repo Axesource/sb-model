@@ -148,13 +148,14 @@ def fetch_prices(conn, client: PolymarketClient, limit: int | None = None, deadl
                 if close is not None:
                     rows = conn.execute("SELECT wallet, first_at, avg_price FROM picks WHERE token_id = %s",
                                         (t["token_id"],)).fetchall()
+                    upd = []
                     for r in rows:
                         lag = price_at(pts, min(int(r["first_at"]) + config.LAG_SECONDS, gs - 1))
-                        cur.execute(
-                            """UPDATE picks SET close_price=%s, lag_price=%s, raw_clv=%s, lag_clv=%s, updated_at=now()
-                               WHERE wallet=%s AND token_id=%s""",
-                            (close, lag, (close - float(r["avg_price"])) * 100,
-                             (close - lag) * 100 if lag is not None else None, r["wallet"], t["token_id"]))
+                        upd.append((close, lag, (close - float(r["avg_price"])) * 100,
+                                    (close - lag) * 100 if lag is not None else None, r["wallet"], t["token_id"]))
+                    cur.executemany(
+                        """UPDATE picks SET close_price=%s, lag_price=%s, raw_clv=%s, lag_clv=%s, updated_at=now()
+                           WHERE wallet=%s AND token_id=%s""", upd)
             conn.commit()
             done += 1
     return done

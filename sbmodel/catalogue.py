@@ -101,16 +101,14 @@ ON CONFLICT (condition_id) DO UPDATE SET
 
 
 def store_markets(conn, rows: list[dict]) -> None:
+    rows = [r for r in rows if r["condition_id"]]
+    toks = [(t, r["condition_id"], i, r["outcomes"][i] if i < len(r["outcomes"]) else None)
+            for r in rows for i, t in enumerate(r["token_ids"])]
     with conn.cursor() as cur:
-        for r in rows:
-            if not r["condition_id"]:
-                continue
-            cur.execute(UPSERT, {**r, "outcomes_j": Jsonb(r["outcomes"])})
-            for i, t in enumerate(r["token_ids"]):
-                outcome = r["outcomes"][i] if i < len(r["outcomes"]) else None
-                cur.execute("""INSERT INTO tokens (token_id, condition_id, outcome_index, outcome)
-                               VALUES (%s,%s,%s,%s) ON CONFLICT (token_id) DO NOTHING""",
-                            (t, r["condition_id"], i, outcome))
+        cur.executemany(UPSERT, [{**r, "outcomes_j": Jsonb(r["outcomes"])} for r in rows])
+        if toks:
+            cur.executemany("""INSERT INTO tokens (token_id, condition_id, outcome_index, outcome)
+                               VALUES (%s,%s,%s,%s) ON CONFLICT (token_id) DO NOTHING""", toks)
 
 
 def ensure_markets(conn, client: PolymarketClient, condition_ids: set[str], refresh_unsettled: bool = False) -> int:

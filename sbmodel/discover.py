@@ -21,7 +21,13 @@ ON CONFLICT (wallet) DO UPDATE SET
 
 
 def _add(conn, wallet: str, name: str | None, x: str | None, via: str) -> None:
-    conn.execute(UPSERT, (wallet.lower(), name or None, x or None, via, via, via))
+    _add_many(conn, [(wallet, name, x)], via)
+
+
+def _add_many(conn, rows: list[tuple], via: str) -> None:
+    if rows:
+        with conn.cursor() as cur:
+            cur.executemany(UPSERT, [(w.lower(), n or None, x or None, via, via, via) for w, n, x in rows])
 
 
 def from_leaderboards(conn, client: PolymarketClient) -> int:
@@ -30,10 +36,9 @@ def from_leaderboards(conn, client: PolymarketClient) -> int:
         if limit <= 0:
             continue
         rows = client.leaderboard(period, sort_by, limit)
-        for r in rows:
-            if r.get("user_id"):
-                _add(conn, r["user_id"], r.get("user_name"), r.get("x_username"), f"lb:{period}:{sort_by}".lower())
-                n += 1
+        batch = [(r["user_id"], r.get("user_name"), r.get("x_username")) for r in rows if r.get("user_id")]
+        _add_many(conn, batch, f"lb:{period}:{sort_by}".lower())
+        n += len(batch)
         conn.commit()
         log.info("leaderboard %s/%s: %d wallets", period, sort_by, len(rows))
     return n
@@ -49,11 +54,13 @@ def from_big_games(conn, client: PolymarketClient, days: int | None = None, even
     seen: set[str] = set()
     for ev in evs:
         eid = str(ev.get("id"))
+        batch = []
         for t in client.event_trades(eid, config.LOSER_MIN_TRADE_USDC):
             w = (t.get("proxy_wallet") or "").lower()
             if w and w not in seen:
                 seen.add(w)
-                _add(conn, w, t.get("name") or t.get("pseudonym"), None, "trades:big-games")
+                batch.append((w, t.get("name") or t.get("pseudonym"), None))
+        _add_many(conn, batch, "trades:big-games")
         conn.commit()
     log.info("big games: %d events, %d wallets", len(evs), len(seen))
     return len(seen)

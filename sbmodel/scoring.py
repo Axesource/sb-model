@@ -104,13 +104,15 @@ def score_all(conn, day: date | None = None) -> dict:
            FROM fills f JOIN markets m USING (condition_id) GROUP BY f.wallet""")}
     capped = {r["wallet"]: r["sync_capped"] for r in conn.execute("SELECT wallet, sync_capped FROM sources")}
     roles = defaultdict(int)
+    params = []
+    for w, ps in by_wallet.items():
+        f = fills.get(w) or {"n": 0, "inplay": 0}
+        s = score_wallet(ps, f["n"], f["inplay"], capped.get(w, False))
+        roles[s["role"]] += 1
+        params.append({**s, "wallet": w, "day": day, "by_sport_j": Jsonb(s["by_sport"])})
     with conn.cursor() as cur:
-        for w, ps in by_wallet.items():
-            f = fills.get(w) or {"n": 0, "inplay": 0}
-            s = score_wallet(ps, f["n"], f["inplay"], capped.get(w, False))
-            roles[s["role"]] += 1
-            cur.execute(
-                """INSERT INTO scores (wallet, day, n_picks, n_settled, n_clv, wins, losses, pushes, staked, pnl, roi,
+        cur.executemany(
+            """INSERT INTO scores (wallet, day, n_picks, n_settled, n_clv, wins, losses, pushes, staked, pnl, roi,
                        raw_clv, lag_clv, lag_clv_se, shrunk_edge, median_stake, by_sport, flags, eligible, role)
                    VALUES (%(wallet)s, %(day)s, %(n_picks)s, %(n_settled)s, %(n_clv)s, %(wins)s, %(losses)s,
                        %(pushes)s, %(staked)s, %(pnl)s, %(roi)s, %(raw_clv)s, %(lag_clv)s, %(lag_clv_se)s,
@@ -121,8 +123,7 @@ def score_all(conn, day: date | None = None) -> dict:
                        pnl=EXCLUDED.pnl, roi=EXCLUDED.roi, raw_clv=EXCLUDED.raw_clv, lag_clv=EXCLUDED.lag_clv,
                        lag_clv_se=EXCLUDED.lag_clv_se, shrunk_edge=EXCLUDED.shrunk_edge,
                        median_stake=EXCLUDED.median_stake, by_sport=EXCLUDED.by_sport, flags=EXCLUDED.flags,
-                       eligible=EXCLUDED.eligible, role=EXCLUDED.role""",
-                {**s, "wallet": w, "day": day, "by_sport_j": Jsonb(s["by_sport"])})
+                       eligible=EXCLUDED.eligible, role=EXCLUDED.role""", params)
     conn.commit()
     return dict(roles)
 

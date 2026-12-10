@@ -28,16 +28,18 @@ def store_wallet(conn, client: PolymarketClient, wallet: str, rows: list[dict], 
     game_ids = {r["condition_id"] for r in conn.execute(
         "SELECT condition_id FROM markets WHERE is_game AND condition_id = ANY(%s)",
         (list({r["condition_id"] for r in rows}),))}
-    kept = 0
+    batch = []
+    for r in rows:
+        if r["condition_id"] not in game_ids:
+            continue
+        price, size = float(r["price"]), float(r["size"])
+        usdc = float(r.get("usdc_size") or price * size)
+        batch.append((wallet, r["transaction_hash"], str(r["token_id"]), r["side"].upper(),
+                      price, size, usdc, int(r["timestamp"]), r["condition_id"]))
     with conn.cursor() as cur:
-        for r in rows:
-            if r["condition_id"] not in game_ids:
-                continue
-            price, size = float(r["price"]), float(r["size"])
-            usdc = float(r.get("usdc_size") or price * size)
-            cur.execute(INSERT_FILL, (wallet, r["transaction_hash"], str(r["token_id"]), r["side"].upper(),
-                                      price, size, usdc, int(r["timestamp"]), r["condition_id"]))
-            kept += 1
+        for i in range(0, len(batch), 2000):  # executemany pipelines the inserts: one round trip per chunk
+            cur.executemany(INSERT_FILL, batch[i:i + 2000])
+    kept = len(batch)
     newest = max((int(r["timestamp"]) for r in rows), default=None)
     conn.execute("""UPDATE sources SET last_synced_ts = GREATEST(last_synced_ts, COALESCE(%s, last_synced_ts)),
                     last_sync_at = now(), sync_capped = %s WHERE wallet = %s""", (newest, capped, wallet))
