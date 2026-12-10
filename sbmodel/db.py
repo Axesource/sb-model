@@ -24,17 +24,16 @@ def connect(url: str | None = None) -> psycopg.Connection:
 
 def describe_url(url: str) -> dict:
     """Shape of a connection string, for debugging a bad secret without printing the password."""
-    from urllib.parse import unquote, urlsplit
-    u = urlsplit(url.strip())
-    pw = unquote(u.password or "")
+    from urllib.parse import unquote
+    raw = url
+    url = url.strip().strip("'\"")
+    scheme, _, rest = url.partition("://")
+    creds, _, hostpart = rest.rpartition("@")
+    user, _, pw = creds.partition(":")
+    pw = unquote(pw)
     return {
-        "scheme": u.scheme, "user": u.username, "host": u.hostname, "port": u.port, "db": u.path.lstrip("/"),
+        "scheme": scheme, "user": user, "host_and_db": hostpart,
         "password_length": len(pw), "password_has_brackets": "[" in pw or "]" in pw,
         "password_is_placeholder": "YOUR-PASSWORD" in pw.upper(),
-        "has_surrounding_quotes_or_spaces": url != url.strip() or url[:1] in "'\"",
+        "has_surrounding_quotes_or_spaces": raw != url,
     }
-
-
-def init_schema(conn: psycopg.Connection) -> None:
-    conn.execute(SCHEMA.read_text())
-    conn.commit()
