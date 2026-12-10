@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 
 from . import config
 from .catalogue import parse_market, placeholder, sport_codes, store_markets
@@ -172,28 +172,38 @@ def sync_all(conn, client: PolymarketClient, limit: int | None = None, deadline:
     claims = MarketClaims({r["condition_id"] for r in conn.execute("SELECT condition_id FROM markets")})
     sport_codes(client)
     pending: list[tuple] = []  # fills whose market another worker was still looking up
-    # Network in threads; one writer connection on the main thread.
+    # Network in threads; one writer connection on the main thread. Keep only a few wallets in flight:
+    # finished downloads wait in memory until the writer stores them, and the writer is the slower side.
+    queue = list(wallets)
     with ThreadPoolExecutor(max_workers=config.WORKERS) as pool:
         futs = {}
-        for w in wallets:
-            futs[pool.submit(_guarded_fetch, client, w["wallet"], w["since"], deadline, claims)] = w["wallet"]
-        for f in as_completed(futs):
-            wallet = futs[f]
-            try:
-                res = f.result()
-            except Exception as e:
-                log.warning("sync %s failed: %s", wallet, e)
-                continue
-            if res is None:
-                continue
-            rows, capped, markets = res
-            kept, pend = store_wallet(conn, wallet, rows, capped, markets)
-            stats["fills"] += kept
-            pending += pend
-            stats["wallets"] += 1
-            stats["capped"] += int(capped)
-            if stats["wallets"] % 25 == 0:
-                log.info("synced %d/%d wallets, %d sports fills", stats["wallets"], len(wallets), stats["fills"])
+
+        def refill():
+            while queue and len(futs) < config.WORKERS * 2:
+                w = queue.pop(0)
+                futs[pool.submit(_guarded_fetch, client, w["wallet"], w["since"], deadline, claims)] = w["wallet"]
+
+        refill()
+        while futs:
+            done, _ = wait(futs, return_when=FIRST_COMPLETED)
+            for f in done:
+                wallet = futs.pop(f)
+                try:
+                    res = f.result()
+                except Exception as e:
+                    log.warning("sync %s failed: %s", wallet, e)
+                    continue
+                if res is None:
+                    continue
+                rows, capped, markets = res
+                kept, pend = store_wallet(conn, wallet, rows, capped, markets)
+                stats["fills"] += kept
+                pending += pend
+                stats["wallets"] += 1
+                stats["capped"] += int(capped)
+                if stats["wallets"] % 25 == 0:
+                    log.info("synced %d/%d wallets, %d sports fills", stats["wallets"], len(wallets), stats["fills"])
+            refill()
     if pending:
         games, _ = game_markets(conn, {r["condition_id"] for _, r in pending})
         by_wallet: dict[str, list] = {}

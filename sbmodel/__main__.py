@@ -51,6 +51,11 @@ def main(argv=None):
         log.info("roles: %s", scoring.score_all(conn))
     if cmd == "nightly":
         sheets.push(conn)
+        size = conn.execute("SELECT pg_database_size(current_database()) AS b").fetchone()["b"]
+        counts = conn.execute(
+            """SELECT (SELECT count(*) FROM sources) AS wallets, (SELECT count(*) FROM picks) AS pick_rows,
+                      (SELECT count(*) FROM markets) AS markets""").fetchone()
+        log.info("database: %.0f MB, %s", size / 1e6, dict(counts))
     if cmd in ("report", "nightly"):
         for r in scoring.leaderboard(conn, 25):
             print(json.dumps({k: (float(v) if hasattr(v, "is_finite") else v) for k, v in r.items()}, default=str))
