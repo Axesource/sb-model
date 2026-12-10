@@ -1,6 +1,7 @@
 name: scan
 
 # Tonight's scan: open positions of every tracked wallet with a clear record, any sport. Read-only.
+# Re-run by pushing a change to this file.
 on:
   push:
     branches: [claude/project-thread-i6o2rk]
