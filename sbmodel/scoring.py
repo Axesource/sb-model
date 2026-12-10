@@ -13,7 +13,11 @@ from . import config
 
 log = logging.getLogger(__name__)
 
-EXCLUDE_FLAGS = {"arb_bot", "market_maker", "high_frequency"}
+EXCLUDE_FLAGS = {"arb_bot", "market_maker", "high_frequency", "flipper", "wash"}
+
+OFF_MARKET = 0.25   # entry this far from the price 10 minutes later: a trade between related accounts, not a bet
+FLIPPED = 0.5       # sold more than half of the position before the game: a trade, not a pick
+NEAR_CERTAIN = 0.97
 
 
 def _mean(xs):
@@ -24,7 +28,24 @@ def _se(xs):
     return statistics.stdev(xs) / math.sqrt(len(xs)) if len(xs) > 1 else None
 
 
-def score_wallet(picks: list[dict], fills_total: int, inplay_total: int, capped: bool) -> dict:
+def classify(p: dict) -> str | None:
+    """Why a pick is left out of a wallet's record and CLV (None = it counts)."""
+    buy = float(p["buy_shares"] or 0)
+    if buy <= 0:
+        return "empty"
+    if float(p["sell_shares"] or 0) / buy > FLIPPED:
+        return "flipped"
+    if p["lag_price"] is not None and abs(float(p["avg_price"]) - float(p["lag_price"])) >= OFF_MARKET:
+        return "off_market"
+    if float(p["avg_price"]) >= NEAR_CERTAIN:
+        return "near_certain"
+    return None
+
+
+def score_wallet(all_picks: list[dict], fills_total: int, inplay_total: int, capped: bool) -> dict:
+    kinds = [classify(p) for p in all_picks]
+    picks = [p for p, k in zip(all_picks, kinds) if k is None]
+    n_all = len(all_picks) or 1
     settled = [p for p in picks if p["settled"]]
     clv = [p for p in picks if p["lag_clv"] is not None]
     raw = [float(p["raw_clv"]) for p in picks if p["raw_clv"] is not None]
@@ -38,10 +59,14 @@ def score_wallet(picks: list[dict], fills_total: int, inplay_total: int, capped:
     se = _se(lag)
 
     flags = []
-    if picks and sum(1 for p in picks if float(p["avg_price"]) >= 0.97) / len(picks) > 0.5:
+    if kinds.count("near_certain") / n_all > 0.5:
         flags.append("arb_bot")
+    if kinds.count("flipped") / n_all > 0.5:
+        flags.append("flipper")
+    if kinds.count("off_market") >= 5 and kinds.count("off_market") / n_all >= 0.1:
+        flags.append("wash")
     by_cond = defaultdict(int)
-    for p in picks:
+    for p in all_picks:
         by_cond[p["condition_id"]] += 1
     if by_cond and sum(1 for v in by_cond.values() if v > 1) / len(by_cond) > 0.25:
         flags.append("market_maker")
@@ -76,7 +101,7 @@ def score_wallet(picks: list[dict], fills_total: int, inplay_total: int, capped:
         role = "neutral"
 
     return {
-        "n_picks": len(picks), "n_settled": len(settled), "n_clv": n,
+        "n_picks": len(all_picks), "n_settled": len(settled), "n_clv": n,
         "wins": wins, "losses": len(settled) - wins - pushes, "pushes": pushes,
         "staked": round(staked, 2), "pnl": round(pnl, 2),
         "roi": round(pnl / staked, 5) if staked else None,
@@ -92,8 +117,8 @@ def score_wallet(picks: list[dict], fills_total: int, inplay_total: int, capped:
 def score_all(conn, day: date | None = None) -> dict:
     day = day or date.today()
     picks = conn.execute(
-        """SELECT s.wallet, t.condition_id, p.avg_price, p.buy_usdc, p.pnl, p.payout, p.settled,
-                  p.raw_clv, p.lag_clv, m.sport
+        """SELECT s.wallet, t.condition_id, p.avg_price, p.buy_usdc, p.buy_shares, p.sell_shares, p.pnl,
+                  p.payout, p.settled, p.raw_clv, p.lag_price, p.lag_clv, m.sport
            FROM picks p JOIN sources s ON s.id = p.wallet_id JOIN tokens t ON t.id = p.token
            JOIN markets m ON m.condition_id = t.condition_id
            WHERE p.buy_usdc >= %s""", (config.MIN_PICK_USDC,)).fetchall()

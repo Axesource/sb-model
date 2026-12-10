@@ -203,7 +203,7 @@ def test_end_to_end(conn, monkeypatch):
 
 def test_flags():
     base = {"condition_id": "c", "settled": True, "buy_usdc": 10, "pnl": 0.1, "payout": 1, "raw_clv": 0,
-            "lag_clv": 0, "sport": "nba"}
+            "lag_clv": 0, "sport": "nba", "buy_shares": 20, "sell_shares": 0, "lag_price": None}
     arb = [dict(base, avg_price=0.98, condition_id=f"c{i}") for i in range(10)]
     assert "arb_bot" in scoring.score_wallet(arb, 10, 0, False)["flags"]
     mm = [dict(base, avg_price=0.5, condition_id=f"c{i // 2}") for i in range(10)]
@@ -248,3 +248,20 @@ def test_incremental_totals_and_migration(conn):
     assert conn.execute("SELECT to_regclass('public.fills') AS t").fetchone()["t"] is None
     assert conn.execute("SELECT count(*) AS n FROM picks").fetchone()["n"] == 0
     assert conn.execute("SELECT max(last_synced_ts) AS m FROM sources").fetchone()["m"] == 0
+
+
+def test_flipped_and_off_market_picks_do_not_count():
+    base = {"settled": True, "buy_usdc": 10, "pnl": 1, "payout": 1, "raw_clv": 1, "lag_clv": 1, "sport": "nba",
+            "buy_shares": 20, "sell_shares": 0, "avg_price": 0.5, "lag_price": 0.5}
+    good = [dict(base, condition_id=f"g{i}") for i in range(10)]
+    # bought at 2c, sold at 98c minutes later, while the market was near 50c: a transfer between accounts
+    wash = [dict(base, condition_id=f"w{i}", avg_price=0.02, lag_price=0.49, raw_clv=97, lag_clv=50,
+                 sell_shares=0) for i in range(5)]
+    flips = [dict(base, condition_id=f"f{i}", sell_shares=20) for i in range(3)]
+    s = scoring.score_wallet(good + wash + flips, 18, 0, False)
+    assert s["n_clv"] == 10 and s["lag_clv"] == 1 and "wash" in s["flags"] and s["role"] == "excluded"
+    s = scoring.score_wallet(good + flips, 13, 0, False)
+    assert s["n_clv"] == 10 and s["flags"] == []
+    s = scoring.score_wallet(flips * 3 + good[:2], 11, 0, False)
+    assert "flipper" in s["flags"]
+

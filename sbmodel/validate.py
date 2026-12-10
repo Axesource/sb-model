@@ -32,12 +32,13 @@ def validate(conn, client: PolymarketClient, n_wallets: int = 20, tokens_per_wal
         conds = sorted({r["condition_id"] for r in rows})
         theirs: dict[str, float] = {}
         for i in range(0, len(conds), 20):
+            # An unredeemed position is listed under several statuses: count each token once.
             for status in ("CLOSED", "REDEEMABLE", "REDEEMABLE_LOST"):
                 try:
                     for p in client.positions(w, conds[i:i + 20], status):
                         tok = str(p.get("token_id"))
-                        if tok in ours:
-                            theirs[tok] = theirs.get(tok, 0.0) + float(p.get("total_pnl") or 0)
+                        if tok in ours and tok not in theirs:
+                            theirs[tok] = float(p.get("total_pnl") or 0)
                 except Exception as e:
                     log.warning("positions %s %s: %s", w, status, e)
         common = [t for t in ours if t in theirs]
