@@ -8,6 +8,7 @@
   nightly     all of the above in order, then push to Sheets if configured
   report      print the top of the source leaderboard
   validate    phase 0 test: our P&L vs Polymarket's on the same markets
+  dbstats     table sizes and row counts
 """
 from __future__ import annotations
 
@@ -25,7 +26,7 @@ log = logging.getLogger("sbmodel")
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="sbmodel")
     ap.add_argument("command", choices=["init-db", "discover", "sync", "picks", "score", "nightly", "report",
-                                        "validate"])
+                                        "validate", "dbstats"])
     ap.add_argument("--limit", type=int, default=None, help="max wallets / tokens this run")
     ap.add_argument("--skip-discover", action="store_true")
     args = ap.parse_args(argv)
@@ -59,6 +60,24 @@ def main(argv=None):
     if cmd in ("report", "nightly"):
         for r in scoring.leaderboard(conn, 25):
             print(json.dumps({k: (float(v) if hasattr(v, "is_finite") else v) for k, v in r.items()}, default=str))
+    if cmd == "dbstats":
+        for r in conn.execute(
+                """SELECT relname, pg_total_relation_size(relid) / 1e6 AS mb, n_live_tup, n_dead_tup
+                   FROM pg_stat_user_tables ORDER BY 2 DESC"""):
+            print(dict(r))
+        print(dict(conn.execute("SELECT pg_database_size(current_database()) / 1e6 AS db_mb").fetchone()))
+        print(dict(conn.execute(
+            """SELECT count(*) AS rows,
+                      count(*) FILTER (WHERE s.sync_capped) AS rows_capped_wallets,
+                      count(*) FILTER (WHERE p.buy_usdc < 5) AS rows_under_5,
+                      count(DISTINCT p.wallet) AS wallets,
+                      count(DISTINCT p.wallet) FILTER (WHERE s.sync_capped) AS capped_wallets
+               FROM picks p JOIN sources s USING (wallet)""").fetchone()))
+        print(dict(conn.execute(
+            """WITH w AS (SELECT wallet, count(*) FILTER (WHERE buy_usdc >= 5) AS n FROM picks GROUP BY wallet)
+               SELECT count(*) FILTER (WHERE n >= 50) AS wallets_50plus, sum(n) FILTER (WHERE n >= 50) AS rows_50plus,
+                      count(*) FILTER (WHERE n < 50) AS wallets_under_50, sum(n) FILTER (WHERE n < 50) AS rows_under_50
+               FROM w""").fetchone()))
     if cmd == "validate":
         res = validate.validate(conn, client)
         for r in res:
