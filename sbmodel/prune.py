@@ -32,8 +32,14 @@ def prune(conn) -> dict:
         out["price_fetches"] = cur.rowcount
         cur.execute("DELETE FROM tokens t USING prune_markets d WHERE t.condition_id = d.condition_id")
         out["tokens"] = cur.rowcount
+        # The foreign key would be checked once per deleted market (slow on a small database): drop it for the
+        # delete, then check it once for the whole table.
+        cur.execute("ALTER TABLE tokens DROP CONSTRAINT IF EXISTS tokens_condition_id_fkey")
         cur.execute("DELETE FROM markets m USING prune_markets d WHERE m.condition_id = d.condition_id")
         out["markets"] = cur.rowcount
+        cur.execute("""ALTER TABLE tokens ADD CONSTRAINT tokens_condition_id_fkey
+                       FOREIGN KEY (condition_id) REFERENCES markets (condition_id) NOT VALID""")
+        cur.execute("ALTER TABLE tokens VALIDATE CONSTRAINT tokens_condition_id_fkey")
     conn.commit()
     return out
 
