@@ -201,6 +201,11 @@ WITH latest AS (
                                                           NULLS LAST, wallet) AS role_rank
     FROM scores
     WHERE day = (SELECT max(day) FROM scores) AND role IN ('tail', 'fade')
+),
+upcoming AS (
+    SELECT coalesce(array_agg(t.id), '{}') AS ids
+    FROM markets m JOIN tokens t ON t.condition_id = m.condition_id
+    WHERE m.game_start > now() AND m.game_start < now() + interval '72 hours' AND NOT m.closed
 )
 SELECT m.game_start AS game_start_ts,
        to_char(m.game_start AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS game_start, m.sport, m.event_title, m.question, m.market_type,
@@ -212,13 +217,20 @@ SELECT m.game_start AS game_start_ts,
        round(p.avg_price::numeric, 3)::float8 AS avg_price,
        to_char(to_timestamp(p.last_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS last_buy_at,
        round(l.median_stake)::float8 AS median_stake, l.role_rank::int AS role_rank, m.fee_rate::float8 AS fee_rate
-FROM picks p
+FROM latest l
+JOIN sources src ON src.wallet = l.wallet
+CROSS JOIN upcoming u
+-- Each wallet's picks in the upcoming games, read through the primary key (wallet_id, token). OFFSET 0 keeps the
+-- planner from reading every pick on those games instead (all tracked wallets' picks, scattered over the table),
+-- which takes minutes when the database's cache is cold.
+CROSS JOIN LATERAL (
+    SELECT * FROM picks
+    WHERE wallet_id = src.id AND token = ANY (u.ids)
+      AND buy_usdc >= 5 AND sell_shares < 0.5 * buy_shares
+    OFFSET 0
+) p
 JOIN tokens t ON t.id = p.token
-JOIN markets m ON m.condition_id = t.condition_id
-JOIN sources src ON src.id = p.wallet_id
-JOIN latest l ON l.wallet = src.wallet
-WHERE m.game_start > now() AND m.game_start < now() + interval '72 hours' AND NOT m.closed
-  AND p.buy_usdc >= 5 AND p.sell_shares < 0.5 * p.buy_shares;
+JOIN markets m ON m.condition_id = t.condition_id;
 
 -- Filled by sbmodel.dashboard.refresh, which runs right after this script and after each scoring.
 CREATE TABLE dash.leaderboard_snap AS SELECT * FROM dash.leaderboard_live WITH NO DATA;
