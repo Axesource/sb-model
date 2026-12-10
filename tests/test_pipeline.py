@@ -177,6 +177,8 @@ def test_end_to_end(conn, monkeypatch):
     assert sa["n_settled"] == 2 and sa["wins"] == 1 and sa["losses"] == 1
     assert sa["by_sport"]["nba"]["settled"] == 1
     assert float(sa["shrunk_edge"]) == pytest.approx(float(sa["lag_clv"]) * 2 / 152, abs=1e-3)
+    report = scoring.summary(conn)
+    assert report["coverage"]["picks"] >= 2 and report["by_market_type"]
 
     # Nothing left to fetch; a wallet found later on an old game triggers one refetch.
     assert picks.fetch_prices(conn, client) == 0

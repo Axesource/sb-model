@@ -191,5 +191,17 @@ def summary(conn) -> dict:
            FROM picks p JOIN tokens t ON t.id = p.token JOIN markets m ON m.condition_id = t.condition_id
            WHERE p.buy_usdc >= %s GROUP BY m.sport ORDER BY picks DESC LIMIT 20""",
         (config.MIN_PICK_USDC,)).fetchall()
+    # How trustworthy each kind of market's prices are: thin markets show a midpoint far from where people trade.
+    out["by_market_type"] = conn.execute(
+        """SELECT coalesce(m.market_type, '?') AS market_type, count(*) AS picks,
+                  count(p.lag_clv) AS with_clv,
+                  round(avg(p.lag_clv)::numeric, 2) AS avg_lag_clv,
+                  round(avg(abs(p.avg_price - p.lag_price))::numeric, 3) AS avg_gap,
+                  round(avg((abs(p.avg_price - p.lag_price) >= %s)::int)::numeric, 3) AS off_market,
+                  round(avg((p.sell_shares > %s * p.buy_shares)::int)::numeric, 3) AS flipped,
+                  round(sum(p.buy_usdc)) AS usdc
+           FROM picks p JOIN tokens t ON t.id = p.token JOIN markets m ON m.condition_id = t.condition_id
+           WHERE p.buy_usdc >= %s GROUP BY 1 ORDER BY picks DESC LIMIT 40""",
+        (OFF_MARKET, FLIPPED, config.MIN_PICK_USDC)).fetchall()
     return out
 
