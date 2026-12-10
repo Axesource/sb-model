@@ -78,7 +78,22 @@ def main(argv=None):
         print(dict(conn.execute("SELECT pg_database_size(current_database()) / 1e6 AS db_mb").fetchone()))
         print(dict(conn.execute("SELECT count(*) AS rows, count(DISTINCT wallet_id) AS wallets FROM picks").fetchone()))
         print(dict(conn.execute("SELECT count(*) FILTER (WHERE active) AS active_wallets, "
-                                "count(*) FILTER (WHERE sync_capped) AS capped FROM sources").fetchone()))
+                                "count(*) FILTER (WHERE sync_capped) AS capped, "
+                                "count(*) FILTER (WHERE heavy) AS heavy, "
+                                "count(*) FILTER (WHERE heavy AND last_synced_ts > 0) AS heavy_synced "
+                                "FROM sources").fetchone()))
+        # Game markets whose event slug doesn't end in a date (a cheap way to spot games in a trade feed).
+        pattern = r"-\d{4}-\d{2}-\d{2}(-|$)"
+        print(dict(conn.execute(
+            """SELECT count(*) AS games, count(*) FILTER (WHERE event_slug !~ %s) AS no_date_slug,
+                      (SELECT count(*) FROM picks p JOIN tokens t ON t.id = p.token
+                       JOIN markets m2 ON m2.condition_id = t.condition_id
+                       WHERE m2.event_slug !~ %s) AS picks_no_date_slug
+               FROM markets WHERE is_game""", (pattern, pattern)).fetchone()))
+        for r in conn.execute(
+                """SELECT event_slug, market_type, sport, count(*) AS n FROM markets
+                   WHERE is_game AND event_slug !~ %s GROUP BY 1, 2, 3 ORDER BY n DESC LIMIT 25""", (pattern,)):
+            print("NODATE", dict(r))
     if "inspect" in cmds:
         from .inspect_wallet import inspect
         for w in args.wallet:
