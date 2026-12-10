@@ -140,3 +140,31 @@ ORDER BY s.eligible DESC, s.shrunk_edge DESC NULLS LAST
 
 def leaderboard(conn, limit: int = 50) -> list[dict]:
     return conn.execute(LEADERBOARD_SQL + " LIMIT %s", (limit,)).fetchall()
+
+
+def summary(conn) -> dict:
+    """Role counts, the strongest tails and fades, and coverage, for the nightly log and status reports."""
+    day = "(SELECT max(day) FROM scores)"
+    out = {"roles": {r["role"]: r["n"] for r in conn.execute(
+        f"SELECT role, count(*) AS n FROM scores WHERE day = {day} GROUP BY role ORDER BY n DESC")}}
+    out["coverage"] = dict(conn.execute(
+        """SELECT count(*) AS picks, count(*) FILTER (WHERE settled) AS settled,
+                  count(*) FILTER (WHERE lag_clv IS NOT NULL) AS with_clv
+           FROM picks WHERE buy_usdc >= %s""", (config.MIN_PICK_USDC,)).fetchone())
+    cols = """src.name, s.wallet, s.n_clv, s.n_settled, s.wins, s.losses, round(s.pnl) AS pnl,
+              round(100 * s.roi, 1) AS roi_pct, round(s.raw_clv, 2) AS raw_clv, round(s.lag_clv, 2) AS lag_clv,
+              round(s.lag_clv_se, 2) AS se, round(s.shrunk_edge, 2) AS shrunk, round(s.median_stake) AS med_stake"""
+    out["top_tails"] = conn.execute(
+        f"""SELECT {cols} FROM scores s JOIN sources src USING (wallet)
+            WHERE s.day = {day} AND s.role = 'tail' ORDER BY s.shrunk_edge DESC LIMIT 15""").fetchall()
+    out["top_fades"] = conn.execute(
+        f"""SELECT {cols} FROM scores s JOIN sources src USING (wallet)
+            WHERE s.day = {day} AND s.role = 'fade' ORDER BY s.shrunk_edge ASC LIMIT 10""").fetchall()
+    out["by_sport"] = conn.execute(
+        """SELECT m.sport, count(*) AS picks, count(DISTINCT p.wallet_id) AS wallets,
+                  round(avg(p.lag_clv)::numeric, 2) AS avg_lag_clv
+           FROM picks p JOIN tokens t ON t.id = p.token JOIN markets m ON m.condition_id = t.condition_id
+           WHERE p.buy_usdc >= %s GROUP BY m.sport ORDER BY picks DESC LIMIT 20""",
+        (config.MIN_PICK_USDC,)).fetchall()
+    return out
+

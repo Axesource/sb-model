@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       command:
-        description: "sbmodel command (nightly, discover, sync, picks, score, report, validate)"
+        description: "sbmodel command(s), space separated (nightly, discover, sync, picks, score, report, validate, dbstats)"
         default: nightly
       limit:
         description: "max wallets / tokens this run (blank = all)"
@@ -32,10 +32,11 @@ jobs:
           cache: pip
       - run: pip install -r requirements.txt
       - name: run
-        run: |
-          CMD="${{ github.event.inputs.command || 'nightly' }}"
-          LIMIT="${{ github.event.inputs.limit }}"
-          python -m sbmodel "$CMD" ${LIMIT:+--limit "$LIMIT"}
+        env:
+          CMD: ${{ github.event.inputs.command || 'nightly' }}
+          LIMIT: ${{ github.event.inputs.limit }}
+        # CMD may list several commands, e.g. "picks score report"
+        run: python -m sbmodel $CMD ${LIMIT:+--limit "$LIMIT"}
 
   test:
     if: github.event_name == 'workflow_dispatch'

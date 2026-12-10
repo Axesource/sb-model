@@ -4,7 +4,7 @@ from __future__ import annotations
 import bisect
 import logging
 import time
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 
 from . import config
 from .client import PolymarketClient
@@ -65,52 +65,84 @@ def tokens_needing_prices(conn, limit: int | None = None) -> list[dict]:
         (config.MIN_PICK_USDC, config.PRICE_WINDOW_DAYS * 86400, limit or 10_000_000)).fetchall()
 
 
+UPSERT_FETCH = """
+INSERT INTO price_fetches (token, window_start, window_end, n_points, close_price)
+VALUES (%s,%s,%s,%s,%s) ON CONFLICT (token) DO UPDATE SET
+    window_start = EXCLUDED.window_start, window_end = EXCLUDED.window_end,
+    n_points = EXCLUDED.n_points, close_price = EXCLUDED.close_price, fetched_at = now()
+"""
+
+UPDATE_CLV = """
+UPDATE picks SET close_price=%s, lag_price=%s, raw_clv=%s, lag_clv=%s, updated_at=now()
+WHERE wallet_id=%s AND token=%s
+"""
+
+
+def write_prices(conn, results: list[tuple]) -> None:
+    """Write a batch of fetched histories: closing price per token, lagged price and CLV per pick.
+    One round trip per statement type per batch; the database link, not Polymarket, was the bottleneck."""
+    closes = {}
+    fetch_rows = []
+    for t, (start, end, pts) in results:
+        close = price_at(pts, int(t["gs"]) - 1)
+        closes[t["token"]] = (close, pts, int(t["gs"]))
+        fetch_rows.append((t["token"], start, end, len(pts), close))
+    with conn.cursor() as cur:
+        cur.executemany(UPSERT_FETCH, fetch_rows)
+        priced = [tok for tok, (close, _, _) in closes.items() if close is not None]
+        upd = []
+        if priced:
+            for r in conn.execute("""SELECT wallet_id, token, first_at, avg_price FROM picks
+                                     WHERE token = ANY(%s) AND first_at IS NOT NULL""", (priced,)):
+                close, pts, gs = closes[r["token"]]
+                lag = price_at(pts, min(int(r["first_at"]) + config.LAG_SECONDS, gs - 1))
+                upd.append((close, lag, (close - float(r["avg_price"])) * 100,
+                            (close - lag) * 100 if lag is not None else None, r["wallet_id"], r["token"]))
+        for i in range(0, len(upd), 5000):
+            cur.executemany(UPDATE_CLV, upd[i:i + 5000])
+    conn.commit()
+
+
 def fetch_prices(conn, client: PolymarketClient, limit: int | None = None, deadline: float | None = None) -> int:
-    """Fetch each started game's price history once, and write closing + lagged prices and CLV onto picks."""
+    """Fetch each started game's price history once, and write closing + lagged prices and CLV onto picks.
+    Stops at the deadline; whatever is left is picked up by the next run."""
     todo = tokens_needing_prices(conn, limit)
     log.info("price histories to fetch: %d", len(todo))
     done = 0
+    batch: list[tuple] = []
 
     def work(t):
-        if deadline and time.time() > deadline:
-            return t, None
         gs = int(t["gs"])
         start = max(int(t["first"]) - 3600, gs - config.PRICE_WINDOW_DAYS * 86400)
         end = gs + 1
         pts = client.price_history(t["token_id"], start, end, _bucket(end - start))
         return t, (start, end, sorted((int(p["timestamp"]), float(p["price"])) for p in pts))
 
+    queue = list(todo)
     with ThreadPoolExecutor(max_workers=config.WORKERS) as pool:
-        for f in as_completed([pool.submit(work, t) for t in todo]):
-            try:
-                t, res = f.result()
-            except Exception as e:
-                log.warning("price history failed: %s", e)
-                continue
-            if res is None:
-                continue
-            start, end, pts = res
-            gs = int(t["gs"])
-            close = price_at(pts, gs - 1)
-            with conn.cursor() as cur:
-                cur.execute("""INSERT INTO price_fetches (token, window_start, window_end, n_points, close_price)
-                               VALUES (%s,%s,%s,%s,%s) ON CONFLICT (token) DO UPDATE SET
-                               window_start = EXCLUDED.window_start, window_end = EXCLUDED.window_end,
-                               n_points = EXCLUDED.n_points, close_price = EXCLUDED.close_price,
-                               fetched_at = now()""",
-                            (t["token"], start, end, len(pts), close))
-                if close is not None:
-                    rows = conn.execute("""SELECT wallet_id, first_at, avg_price FROM picks
-                                           WHERE token = %s AND first_at IS NOT NULL""",
-                                        (t["token"],)).fetchall()
-                    upd = []
-                    for r in rows:
-                        lag = price_at(pts, min(int(r["first_at"]) + config.LAG_SECONDS, gs - 1))
-                        upd.append((close, lag, (close - float(r["avg_price"])) * 100,
-                                    (close - lag) * 100 if lag is not None else None, r["wallet_id"], t["token"]))
-                    cur.executemany(
-                        """UPDATE picks SET close_price=%s, lag_price=%s, raw_clv=%s, lag_clv=%s, updated_at=now()
-                           WHERE wallet_id=%s AND token=%s""", upd)
-            conn.commit()
-            done += 1
+        futs = set()
+
+        def refill():
+            while queue and len(futs) < config.WORKERS * 4 and not (deadline and time.time() > deadline):
+                futs.add(pool.submit(work, queue.pop(0)))
+
+        refill()
+        while futs:
+            finished, _ = wait(futs, return_when=FIRST_COMPLETED)
+            for f in finished:
+                futs.discard(f)
+                try:
+                    batch.append(f.result())
+                except Exception as e:
+                    log.warning("price history failed: %s", e)
+            if len(batch) >= 250 or (not futs and batch):
+                write_prices(conn, batch)
+                done += len(batch)
+                batch = []
+                if done % 10000 < 250:
+                    log.info("price histories written: %d/%d", done, len(todo))
+            refill()
+    if batch:
+        write_prices(conn, batch)
+        done += len(batch)
     return done

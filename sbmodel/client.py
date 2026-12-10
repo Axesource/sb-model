@@ -20,7 +20,7 @@ GAME_SLUG = re.compile(r"-\d{4}-\d{2}-\d{2}$")
 # Published limits are per 10 s; we stay at ~70% of them.
 LIMITS = {
     "/v2/positions": 140,
-    "/v2/prices-history": 140,
+    "/v2/prices-history": 180,
     "/v2/holders": 200,
     "/v2/trades": 200,
     "/v2/activity": 100,

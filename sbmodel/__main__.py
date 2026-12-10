@@ -1,4 +1,4 @@
-"""Command line: python -m sbmodel <command>
+"""Command line: python -m sbmodel <command> [<command> ...]   (run in the order listed below)
 
   init-db     create tables
   discover    find wallets (leaderboards + big settled games)
@@ -25,7 +25,7 @@ log = logging.getLogger("sbmodel")
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="sbmodel")
-    ap.add_argument("command", choices=["init-db", "discover", "sync", "picks", "score", "nightly", "report",
+    ap.add_argument("commands", nargs="+", choices=["init-db", "discover", "sync", "picks", "score", "nightly", "report",
                                         "validate", "dbstats"])
     ap.add_argument("--limit", type=int, default=None, help="max wallets / tokens this run")
     ap.add_argument("--skip-discover", action="store_true")
@@ -35,32 +35,38 @@ def main(argv=None):
     conn = db.connect()
     client = PolymarketClient()
     deadline = time.time() + config.RUN_BUDGET_MINUTES * 60
-    cmd = args.command
+    cmds = set(args.commands)
 
-    if cmd in ("init-db", "nightly"):
+    if cmds & {"init-db", "nightly"}:
         db.init_schema(conn)
-    if cmd == "discover" or (cmd == "nightly" and not args.skip_discover):
+    if "discover" in cmds or ("nightly" in cmds and not args.skip_discover):
         log.info("leaderboards: %d rows", discover.from_leaderboards(conn, client))
         log.info("big games: %d wallets", discover.from_big_games(conn, client))
-    if cmd in ("sync", "nightly"):
+    if cmds & {"sync", "nightly"}:
         log.info("sync: %s", sync.sync_all(conn, client, limit=args.limit, deadline=deadline))
-    if cmd in ("picks", "nightly"):
+    if cmds & {"picks", "nightly"}:
         log.info("refreshed %d unsettled markets", catalogue.refresh_unsettled(conn, client))
         log.info("picks settled: %d", picks.settle_picks(conn))
         log.info("price histories: %d", picks.fetch_prices(conn, client, limit=args.limit, deadline=deadline + 1800))
-    if cmd in ("score", "nightly"):
+    if cmds & {"score", "nightly"}:
         log.info("roles: %s", scoring.score_all(conn))
-    if cmd == "nightly":
+    if "nightly" in cmds:
         sheets.push(conn)
         size = conn.execute("SELECT pg_database_size(current_database()) AS b").fetchone()["b"]
         counts = conn.execute(
             """SELECT (SELECT count(*) FROM sources) AS wallets, (SELECT count(*) FROM picks) AS pick_rows,
                       (SELECT count(*) FROM markets) AS markets""").fetchone()
         log.info("database: %.0f MB, %s", size / 1e6, dict(counts))
-    if cmd in ("report", "nightly"):
-        for r in scoring.leaderboard(conn, 25):
-            print(json.dumps({k: (float(v) if hasattr(v, "is_finite") else v) for k, v in r.items()}, default=str))
-    if cmd == "dbstats":
+    if cmds & {"report", "nightly"}:
+        conv = lambda v: float(v) if hasattr(v, "is_finite") else v  # noqa: E731
+        for key, val in scoring.summary(conn).items():
+            if isinstance(val, list):
+                print(f"== {key}")
+                for r in val:
+                    print(json.dumps({k: conv(v) for k, v in r.items()}, default=str))
+            else:
+                print(f"== {key}: " + json.dumps({k: conv(v) for k, v in val.items()}, default=str))
+    if "dbstats" in cmds:
         for r in conn.execute(
                 """SELECT relname, pg_total_relation_size(relid) / 1e6 AS mb, n_live_tup, n_dead_tup
                    FROM pg_stat_user_tables ORDER BY 2 DESC"""):
@@ -69,7 +75,7 @@ def main(argv=None):
         print(dict(conn.execute("SELECT count(*) AS rows, count(DISTINCT wallet_id) AS wallets FROM picks").fetchone()))
         print(dict(conn.execute("SELECT count(*) FILTER (WHERE active) AS active_wallets, "
                                 "count(*) FILTER (WHERE sync_capped) AS capped FROM sources").fetchone()))
-    if cmd == "validate":
+    if "validate" in cmds:
         res = validate.validate(conn, client)
         for r in res:
             print(json.dumps(r))
