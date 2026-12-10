@@ -20,7 +20,12 @@ import httpx
 
 from . import db, scoring
 from .catalogue import parse_ts
-from .client import GAME_SLUG, PolymarketClient, parse_json_list
+import re
+
+from .client import PolymarketClient, parse_json_list
+
+# A game event slug carries its date; "more markets" companions (totals, BTTS) add a suffix after it.
+GAME_SLUG = re.compile(r"-\d{4}-\d{2}-\d{2}(-|$)")
 
 log = logging.getLogger("sbmodel.today")
 
