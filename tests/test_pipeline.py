@@ -220,6 +220,23 @@ def test_end_to_end(conn, monkeypatch):
     va = next(r for r in res if r["wallet"] == A)
     assert va["tokens"] == 2 and va["pass"], va
 
+    # The dashboard's views: A as a tail, holding the Jets for tomorrow's game.
+    conn.execute("UPDATE scores SET role = 'tail' WHERE wallet = %s", (A,))
+    conn.execute("UPDATE sources SET name = 'alpha' WHERE wallet = %s", (A,))
+    lb = conn.execute("SELECT * FROM dash.leaderboard").fetchall()
+    assert [r["wallet"] for r in lb if r["role"] == "tail"] == [A]
+    ra = next(r for r in lb if r["wallet"] == A)
+    assert ra["role_rank"] == 1 and ra["sports"] == "nhl 2, nba 1" and ra["name"] == "alpha"
+    assert isinstance(ra["pnl"], float) and ra["settled"] == 2
+    sides = conn.execute("SELECT * FROM dash.today_sides").fetchall()
+    assert len(sides) == 1, sides
+    s = sides[0]
+    assert s["outcome"] == "Jets" and s["tails"] == 1 and s["tail_stake"] == 45 and s["tail_names"] == "alpha"
+    assert s["fades"] == 0 and s["avg_price"] == 0.45
+    st = conn.execute("SELECT * FROM dash.status").fetchone()
+    assert st["tails"] == 1 and st["wallets"] == 3 and st["db_mb"] > 0 and st["last_sync_at"] is not None
+    conn.rollback()
+
 
 def test_flags():
     base = {"condition_id": "c", "settled": True, "buy_usdc": 10, "pnl": 0.1, "payout": 1, "raw_clv": 0,
@@ -379,6 +396,7 @@ def test_two_wallets_on_a_new_market_at_once(conn):
 
 def test_wallets_dropped_as_bots_come_back_heavy(conn):
     conn.execute("INSERT INTO sources (wallet, sync_capped, active) VALUES ('0x1', true, false), ('0x2', false, true)")
+    conn.execute("DROP SCHEMA dash CASCADE")  # an older database has no dashboard views
     conn.execute("ALTER TABLE sources DROP COLUMN heavy")
     conn.commit()
     db.init_schema(conn)

@@ -1,6 +1,9 @@
 -- SB Model: Polymarket tracker schema (phase 0/1). Safe to run repeatedly.
 -- Sized for Supabase's free 500 MB: only sports-game markets are stored, and picks use integer ids.
 
+-- The dashboard's views (schema dash, built at the end) are dropped first, so no migration below trips on them.
+DROP SCHEMA IF EXISTS dash CASCADE;
+
 CREATE TABLE IF NOT EXISTS sources (
     wallet          text PRIMARY KEY,           -- lowercase 0x proxy wallet
     kind            text NOT NULL DEFAULT 'polymarket',
@@ -153,3 +156,98 @@ CREATE TABLE IF NOT EXISTS bets (
     fill_price      numeric, size numeric, result numeric, pnl numeric,
     created_at      timestamptz NOT NULL DEFAULT now()
 );
+
+-- Read-only views for the dashboard in Claude, which reads them live through the Supabase connector.
+-- Only views live in this schema, so it is rebuilt from scratch each time (dropped at the top).
+CREATE SCHEMA dash;
+
+-- Latest scores: every tail and fade, then the 100 neutral wallets with the best shrunk edge.
+-- role_rank 1 is the strongest of its role (for fades, the most negative edge).
+CREATE VIEW dash.leaderboard AS
+WITH s AS (
+    SELECT s.*, row_number() OVER (PARTITION BY s.role ORDER BY CASE WHEN s.role = 'fade' THEN s.shrunk_edge
+                                                                     ELSE -s.shrunk_edge END NULLS LAST,
+                                                                s.wallet) AS role_rank
+    FROM scores s
+    WHERE s.day = (SELECT max(day) FROM scores) AND s.role IN ('tail', 'fade', 'neutral')
+)
+SELECT s.wallet, coalesce(src.name, '') AS name, s.role, s.role_rank::int AS role_rank,
+       (SELECT coalesce(string_agg(x.key || ' ' || x.n, ', ' ORDER BY x.n DESC, x.key), '')
+          FROM (SELECT key, coalesce((value->>'n')::int, 0) AS n FROM jsonb_each(coalesce(s.by_sport, '{}'))
+                ORDER BY 2 DESC, 1 LIMIT 3) x) AS sports,
+       s.n_clv AS bets_clv, s.n_settled AS settled, s.wins, s.losses, s.pushes,
+       round(s.staked)::float8 AS staked, round(s.pnl)::float8 AS pnl, round(100 * s.roi, 1)::float8 AS roi_pct,
+       round(s.raw_clv, 2)::float8 AS raw_clv, round(s.lag_clv, 2)::float8 AS lag_clv,
+       round(s.lag_clv_se, 2)::float8 AS lag_clv_se, round(s.shrunk_edge, 2)::float8 AS shrunk_edge,
+       round(s.median_stake)::float8 AS median_stake, array_to_string(s.flags, ', ') AS flags,
+       s.day::text AS day
+FROM s JOIN sources src USING (wallet)
+WHERE s.role <> 'neutral' OR s.role_rank <= 100
+ORDER BY CASE s.role WHEN 'tail' THEN 0 WHEN 'fade' THEN 1 ELSE 2 END, s.role_rank;
+
+-- Positions that today's tails and fades hold in games starting in the next 36 hours (pre-game buys of
+-- $5 or more, most of it still held, as of the last sync).
+CREATE VIEW dash.today_positions AS
+WITH latest AS (
+    SELECT wallet, role, shrunk_edge FROM scores
+    WHERE day = (SELECT max(day) FROM scores) AND role IN ('tail', 'fade')
+)
+SELECT m.game_start, m.sport, m.event_title, m.question, m.market_type, m.line::float8 AS line,
+       t.outcome, t.token_id, m.condition_id, src.wallet,
+       CASE WHEN coalesce(src.name, '') = '' OR src.name ILIKE '0x%' THEN left(src.wallet, 8) ELSE src.name END
+           AS name,
+       l.role, round(l.shrunk_edge, 2)::float8 AS shrunk_edge, round(p.buy_usdc)::float8 AS stake,
+       round(p.avg_price::numeric, 3)::float8 AS avg_price, to_timestamp(p.last_at) AS last_buy_at
+FROM picks p
+JOIN tokens t ON t.id = p.token
+JOIN markets m ON m.condition_id = t.condition_id
+JOIN sources src ON src.id = p.wallet_id
+JOIN latest l ON l.wallet = src.wallet
+WHERE m.game_start > now() AND m.game_start < now() + interval '36 hours' AND NOT m.closed
+  AND p.buy_usdc >= 5 AND p.sell_shares < 0.5 * p.buy_shares;
+
+-- The same, one row per side of a market: who backs it and with how much.
+CREATE VIEW dash.today_sides AS
+SELECT game_start, sport, event_title, question, market_type, line, outcome, token_id, condition_id,
+       count(*) FILTER (WHERE role = 'tail')::int AS tails,
+       coalesce(sum(stake) FILTER (WHERE role = 'tail'), 0)::float8 AS tail_stake,
+       round(coalesce(sum(shrunk_edge) FILTER (WHERE role = 'tail'), 0)::numeric, 2)::float8 AS tail_edge,
+       coalesce(string_agg(name, ', ' ORDER BY shrunk_edge DESC) FILTER (WHERE role = 'tail'), '') AS tail_names,
+       count(*) FILTER (WHERE role = 'fade')::int AS fades,
+       coalesce(sum(stake) FILTER (WHERE role = 'fade'), 0)::float8 AS fade_stake,
+       round(coalesce(sum(shrunk_edge) FILTER (WHERE role = 'fade'), 0)::numeric, 2)::float8 AS fade_edge,
+       coalesce(string_agg(name, ', ' ORDER BY shrunk_edge) FILTER (WHERE role = 'fade'), '') AS fade_names,
+       round((sum(avg_price * stake) / nullif(sum(stake), 0))::numeric, 3)::float8 AS avg_price
+FROM dash.today_positions
+GROUP BY game_start, sport, event_title, question, market_type, line, outcome, token_id, condition_id
+ORDER BY game_start, event_title, question, outcome;
+
+-- How far the tracker has got: one row, cheap to read (pick counts are the planner's estimate).
+CREATE VIEW dash.status AS
+SELECT r.day::text AS scores_day, r.tails, r.fades, r.neutral, r.thin, r.excluded,
+       (SELECT max(last_sync_at) FROM sources) AS last_sync_at,
+       (SELECT count(*) FROM sources WHERE active)::int AS wallets,
+       (SELECT count(*) FROM sources WHERE active AND last_synced_ts > 0)::int AS wallets_synced,
+       (SELECT count(*) FROM sources WHERE active AND heavy)::int AS heavy,
+       (SELECT count(*) FROM sources WHERE active AND heavy AND last_synced_ts > 0)::int AS heavy_synced,
+       (SELECT greatest(reltuples, 0) FROM pg_class WHERE oid = 'picks'::regclass)::int AS picks_estimate,
+       round(pg_database_size(current_database()) / 1e6)::int AS db_mb
+FROM (SELECT max(day) AS day,
+             count(*) FILTER (WHERE role = 'tail')::int AS tails,
+             count(*) FILTER (WHERE role = 'fade')::int AS fades,
+             count(*) FILTER (WHERE role = 'neutral')::int AS neutral,
+             count(*) FILTER (WHERE role = 'thin')::int AS thin,
+             count(*) FILTER (WHERE role = 'excluded')::int AS excluded
+      FROM scores WHERE day = (SELECT max(day) FROM scores)) r;
+
+-- Nothing here is served through Supabase's REST API, so its public roles get no access.
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon')
+       AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+        REVOKE ALL ON ALL TABLES IN SCHEMA public FROM anon, authenticated;
+        REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM anon, authenticated;
+        ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM anon, authenticated;
+        ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON SEQUENCES FROM anon, authenticated;
+    END IF;
+END $$;
