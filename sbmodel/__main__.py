@@ -3,7 +3,7 @@
   init-db     create tables
   discover    find wallets (leaderboards + big settled games)
   sync        pull new trades for every tracked wallet
-  picks       build/settle picks, fetch price histories, compute CLV
+  picks       settle picks, fetch price histories, compute CLV
   score       write today's per-wallet scores
   nightly     all of the above in order, then push to Sheets if configured
   report      print the top of the source leaderboard
@@ -45,10 +45,8 @@ def main(argv=None):
         log.info("sync: %s", sync.sync_all(conn, client, limit=args.limit, deadline=deadline))
     if cmd in ("picks", "nightly"):
         log.info("refreshed %d unsettled markets", catalogue.refresh_unsettled(conn, client))
-        log.info("picks built: %d", picks.build_picks(conn))
         log.info("picks settled: %d", picks.settle_picks(conn))
         log.info("price histories: %d", picks.fetch_prices(conn, client, limit=args.limit, deadline=deadline + 1800))
-        log.info("pruned %d old fills", picks.prune_fills(conn))
     if cmd in ("score", "nightly"):
         log.info("roles: %s", scoring.score_all(conn))
     if cmd == "nightly":

@@ -12,9 +12,11 @@ price we could still get 10 minutes after their entry, and scores each wallet ev
 2. **sync**: each wallet's trades since the last run (`/v2/activity`, 90 days back on first sync).
    Only trades on sports *games* are kept (Gamma market has a game start time). Wallets with more
    than 25,000 trades in a run are flagged `high_frequency` (market makers and bots).
-3. **picks**: one pick per wallet per outcome token, from pre-game buys only (in-play fills are
-   counted but excluded). Stake, average price, estimated taker fee. Settled from Gamma's final
-   prices; P&L assumes the pre-game position was held to settlement, which is what we would copy.
+3. **picks**: raw trades are not stored (they would outgrow the free 500 MB database). Each sync adds
+   the new trades to one row per wallet per outcome token: pre-game buys and sells (the pick),
+   in-play totals (for the P&L check only), stake, average price and estimated taker fee. Settled
+   from Gamma's final prices; P&L assumes the pre-game position was held to settlement, which is
+   what we would copy. A row with at least $5 of pre-game buys counts as a pick.
 4. **prices**: once a game starts, one `/v2/prices-history` call per token gives the closing price
    (last before start) and each pick's lagged price (`LAG_SECONDS`, default 600).
    - raw CLV = close − their average entry, in points

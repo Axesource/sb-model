@@ -1,4 +1,4 @@
-"""Phase 0 test: our P&L per wallet vs Polymarket's own position P&L on the same settled markets."""
+"""Phase 0 test: our P&L per wallet vs Polymarket's own position P&L on the same settled outcome tokens."""
 from __future__ import annotations
 
 import logging
@@ -8,40 +8,42 @@ from .client import PolymarketClient
 log = logging.getLogger(__name__)
 
 OUR_PNL = """
-SELECT f.condition_id,
-       sum(CASE WHEN f.side = 'BUY' THEN f.size ELSE -f.size END * m.payouts[t.outcome_index + 1])
-     + sum(CASE WHEN f.side = 'SELL' THEN f.usdc ELSE -f.usdc END) AS pnl
-FROM fills f JOIN markets m USING (condition_id) JOIN tokens t ON t.token_id = f.token_id
-WHERE f.wallet = %s AND m.closed AND m.game_start > now() - interval '80 days'
-GROUP BY f.condition_id
-ORDER BY max(f.ts) DESC
+SELECT p.token_id, t.condition_id,
+       (p.buy_shares + p.live_buy_shares - p.sell_shares - p.live_sell_shares) * m.payouts[t.outcome_index + 1]
+       + p.sell_usdc + p.live_sell_usdc - p.buy_usdc - p.live_buy_usdc AS pnl
+FROM picks p JOIN tokens t ON t.token_id = p.token_id JOIN markets m ON m.condition_id = t.condition_id
+WHERE p.wallet = %s AND m.closed AND m.game_start > now() - interval '80 days'
+ORDER BY m.game_start DESC
 LIMIT %s
 """
 
 
-def validate(conn, client: PolymarketClient, n_wallets: int = 20, markets_per_wallet: int = 40) -> list[dict]:
+def validate(conn, client: PolymarketClient, n_wallets: int = 20, tokens_per_wallet: int = 40) -> list[dict]:
     wallets = [r["wallet"] for r in conn.execute(
         """SELECT wallet FROM scores WHERE day = (SELECT max(day) FROM scores) AND NOT ('high_frequency' = ANY(flags))
            ORDER BY n_settled DESC LIMIT %s""", (n_wallets,))]
     out = []
     for w in wallets:
-        ours = {r["condition_id"]: float(r["pnl"]) for r in conn.execute(OUR_PNL, (w, markets_per_wallet))}
+        rows = conn.execute(OUR_PNL, (w, tokens_per_wallet)).fetchall()
+        ours = {r["token_id"]: float(r["pnl"]) for r in rows}
         if not ours:
             continue
-        ids = list(ours)
+        conds = sorted({r["condition_id"] for r in rows})
         theirs: dict[str, float] = {}
-        for i in range(0, len(ids), 20):
+        for i in range(0, len(conds), 20):
             for status in ("CLOSED", "REDEEMABLE", "REDEEMABLE_LOST"):
                 try:
-                    for p in client.positions(w, ids[i:i + 20], status):
-                        theirs[p["condition_id"]] = theirs.get(p["condition_id"], 0.0) + float(p.get("total_pnl") or 0)
+                    for p in client.positions(w, conds[i:i + 20], status):
+                        tok = str(p.get("token_id"))
+                        if tok in ours:
+                            theirs[tok] = theirs.get(tok, 0.0) + float(p.get("total_pnl") or 0)
                 except Exception as e:
                     log.warning("positions %s %s: %s", w, status, e)
-        common = [c for c in ids if c in theirs]
-        a = sum(ours[c] for c in common)
-        b = sum(theirs[c] for c in common)
-        gross = sum(abs(ours[c]) for c in common) or 1.0
+        common = [t for t in ours if t in theirs]
+        a = sum(ours[t] for t in common)
+        b = sum(theirs[t] for t in common)
+        gross = sum(abs(ours[t]) for t in common) or 1.0
         diff = abs(a - b) / max(abs(b), gross * 0.1)
-        out.append({"wallet": w, "markets": len(common), "ours": round(a, 2), "polymarket": round(b, 2),
+        out.append({"wallet": w, "tokens": len(common), "ours": round(a, 2), "polymarket": round(b, 2),
                     "diff_pct": round(100 * diff, 2), "pass": diff <= 0.02})
     return out

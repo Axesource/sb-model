@@ -41,48 +41,50 @@ CREATE TABLE IF NOT EXISTS tokens (
     outcome         text
 );
 
--- Raw fills from /v2/activity (TRADE rows only).
-CREATE TABLE IF NOT EXISTS fills (
-    wallet          text NOT NULL,
-    tx_hash         text NOT NULL,
-    token_id        text NOT NULL,
-    side            text NOT NULL,              -- BUY / SELL
-    price           numeric NOT NULL,
-    size            numeric NOT NULL,           -- shares
-    usdc            numeric NOT NULL,
-    ts              bigint NOT NULL,
-    condition_id    text NOT NULL,
-    PRIMARY KEY (wallet, tx_hash, token_id, side, price, size)
-);
-CREATE INDEX IF NOT EXISTS fills_wallet_token ON fills (wallet, token_id);
-CREATE INDEX IF NOT EXISTS fills_condition ON fills (condition_id);
+-- v0.1 stored every raw fill, which outgrows Supabase's free 500 MB. Migrate to per-bet totals:
+-- drop the old tables and resync from scratch.
+DO $$
+BEGIN
+    IF to_regclass('public.fills') IS NOT NULL THEN
+        DROP TABLE fills;
+        DROP TABLE IF EXISTS picks;
+        DROP TABLE IF EXISTS price_fetches;
+        DROP TABLE IF EXISTS scores;
+        UPDATE sources SET last_synced_ts = 0, last_sync_at = NULL, sync_capped = false;
+    END IF;
+END $$;
 
--- One pick = one wallet's pre-game position in one outcome token.
+-- One row per wallet per outcome token on a sports game: running totals of its fills,
+-- split into pre-game (the "pick" we score and could copy) and in-play.
+-- A row with buy_usdc >= MIN_PICK_USDC is a pick. The market is found through tokens.
 CREATE TABLE IF NOT EXISTS picks (
     wallet          text NOT NULL,
-    token_id        text NOT NULL,
-    condition_id    text NOT NULL,
-    first_at        bigint NOT NULL,            -- first pre-game buy
-    last_at         bigint NOT NULL,            -- last pre-game buy
-    buy_shares      numeric NOT NULL,
-    buy_usdc        numeric NOT NULL,           -- stake
-    sell_shares     numeric NOT NULL DEFAULT 0, -- pre-game sells
-    sell_usdc       numeric NOT NULL DEFAULT 0,
-    avg_price       numeric NOT NULL,
-    n_fills         integer NOT NULL,
+    token_id        text NOT NULL REFERENCES tokens(token_id),
+    first_at        bigint,                     -- first pre-game buy
+    last_at         bigint,                     -- last pre-game buy
+    buy_shares      double precision NOT NULL DEFAULT 0,
+    buy_usdc        double precision NOT NULL DEFAULT 0,  -- stake
+    sell_shares     double precision NOT NULL DEFAULT 0,  -- pre-game sells
+    sell_usdc       double precision NOT NULL DEFAULT 0,
+    avg_price       double precision,
+    n_fills         integer NOT NULL DEFAULT 0,           -- pre-game fills
     inplay_fills    integer NOT NULL DEFAULT 0,
-    fee_est         numeric NOT NULL DEFAULT 0, -- taker fee if all fills were taker
-    lag_price       numeric,                    -- price available LAG seconds after first entry
-    close_price     numeric,                    -- last price before game start
-    raw_clv         numeric,                    -- close - avg_price, in points (x100)
-    lag_clv         numeric,                    -- close - lag_price, in points
-    payout          numeric,                    -- 0 / 0.5 / 1 when settled
-    pnl             numeric,                    -- held to settlement, after fee_est
+    live_buy_shares double precision NOT NULL DEFAULT 0,  -- in-play, kept for P&L checks only
+    live_buy_usdc   double precision NOT NULL DEFAULT 0,
+    live_sell_shares double precision NOT NULL DEFAULT 0,
+    live_sell_usdc  double precision NOT NULL DEFAULT 0,
+    fee_est         double precision NOT NULL DEFAULT 0,  -- taker fee if all pre-game buys were taker
+    lag_price       double precision,           -- price available LAG seconds after first entry
+    close_price     double precision,           -- last price before game start
+    raw_clv         double precision,           -- close - avg_price, in points (x100)
+    lag_clv         double precision,           -- close - lag_price, in points
+    payout          double precision,           -- 0 / 0.5 / 1 when settled
+    pnl             double precision,           -- pre-game position held to settlement, after fee_est
     settled         boolean NOT NULL DEFAULT false,
     updated_at      timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (wallet, token_id)
 );
-CREATE INDEX IF NOT EXISTS picks_condition ON picks (condition_id);
+CREATE INDEX IF NOT EXISTS picks_token ON picks (token_id);
 
 -- One price-history fetch per token after its game starts (/v2/prices-history).
 -- Only the closing price is kept; each pick's lagged price is written onto the pick.

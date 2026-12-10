@@ -11,63 +11,17 @@ from .client import PolymarketClient
 
 log = logging.getLogger(__name__)
 
-BUILD = """
-WITH f AS (
-    SELECT f.*, extract(epoch FROM m.game_start)::bigint AS gs, m.fee_rate
-    FROM fills f JOIN markets m USING (condition_id)
-    WHERE m.is_game AND m.game_start IS NOT NULL
-), agg AS (
-    SELECT wallet, token_id, condition_id,
-        min(ts) FILTER (WHERE side = 'BUY' AND ts < gs)                AS first_at,
-        max(ts) FILTER (WHERE side = 'BUY' AND ts < gs)                AS last_at,
-        coalesce(sum(size) FILTER (WHERE side = 'BUY' AND ts < gs), 0) AS buy_shares,
-        coalesce(sum(usdc) FILTER (WHERE side = 'BUY' AND ts < gs), 0) AS buy_usdc,
-        coalesce(sum(size) FILTER (WHERE side = 'SELL' AND ts < gs), 0) AS sell_shares,
-        coalesce(sum(usdc) FILTER (WHERE side = 'SELL' AND ts < gs), 0) AS sell_usdc,
-        count(*) FILTER (WHERE ts < gs)                                AS n_fills,
-        count(*) FILTER (WHERE ts >= gs)                               AS inplay_fills,
-        coalesce(sum(fee_rate * price * (1 - price) * size) FILTER (WHERE side = 'BUY' AND ts < gs), 0) AS fee_est
-    FROM f
-    WHERE (%(wallets)s::text[] IS NULL OR wallet = ANY(%(wallets)s::text[]))
-    GROUP BY wallet, token_id, condition_id
-)
-INSERT INTO picks (wallet, token_id, condition_id, first_at, last_at, buy_shares, buy_usdc, sell_shares, sell_usdc,
-                   avg_price, n_fills, inplay_fills, fee_est, updated_at)
-SELECT wallet, token_id, condition_id, first_at, last_at, buy_shares, buy_usdc, sell_shares, sell_usdc,
-       buy_usdc / buy_shares, n_fills, inplay_fills, fee_est, now()
-FROM agg WHERE buy_usdc >= %(min_usdc)s AND buy_shares > 0
-ON CONFLICT (wallet, token_id) DO UPDATE SET
-    first_at = EXCLUDED.first_at, last_at = EXCLUDED.last_at, buy_shares = EXCLUDED.buy_shares,
-    buy_usdc = EXCLUDED.buy_usdc, sell_shares = EXCLUDED.sell_shares, sell_usdc = EXCLUDED.sell_usdc,
-    avg_price = EXCLUDED.avg_price, n_fills = EXCLUDED.n_fills, inplay_fills = EXCLUDED.inplay_fills,
-    fee_est = EXCLUDED.fee_est, updated_at = now(), settled = false,
-    -- the lagged price depends on first_at, so recompute it if that moved
-    lag_price = CASE WHEN picks.first_at = EXCLUDED.first_at THEN picks.lag_price END,
-    lag_clv   = CASE WHEN picks.first_at = EXCLUDED.first_at THEN picks.lag_clv END,
-    raw_clv   = CASE WHEN picks.close_price IS NOT NULL
-                     THEN (picks.close_price - EXCLUDED.avg_price) * 100 END
-WHERE (picks.first_at, picks.buy_shares, picks.sell_shares, picks.n_fills, picks.inplay_fills)
-      IS DISTINCT FROM
-      (EXCLUDED.first_at, EXCLUDED.buy_shares, EXCLUDED.sell_shares, EXCLUDED.n_fills, EXCLUDED.inplay_fills)
-"""
-
 SETTLE = """
 UPDATE picks p SET
     payout = m.payouts[t.outcome_index + 1],
-    pnl = GREATEST(p.buy_shares - p.sell_shares, 0) * m.payouts[t.outcome_index + 1]
-          + p.sell_usdc - p.buy_usdc - p.fee_est,
-    settled = true, updated_at = now()
-FROM markets m, tokens t
-WHERE p.condition_id = m.condition_id AND t.token_id = p.token_id
+    pnl = CASE WHEN p.buy_shares > 0 THEN
+              GREATEST(p.buy_shares - p.sell_shares, 0) * m.payouts[t.outcome_index + 1]
+              + p.sell_usdc - p.buy_usdc - p.fee_est END,
+    settled = true
+FROM tokens t, markets m
+WHERE t.token_id = p.token_id AND m.condition_id = t.condition_id
   AND m.closed AND m.payouts IS NOT NULL AND NOT p.settled
 """
-
-
-def build_picks(conn, wallets: list[str] | None = None) -> int:
-    cur = conn.execute(BUILD, {"wallets": wallets, "min_usdc": config.MIN_PICK_USDC})
-    n = cur.rowcount
-    conn.commit()
-    return n
 
 
 def settle_picks(conn) -> int:
@@ -96,9 +50,9 @@ def _bucket(window: int) -> int:
 def tokens_needing_prices(conn, limit: int | None = None) -> list[dict]:
     return conn.execute(
         """SELECT p.token_id, extract(epoch FROM m.game_start)::bigint AS gs, min(p.first_at) AS first
-           FROM picks p JOIN markets m USING (condition_id)
+           FROM picks p JOIN tokens t ON t.token_id = p.token_id JOIN markets m ON m.condition_id = t.condition_id
            LEFT JOIN price_fetches pf ON pf.token_id = p.token_id
-           WHERE m.game_start < now()
+           WHERE m.game_start < now() AND p.buy_usdc >= %s
            GROUP BY p.token_id, m.game_start, pf.window_start, pf.close_price
            -- fetch if never fetched, if a new earlier pick needs an earlier window,
            -- or if picks were added after the fetch (e.g. a newly discovered wallet)
@@ -108,7 +62,7 @@ def tokens_needing_prices(conn, limit: int | None = None) -> list[dict]:
                OR (pf.close_price IS NOT NULL AND bool_or(p.lag_price IS NULL OR p.close_price IS NULL)
                    AND bool_or(p.updated_at > pf.fetched_at))
            ORDER BY m.game_start DESC LIMIT %s""",
-        (config.PRICE_WINDOW_DAYS * 86400, limit or 10_000_000)).fetchall()
+        (config.MIN_PICK_USDC, config.PRICE_WINDOW_DAYS * 86400, limit or 10_000_000)).fetchall()
 
 
 def fetch_prices(conn, client: PolymarketClient, limit: int | None = None, deadline: float | None = None) -> int:
@@ -146,7 +100,8 @@ def fetch_prices(conn, client: PolymarketClient, limit: int | None = None, deadl
                                fetched_at = now()""",
                             (t["token_id"], start, end, len(pts), close))
                 if close is not None:
-                    rows = conn.execute("SELECT wallet, first_at, avg_price FROM picks WHERE token_id = %s",
+                    rows = conn.execute("""SELECT wallet, first_at, avg_price FROM picks
+                                           WHERE token_id = %s AND first_at IS NOT NULL""",
                                         (t["token_id"],)).fetchall()
                     upd = []
                     for r in rows:
@@ -159,13 +114,3 @@ def fetch_prices(conn, client: PolymarketClient, limit: int | None = None, deadl
             conn.commit()
             done += 1
     return done
-
-
-def prune_fills(conn, keep_days: int | None = None) -> int:
-    """Drop raw fills of games older than the lookback. Their picks and scores are kept."""
-    keep_days = keep_days or config.LOOKBACK_DAYS + 10
-    n = conn.execute(
-        """DELETE FROM fills f USING markets m WHERE f.condition_id = m.condition_id
-           AND m.game_start < now() - make_interval(days => %s)""", (keep_days,)).rowcount
-    conn.commit()
-    return n

@@ -89,9 +89,9 @@ class FakeClient:
             return []
         out = []
         if "0xm1" in ids:  # 200 sh bought for 102, 50 sold for 40, 150 redeemed at 1
-            out.append({"condition_id": "0xm1", "total_pnl": 150 + 40 - 102})
+            out.append({"condition_id": "0xm1", "token_id": "t1a", "total_pnl": 150 + 40 - 102})
         if "0xm2" in ids:
-            out.append({"condition_id": "0xm2", "total_pnl": -100})
+            out.append({"condition_id": "0xm2", "token_id": "t2a", "total_pnl": -100})
         return out
 
 
@@ -140,7 +140,6 @@ def test_end_to_end(conn, monkeypatch):
     assert st["fills"] == 6                               # btc fill dropped
     assert conn.execute("SELECT count(*) AS n FROM markets").fetchone()["n"] == 4
 
-    picks.build_picks(conn)
     picks.settle_picks(conn)
     assert picks.fetch_prices(conn, client) == 3          # t4a game not started
 
@@ -181,7 +180,6 @@ def test_end_to_end(conn, monkeypatch):
     conn.commit()
     PRICES["t2b"] = [(T2 - 6000, 0.60), (T2 - 60, 0.62)]
     sync.sync_all(conn, client)
-    picks.build_picks(conn)
     picks.settle_picks(conn)
     assert picks.fetch_prices(conn, client) == 1
     pc = conn.execute("SELECT * FROM picks WHERE wallet = %s", (C,)).fetchone()
@@ -194,7 +192,7 @@ def test_end_to_end(conn, monkeypatch):
 
     res = validate.validate(conn, client, n_wallets=5)
     va = next(r for r in res if r["wallet"] == A)
-    assert va["markets"] == 2 and va["pass"], va
+    assert va["tokens"] == 2 and va["pass"], va
 
 
 def test_flags():
@@ -214,3 +212,27 @@ def test_discover_upsert(conn):
     discover._add(conn, "0xabc", None, None, "lb:all:pnl")
     r = conn.execute("SELECT * FROM sources").fetchone()
     assert r["discovered_via"] == ["lb:month:pnl", "lb:all:pnl"] and r["x_handle"] == "handle" and r["name"] == "n"
+
+
+def test_incremental_totals_and_migration(conn):
+    client = FakeClient()
+    W = "0xdddd"
+    ACTIVITY[W] = [fill(W, "0xm4", "t4a", "BUY", 0.40, 100, NOW - 900, "ty1")]
+    conn.execute("INSERT INTO sources (wallet) VALUES (%s)", (W,))
+    conn.commit()
+    sync.sync_all(conn, client)
+    ACTIVITY[W].append(fill(W, "0xm4", "t4a", "BUY", 0.50, 100, NOW - 300, "ty2"))
+    sync.sync_all(conn, client)
+    sync.sync_all(conn, client)  # nothing new: totals unchanged
+    p = conn.execute("SELECT * FROM picks WHERE wallet = %s", (W,)).fetchone()
+    assert p["buy_shares"] == 200 and p["buy_usdc"] == pytest.approx(90) and p["avg_price"] == pytest.approx(0.45)
+    assert p["n_fills"] == 2 and p["first_at"] == NOW - 900 and p["last_at"] == NOW - 300
+    del ACTIVITY[W]
+
+    # An old database with the raw fills table is migrated and resynced.
+    conn.execute("CREATE TABLE fills (x int)")
+    conn.commit()
+    db.init_schema(conn)
+    assert conn.execute("SELECT to_regclass('public.fills') AS t").fetchone()["t"] is None
+    assert conn.execute("SELECT count(*) AS n FROM picks").fetchone()["n"] == 0
+    assert conn.execute("SELECT max(last_synced_ts) AS m FROM sources").fetchone()["m"] == 0
