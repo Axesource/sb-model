@@ -167,10 +167,13 @@ def score_all(conn, day: date | None = None) -> dict:
 
 LEADERBOARD_SQL = """
 SELECT s.wallet, src.name, src.x_handle, s.role, s.n_clv, s.n_settled, s.wins, s.losses, s.pushes,
-       s.staked, s.pnl, s.roi, s.raw_clv, s.lag_clv, s.lag_clv_se, s.shrunk_edge, s.median_stake, s.flags
+       s.staked, s.pnl, s.roi, s.raw_clv, s.lag_clv, s.lag_clv_se, s.shrunk_edge, s.median_stake, s.flags,
+       s.by_sport
 FROM scores s JOIN sources src USING (wallet)
 WHERE s.day = (SELECT max(day) FROM scores)
-ORDER BY s.eligible DESC, s.shrunk_edge DESC NULLS LAST
+ORDER BY CASE s.role WHEN 'tail' THEN 0 WHEN 'fade' THEN 1 WHEN 'neutral' THEN 2 WHEN 'thin' THEN 3 ELSE 4 END,
+         CASE WHEN s.role = 'fade' THEN s.shrunk_edge END ASC NULLS LAST,
+         s.shrunk_edge DESC NULLS LAST
 """
 
 

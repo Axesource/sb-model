@@ -11,6 +11,7 @@
   dbstats     table sizes and row counts
   inspect     one wallet's stored rows next to Polymarket's activity and positions (--wallet)
   apispec     the Data API's own list of parameters and fields for the endpoints we use
+  sheetrows   print the Sources tab rows (what the Sheets push writes), one JSON list per line
 """
 from __future__ import annotations
 
@@ -28,7 +29,7 @@ log = logging.getLogger("sbmodel")
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="sbmodel")
     ap.add_argument("commands", nargs="+", choices=["init-db", "discover", "sync", "picks", "score", "nightly", "report",
-                                        "validate", "dbstats", "inspect", "apispec"])
+                                        "validate", "dbstats", "inspect", "apispec", "sheetrows"])
     ap.add_argument("--limit", type=int, default=None, help="max wallets / tokens this run")
     ap.add_argument("--skip-discover", action="store_true")
     ap.add_argument("--wallet", action="append", default=[], help="wallet(s) for inspect")
@@ -82,6 +83,9 @@ def main(argv=None):
         from .inspect_wallet import inspect
         for w in args.wallet:
             inspect(conn, client, w)
+    if "sheetrows" in cmds:
+        for row in sheets.rows(conn, args.limit or 500):
+            print("ROW " + json.dumps(row, default=str))
     if "apispec" in cmds:
         from .apispec import apispec
         apispec(client)

@@ -190,6 +190,10 @@ def test_end_to_end(conn, monkeypatch):
     assert float(sa["shrunk_edge"]) == pytest.approx(float(sa["lag_clv"]) * 2 / 152, abs=1e-3)
     report = scoring.summary(conn)
     assert report["coverage"]["picks"] >= 2 and report["by_market_type"]
+    from sbmodel import sheets
+    table = sheets.rows(conn)
+    assert table[0] == sheets.HEADER and len(table) == 3 and all(len(r) == len(sheets.HEADER) for r in table)
+    assert {r[4] for r in table[1:]} == {"nhl 2, nba 1", "nba 1"}  # A also holds the open Jets game
 
     # Nothing left to fetch; a wallet found later on an old game triggers one refetch.
     assert picks.fetch_prices(conn, client) == 0
