@@ -162,9 +162,13 @@ CREATE TABLE IF NOT EXISTS bets (
 -- Only views live in this schema, so it is rebuilt from scratch each time (dropped at the top).
 CREATE SCHEMA dash;
 
+-- The page reads small snapshot tables, taken here and again after each scoring (sbmodel.dashboard): worked
+-- out live, these queries read most of picks, markets and tokens, which a free-tier database can take a minute
+-- or two to do. The *_live views say what each snapshot holds.
+
 -- Latest scores: every tail and fade, then the 100 neutral wallets with the best shrunk edge.
 -- role_rank 1 is the strongest of its role (for fades, the most negative edge).
-CREATE VIEW dash.leaderboard AS
+CREATE VIEW dash.leaderboard_live AS
 WITH s AS (
     SELECT s.*, row_number() OVER (PARTITION BY s.role ORDER BY CASE WHEN s.role = 'fade' THEN s.shrunk_edge
                                                                      ELSE -s.shrunk_edge END NULLS LAST,
@@ -183,17 +187,18 @@ SELECT s.wallet, coalesce(src.name, '') AS name, s.role, s.role_rank::int AS rol
        round(s.median_stake)::float8 AS median_stake, array_to_string(s.flags, ', ') AS flags,
        s.day::text AS day
 FROM s JOIN sources src USING (wallet)
-WHERE s.role <> 'neutral' OR s.role_rank <= 100
-ORDER BY CASE s.role WHEN 'tail' THEN 0 WHEN 'fade' THEN 1 ELSE 2 END, s.role_rank;
+WHERE s.role <> 'neutral' OR s.role_rank <= 100;
 
--- Positions that today's tails and fades hold in games starting in the next 36 hours (pre-game buys of
--- $5 or more, most of it still held, as of the last sync).
-CREATE VIEW dash.today_positions AS
+-- Positions that the latest tails and fades hold in games starting in the next 72 hours (pre-game buys of
+-- $5 or more, most of it still held, as of the last sync). 72 hours, so the page still has the next 36 hours'
+-- games a day after the snapshot.
+CREATE VIEW dash.positions_live AS
 WITH latest AS (
     SELECT wallet, role, shrunk_edge FROM scores
     WHERE day = (SELECT max(day) FROM scores) AND role IN ('tail', 'fade')
 )
-SELECT to_char(m.game_start AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS game_start, m.sport, m.event_title, m.question, m.market_type,
+SELECT m.game_start AS game_start_ts,
+       to_char(m.game_start AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS game_start, m.sport, m.event_title, m.question, m.market_type,
        m.line::float8 AS line,
        t.outcome, t.token_id, m.condition_id, src.wallet,
        CASE WHEN coalesce(src.name, '') = '' OR src.name ILIKE '0x%' THEN left(src.wallet, 8) ELSE src.name END
@@ -206,8 +211,24 @@ JOIN tokens t ON t.id = p.token
 JOIN markets m ON m.condition_id = t.condition_id
 JOIN sources src ON src.id = p.wallet_id
 JOIN latest l ON l.wallet = src.wallet
-WHERE m.game_start > now() AND m.game_start < now() + interval '36 hours' AND NOT m.closed
+WHERE m.game_start > now() AND m.game_start < now() + interval '72 hours' AND NOT m.closed
   AND p.buy_usdc >= 5 AND p.sell_shares < 0.5 * p.buy_shares;
+
+CREATE TABLE dash.leaderboard_snap AS SELECT * FROM dash.leaderboard_live;
+CREATE TABLE dash.positions_snap AS SELECT * FROM dash.positions_live;
+CREATE TABLE dash.snap_meta AS SELECT now() AS taken_at;
+
+-- What the page reads.
+CREATE VIEW dash.leaderboard AS
+SELECT * FROM dash.leaderboard_snap
+ORDER BY CASE role WHEN 'tail' THEN 0 WHEN 'fade' THEN 1 ELSE 2 END, role_rank;
+
+-- Positions in games starting in the next 36 hours.
+CREATE VIEW dash.today_positions AS
+SELECT game_start, sport, event_title, question, market_type, line, outcome, token_id, condition_id, wallet, name,
+       role, shrunk_edge, stake, avg_price, last_buy_at
+FROM dash.positions_snap
+WHERE game_start_ts > now() AND game_start_ts < now() + interval '36 hours';
 
 -- The same, one row per side of a market: who backs it and with how much.
 CREATE VIEW dash.today_sides AS
@@ -234,7 +255,8 @@ SELECT r.day::text AS scores_day, r.tails, r.fades, r.neutral, r.thin, r.exclude
        (SELECT count(*) FROM sources WHERE active AND heavy)::int AS heavy,
        (SELECT count(*) FROM sources WHERE active AND heavy AND last_synced_ts > 0)::int AS heavy_synced,
        (SELECT greatest(reltuples, 0) FROM pg_class WHERE oid = 'picks'::regclass)::int AS picks_estimate,
-       round(pg_database_size(current_database()) / 1e6)::int AS db_mb
+       round(pg_database_size(current_database()) / 1e6)::int AS db_mb,
+       (SELECT to_char(max(taken_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') FROM dash.snap_meta) AS snapshot_at
 FROM (SELECT max(day) AS day,
              count(*) FILTER (WHERE role = 'tail')::int AS tails,
              count(*) FILTER (WHERE role = 'fade')::int AS fades,

@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       command:
-        description: "sbmodel command(s), space separated (nightly, discover, sync, picks, score, report, validate, dbstats)"
+        description: "sbmodel command(s), space separated (nightly, discover, sync, picks, score, dash, report, validate, dbstats)"
         default: nightly
       limit:
         description: "max wallets / tokens this run (blank = all)"

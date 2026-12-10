@@ -30,7 +30,7 @@ log = logging.getLogger("sbmodel")
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="sbmodel")
     ap.add_argument("commands", nargs="+", choices=["init-db", "discover", "sync", "picks", "score", "nightly", "report",
-                                        "validate", "dbstats", "inspect", "apispec", "sheetrows", "prune"])
+                                        "validate", "dbstats", "inspect", "apispec", "sheetrows", "prune", "dash"])
     ap.add_argument("--limit", type=int, default=None, help="max wallets / tokens this run")
     ap.add_argument("--skip-discover", action="store_true")
     ap.add_argument("--wallet", action="append", default=[], help="wallet(s) for inspect")
@@ -59,6 +59,9 @@ def main(argv=None):
         log.info("price histories: %d", picks.fetch_prices(conn, client, limit=args.limit, deadline=deadline + 1800))
     if cmds & {"score", "nightly"}:
         log.info("roles: %s", scoring.score_all(conn))
+    if cmds & {"sync", "picks", "score", "nightly", "dash"}:
+        from .dashboard import refresh
+        log.info("dashboard snapshot: %s", refresh(conn))
     if "nightly" in cmds:
         sheets.push(conn)
         size = conn.execute("SELECT pg_database_size(current_database()) AS b").fetchone()["b"]

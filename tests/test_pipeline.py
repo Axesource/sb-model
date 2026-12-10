@@ -9,7 +9,7 @@ import time
 
 import pytest
 
-from sbmodel import catalogue, db, picks, scoring, sync, validate
+from sbmodel import catalogue, dashboard, db, picks, scoring, sync, validate
 from sbmodel.catalogue import parse_market, parse_ts
 
 NOW = int(time.time())
@@ -220,9 +220,13 @@ def test_end_to_end(conn, monkeypatch):
     va = next(r for r in res if r["wallet"] == A)
     assert va["tokens"] == 2 and va["pass"], va
 
-    # The dashboard's views: A as a tail, holding the Jets for tomorrow's game.
+    # The dashboard: A as a tail, holding the Jets for tomorrow's game. The page reads snapshots, so this
+    # shows only once they are taken again.
     conn.execute("UPDATE scores SET role = 'tail' WHERE wallet = %s", (A,))
     conn.execute("UPDATE sources SET name = 'alpha' WHERE wallet = %s", (A,))
+    assert conn.execute("SELECT count(*) AS n FROM dash.today_sides").fetchone()["n"] == 0
+    snap = dashboard.refresh(conn)
+    assert snap["positions"] == 1 and snap["leaderboard"] >= 1, snap
     lb = conn.execute("SELECT * FROM dash.leaderboard").fetchall()
     assert [r["wallet"] for r in lb if r["role"] == "tail"] == [A]
     ra = next(r for r in lb if r["wallet"] == A)
@@ -235,6 +239,10 @@ def test_end_to_end(conn, monkeypatch):
     assert s["fades"] == 0 and s["avg_price"] == 0.45
     st = conn.execute("SELECT * FROM dash.status").fetchone()
     assert st["tails"] == 1 and st["wallets"] == 3 and st["db_mb"] > 0 and st["last_sync_at"] is not None
+    assert st["snapshot_at"] is not None
+    # A game that has started leaves the page without a new snapshot.
+    conn.execute("UPDATE dash.positions_snap SET game_start_ts = now() - interval '1 minute'")
+    assert conn.execute("SELECT count(*) AS n FROM dash.today_sides").fetchone()["n"] == 0
     conn.rollback()
 
 
