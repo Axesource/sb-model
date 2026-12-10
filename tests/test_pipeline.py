@@ -205,3 +205,12 @@ def test_flags():
     mm = [dict(base, avg_price=0.5, condition_id=f"c{i // 2}") for i in range(10)]
     s = scoring.score_wallet(mm, 10, 0, False)
     assert "market_maker" in s["flags"] and s["role"] == "excluded"
+
+
+def test_discover_upsert(conn):
+    from sbmodel import discover
+    discover._add(conn, "0xABC", "n", "", "lb:month:pnl")
+    discover._add(conn, "0xabc", None, "handle", "lb:all:pnl")
+    discover._add(conn, "0xabc", None, None, "lb:all:pnl")
+    r = conn.execute("SELECT * FROM sources").fetchone()
+    assert r["discovered_via"] == ["lb:month:pnl", "lb:all:pnl"] and r["x_handle"] == "handle" and r["name"] == "n"

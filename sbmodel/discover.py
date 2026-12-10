@@ -11,12 +11,12 @@ log = logging.getLogger(__name__)
 
 UPSERT = """
 INSERT INTO sources (wallet, name, x_handle, discovered_via)
-VALUES (%s, %s, %s, ARRAY[%s])
+VALUES (%s, %s, %s, ARRAY[%s::text])
 ON CONFLICT (wallet) DO UPDATE SET
     name = COALESCE(EXCLUDED.name, sources.name),
     x_handle = COALESCE(NULLIF(EXCLUDED.x_handle, ''), sources.x_handle),
-    discovered_via = CASE WHEN %s = ANY(sources.discovered_via) THEN sources.discovered_via
-                          ELSE sources.discovered_via || %s END
+    discovered_via = CASE WHEN %s::text = ANY(sources.discovered_via) THEN sources.discovered_via
+                          ELSE sources.discovered_via || %s::text END
 """
 
 
