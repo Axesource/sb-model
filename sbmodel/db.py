@@ -16,10 +16,14 @@ def connect(url: str | None = None) -> psycopg.Connection:
         raise SystemExit("DATABASE_URL is not set")
     # prepare_threshold=None keeps it working through Supabase's pooler.
     try:
-        return psycopg.connect(url, row_factory=dict_row, autocommit=False, prepare_threshold=None)
+        conn = psycopg.connect(url, row_factory=dict_row, autocommit=False, prepare_threshold=None)
     except psycopg.OperationalError:
         print("DATABASE_URL check (password not shown):", describe_url(url))
         raise
+    # Supabase's default statement timeout is too short for pruning and the P&L check; keep a ceiling anyway.
+    conn.execute("SET statement_timeout = '30min'")
+    conn.commit()
+    return conn
 
 
 def describe_url(url: str) -> dict:

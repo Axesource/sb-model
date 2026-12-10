@@ -66,6 +66,8 @@ CREATE TABLE IF NOT EXISTS tokens (
     outcome_index   integer NOT NULL,
     outcome         text
 );
+-- Deleting a market checks its tokens through this index (without it, every deleted market scans all tokens).
+CREATE INDEX IF NOT EXISTS tokens_condition ON tokens (condition_id);
 
 -- One row per wallet per outcome token on a sports game: running totals of its fills, split into
 -- pre-game (the pick we score and could copy) and in-play (kept for the P&L check only).
