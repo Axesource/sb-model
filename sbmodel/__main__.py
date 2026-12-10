@@ -92,8 +92,29 @@ def main(argv=None):
                FROM markets WHERE is_game""", (pattern, pattern)).fetchone()))
         for r in conn.execute(
                 """SELECT event_slug, market_type, sport, count(*) AS n FROM markets
-                   WHERE is_game AND event_slug !~ %s GROUP BY 1, 2, 3 ORDER BY n DESC LIMIT 25""", (pattern,)):
+                   WHERE is_game AND event_slug !~ %s GROUP BY 1, 2, 3 ORDER BY n DESC LIMIT 10""", (pattern,)):
             print("NODATE", dict(r))
+        # Where the space goes: sides and totals (scored) vs everything else, and rows no pick uses.
+        main = list(config.MAIN_LINES)
+        print("SPLIT", dict(conn.execute(
+            """SELECT count(*) FILTER (WHERE market_type = ANY(%s)) AS main_markets,
+                      count(*) FILTER (WHERE NOT coalesce(market_type = ANY(%s), false)) AS other_markets
+               FROM markets""", (main, main)).fetchone()))
+        print("SPLIT", dict(conn.execute(
+            """SELECT count(*) FILTER (WHERE m.market_type = ANY(%s)) AS main_tokens,
+                      count(*) FILTER (WHERE NOT coalesce(m.market_type = ANY(%s), false)) AS other_tokens,
+                      count(*) FILTER (WHERE NOT EXISTS (SELECT 1 FROM picks p WHERE p.token = t.id))
+                          AS tokens_without_picks
+               FROM tokens t JOIN markets m ON m.condition_id = t.condition_id""", (main, main)).fetchone()))
+        print("SPLIT", dict(conn.execute(
+            """SELECT count(*) FILTER (WHERE m.market_type = ANY(%s)) AS main_picks,
+                      count(*) FILTER (WHERE NOT coalesce(m.market_type = ANY(%s), false)) AS other_picks
+               FROM picks p JOIN tokens t ON t.id = p.token JOIN markets m ON m.condition_id = t.condition_id""",
+            (main, main)).fetchone()))
+        print("SPLIT", dict(conn.execute(
+            """SELECT count(*) AS markets_without_picks FROM markets m
+               WHERE NOT EXISTS (SELECT 1 FROM tokens t JOIN picks p ON p.token = t.id
+                                 WHERE t.condition_id = m.condition_id)""").fetchone()))
     if "inspect" in cmds:
         from .inspect_wallet import inspect
         for w in args.wallet:

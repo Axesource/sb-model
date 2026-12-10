@@ -131,29 +131,54 @@ def write_picks(conn, wallet_id: int, aggs: dict[str, dict]) -> int:
 
 class MarketClaims:
     """Every condition id seen this run: True = game, False = not a game, None = a worker is looking it up.
-    Each id is looked up once per run; only games are stored in the database."""
+    Each id is looked up once per run; only games are stored in the database. Games looked up this run are
+    kept (parsed) until the writer has stored them, so a wallet whose trades touch a market another worker
+    looked up can still bring that market's row with it."""
 
     def __init__(self, known_games: set[str]):
         self.status: dict[str, bool | None] = {c: True for c in known_games}
-        self.lock = threading.Lock()
+        self.parsed: dict[str, dict] = {}
+        self.cv = threading.Condition()
 
-    def claim(self, ids: set[str]) -> list[str]:
-        with self.lock:
+    def claim(self, ids) -> list[str]:
+        with self.cv:
             new = [c for c in ids if c not in self.status]
             for c in new:
                 self.status[c] = None
             return new
 
-    def resolve(self, games: set[str], others: set[str]) -> None:
-        with self.lock:
-            self.status.update({c: True for c in games})
+    def resolve(self, games: list[dict], others: set[str]) -> None:
+        with self.cv:
+            for m in games:
+                self.status[m["condition_id"]] = True
+                self.parsed[m["condition_id"]] = m
             self.status.update({c: False for c in others})
+            self.cv.notify_all()
 
     def release(self, ids: list[str]) -> None:
-        with self.lock:
+        with self.cv:
             for c in ids:
                 if self.status.get(c) is None:
                     self.status.pop(c, None)
+            self.cv.notify_all()
+
+    def wait(self, ids, timeout: float) -> list[str]:
+        """Wait while other workers look these up. Returns the ids nobody holds any more (a lookup failed)."""
+        end = time.time() + timeout
+        with self.cv:
+            while any(self.status.get(c, False) is None for c in ids) and time.time() < end:
+                self.cv.wait(timeout=min(5.0, max(0.05, end - time.time())))
+            return [c for c in ids if c not in self.status]
+
+    def games(self, ids) -> list[dict]:
+        """Parsed rows of games among ids that were looked up this run and aren't stored yet."""
+        with self.cv:
+            return [self.parsed[c] for c in ids if c in self.parsed]
+
+    def stored(self, ids) -> None:
+        with self.cv:
+            for c in ids:
+                self.parsed.pop(c, None)
 
     def is_other(self, cid: str) -> bool:
         return self.status.get(cid) is False
@@ -171,7 +196,7 @@ def _slim(r: dict) -> dict:
 
 
 def heavy_rows(client: PolymarketClient, wallet: str, since_ts: int) -> tuple[list[dict], bool]:
-    """For a wallet with too many trades to read in full: find the sports games it bet through its
+    """For a wallet whose trade feed is too long to read: find the sports games it bet through its
     positions, then read only those games' trades. Returns (rows, capped)."""
     conds: set[str] = set()
     seen = 0
@@ -194,53 +219,98 @@ def heavy_rows(client: PolymarketClient, wallet: str, since_ts: int) -> tuple[li
             rows.append(_slim(r))
             if len(rows) >= config.HEAVY_MAX_FILLS:
                 return [], True
-    log.info("heavy wallet %s: %d positions, %d on games, %d trades", wallet, seen, len(conds), len(rows))
+    log.info("heavy wallet %s by positions: %d positions, %d on games, %d trades", wallet, seen, len(conds),
+             len(rows))
     return rows, False
 
 
-def fetch_wallet(client: PolymarketClient, wallet: str, since_ts: int, claims: MarketClaims, heavy: bool = False):
-    """Runs in a worker thread: the wallet's new trades plus catalogue rows for markets nobody has looked up.
-    Returns (rows, capped, markets, heavy)."""
+def wallet_rows(client: PolymarketClient, wallet: str, since_ts: int, heavy_slots) -> tuple[list[dict], bool, bool]:
+    """The wallet's new trades. Returns (rows, heavy, capped).
+
+    The first MAX_FILLS_PER_WALLET_RUN trades are kept whatever the market (Gamma decides which are games).
+    Past that the wallet is heavy: only a few heavy wallets are read at a time, and from there on only trades
+    whose event slug looks like a game are kept. If the whole feed would run past HEAVY_MAX_STREAM trades,
+    reading it is too slow, so the wallet's positions are used to read just its games instead."""
     rows: list[dict] = []
-    if not heavy:
-        rows = [_slim(r) for r in client.activity(wallet, since_ts + 1, config.MAX_FILLS_PER_WALLET_RUN)]
-        heavy = len(rows) >= config.MAX_FILLS_PER_WALLET_RUN
-    if heavy:
+    feed = client.activity(wallet, since_ts + 1, config.HEAVY_MAX_STREAM)
+    n = 0
+    for r in feed:
+        n += 1
+        rows.append(_slim(r))
+        if n >= config.MAX_FILLS_PER_WALLET_RUN:
+            break
+    if n < config.MAX_FILLS_PER_WALLET_RUN:
+        return rows, False, False
+    with heavy_slots:
+        span = max(int(rows[-1]["timestamp"] or 0) - since_ts, 1)
+        estimate = n * max(time.time() - since_ts, span) / span
+        if estimate <= config.HEAVY_MAX_STREAM:
+            newest = None
+            for r in feed:
+                n += 1
+                newest = r.get("timestamp")
+                if GAME_EVENT.search(r.get("event_slug") or ""):
+                    rows.append(_slim(r))
+                    if len(rows) >= config.HEAVY_MAX_FILLS + config.MAX_FILLS_PER_WALLET_RUN:
+                        return [], True, True
+            if n < config.HEAVY_MAX_STREAM:
+                if newest is not None:  # trades skipped as non-games still count as read
+                    rows.append({"type": "READ", "timestamp": newest})
+                log.info("heavy wallet %s by feed: %d trades read, %d kept", wallet, n, len(rows))
+                return rows, True, False
+        # The feed is too long to read: let the positions name the games, and read just those.
         rows, capped = heavy_rows(client, wallet, since_ts)
-        if capped:  # too many even on sports games alone: a bot, not tracked
-            return [], True, [], True
+        return rows, True, capped
+
+
+def fetch_wallet(client: PolymarketClient, wallet: str, since_ts: int, claims: MarketClaims, heavy_slots=None):
+    """Runs in a worker thread: the wallet's new trades plus catalogue rows for the games among them that
+    were looked up this run and aren't stored yet. Returns (rows, capped, markets, heavy)."""
+    rows, heavy, capped = wallet_rows(client, wallet, since_ts, heavy_slots or threading.BoundedSemaphore(1))
+    if capped:  # too many even on sports games alone: a bot, not tracked
+        return [], True, [], True
+    read_to = max((int(r["timestamp"]) for r in rows if r.get("timestamp") is not None), default=None)
     rows = [r for r in rows if (r.get("type") or "TRADE") == "TRADE" and r.get("token_id") and r.get("condition_id")]
-    new = claims.claim({r["condition_id"] for r in rows})
+    conds = {r["condition_id"] for r in rows}
+    if read_to is not None:
+        rows.append({"type": "READ", "timestamp": read_to})  # newest trade read, for the sync marker
     codes = sport_codes(client)
-    markets = []
-    try:
-        for i in range(0, len(new), 40):
-            batch = new[i:i + 40]
-            got = [parse_market(m, codes) for m in client.gamma_markets(batch)]
-            games = {m["condition_id"] for m in got if m["is_game"]}
-            markets += [m for m in got if m["is_game"]]
-            claims.resolve(games, set(batch) - games)
-    except Exception:
-        claims.release(new)
-        raise
-    return rows, False, markets, heavy
+    for _ in range(3):
+        new = claims.claim(conds)
+        try:
+            for i in range(0, len(new), 40):
+                batch = new[i:i + 40]
+                got = [parse_market(m, codes) for m in client.gamma_markets(batch)]
+                games = [m for m in got if m["is_game"]]
+                claims.resolve(games, set(batch) - {m["condition_id"] for m in games})
+        except Exception:
+            claims.release(new)
+            raise
+        if not claims.wait(conds, timeout=300):
+            break
+    return rows, False, claims.games(conds), heavy
 
 
 def store_wallet(conn, wallet: str, wallet_id: int, rows: list[dict], capped: bool, markets: list[dict],
-                 claims: MarketClaims, heavy: bool = False) -> tuple[int, list]:
-    """Add one wallet's new fills to its totals. Returns (fills used, fills whose market isn't stored yet)."""
+                 claims: MarketClaims, heavy: bool = False) -> int:
+    """Add one wallet's new fills to its totals. Returns the number of fills used."""
     if markets:
         store_markets(conn, markets)
-    games = game_markets(conn, {r["condition_id"] for r in rows})
-    use = [r for r in rows if r["condition_id"] in games]
-    pending = [r for r in rows if r["condition_id"] not in games and not claims.is_other(r["condition_id"])]
+    trades = [r for r in rows if r.get("type") != "READ"]
+    games = game_markets(conn, {r["condition_id"] for r in trades})
+    use = [r for r in trades if r["condition_id"] in games]
+    lost = sum(1 for r in trades if r["condition_id"] not in games and not claims.is_other(r["condition_id"]))
+    if lost:
+        log.warning("%s: %d fills on markets whose lookup didn't finish; skipped", wallet, lost)
     write_picks(conn, wallet_id, aggregate(use, games))
     newest = max((int(r["timestamp"]) for r in rows), default=None)
     conn.execute("""UPDATE sources SET last_synced_ts = GREATEST(last_synced_ts, COALESCE(%s, last_synced_ts)),
-                    last_sync_at = now(), sync_capped = %s, active = NOT %s, heavy = %s WHERE wallet = %s""",
+                    last_sync_at = now(), sync_capped = %s, active = NOT %s, heavy = heavy OR %s
+                    WHERE wallet = %s""",
                  (newest, capped, capped, heavy, wallet))
     conn.commit()  # totals and the sync marker commit together, so a crash can't double-count
-    return len(use), [(wallet_id, r) for r in pending]
+    claims.stored([m["condition_id"] for m in markets])
+    return len(use)
 
 
 def sync_all(conn, client: PolymarketClient, limit: int | None = None, deadline: float | None = None) -> dict:
@@ -251,7 +321,7 @@ def sync_all(conn, client: PolymarketClient, limit: int | None = None, deadline:
     stats = {"wallets": 0, "fills": 0, "capped": 0, "heavy": 0}
     claims = MarketClaims({r["condition_id"] for r in conn.execute("SELECT condition_id FROM markets")})
     sport_codes(client)
-    pending: list[tuple] = []  # fills whose market another worker was still looking up
+    heavy_slots = threading.BoundedSemaphore(config.HEAVY_WORKERS)
     # Network in threads; one writer connection on the main thread. Keep only a few wallets in flight:
     # finished downloads wait in memory until the writer stores them, and the writer is the slower side.
     queue = list(wallets)
@@ -261,7 +331,8 @@ def sync_all(conn, client: PolymarketClient, limit: int | None = None, deadline:
         def refill():
             while queue and len(futs) < config.WORKERS * 2:
                 w = queue.pop(0)
-                futs[pool.submit(_guarded_fetch, client, w["wallet"], w["since"], deadline, claims, w["heavy"])] = w
+                futs[pool.submit(_guarded_fetch, client, w["wallet"], w["since"], deadline, claims,
+                                 heavy_slots)] = w
 
         refill()
         while futs:
@@ -276,29 +347,17 @@ def sync_all(conn, client: PolymarketClient, limit: int | None = None, deadline:
                 if res is None:
                     continue
                 rows, capped, markets, heavy = res
-                kept, pend = store_wallet(conn, w["wallet"], w["id"], rows, capped, markets, claims, heavy)
-                stats["fills"] += kept
-                pending += pend
+                stats["fills"] += store_wallet(conn, w["wallet"], w["id"], rows, capped, markets, claims, heavy)
                 stats["wallets"] += 1
                 stats["capped"] += int(capped)
                 stats["heavy"] += int(heavy)
                 if stats["wallets"] % 25 == 0:
                     log.info("synced %d/%d wallets, %d sports fills", stats["wallets"], len(wallets), stats["fills"])
             refill()
-    if pending:
-        games = game_markets(conn, {r["condition_id"] for _, r in pending})
-        by_wallet: dict[int, list] = {}
-        for wid, r in pending:
-            if r["condition_id"] in games:
-                by_wallet.setdefault(wid, []).append(r)
-        for wid, rs in by_wallet.items():
-            write_picks(conn, wid, aggregate(rs, games))
-            stats["fills"] += len(rs)
-        conn.commit()
     return stats
 
 
-def _guarded_fetch(client, wallet, since, deadline, claims, heavy=False):
+def _guarded_fetch(client, wallet, since, deadline, claims, heavy_slots=None):
     if deadline and time.time() > deadline:
         return None
-    return fetch_wallet(client, wallet, since, claims, heavy)
+    return fetch_wallet(client, wallet, since, claims, heavy_slots)

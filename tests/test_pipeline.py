@@ -41,9 +41,12 @@ MARKETS = {
 }
 
 
-def fill(w, cid, tok, side, price, size, ts, tx):
-    return {"type": "TRADE", "proxy_wallet": w, "condition_id": cid, "token_id": tok, "side": side, "price": price,
-            "size": size, "usdc_size": round(price * size, 6), "timestamp": ts, "transaction_hash": tx}
+def fill(w, cid, tok, side, price, size, ts, tx, slug=None):
+    row = {"type": "TRADE", "proxy_wallet": w, "condition_id": cid, "token_id": tok, "side": side, "price": price,
+           "size": size, "usdc_size": round(price * size, 6), "timestamp": ts, "transaction_hash": tx}
+    if slug:
+        row["event_slug"] = slug
+    return row
 
 
 A = "0xaaaa"
@@ -296,17 +299,19 @@ def test_flipped_and_off_market_picks_do_not_count():
     assert s["role"] == "neutral"
 
 
-def test_heavy_wallet_synced_through_positions(conn, monkeypatch):
+def _heavy_feed(w, start=T1 - 9000):
+    """Four trades on a crypto market, then one on the NBA game."""
+    rows = [fill(w, "0xm3", "t3a", "BUY", 0.5, 10, start + i, f"{w}c{i}", slug="btc-up-or-down") for i in range(4)]
+    rows.append(fill(w, "0xm1", "t1a", "BUY", 0.50, 100, T1 - 7200, f"{w}g0", slug="nba-sas-dal-2026-12-07"))
+    return rows
+
+
+def test_heavy_wallet_read_through_its_feed(conn, monkeypatch):
     from sbmodel import config
     monkeypatch.setattr(config, "MAX_FILLS_PER_WALLET_RUN", 3)
     client = FakeClient()
     H = "0xeeee"
-    ACTIVITY[H] = [fill(H, "0xm3", "t3a", "BUY", 0.5, 10, T1 - 9000 + i, f"tz{i}") for i in range(4)]
-    ACTIVITY[H].append(fill(H, "0xm1", "t1a", "BUY", 0.50, 100, T1 - 7200, "tz9"))
-    HEAVY_POSITIONS[H] = [
-        {"condition_id": "0xm1", "event_slug": "nba-sas-dal-2026-12-07", "last_event_at": T1 - 7200},
-        {"condition_id": "0xm3", "event_slug": "btc-up-or-down", "last_event_at": T1 - 8996},
-    ]
+    ACTIVITY[H] = _heavy_feed(H)
     conn.execute("INSERT INTO sources (wallet) VALUES (%s)", (H,))
     conn.commit()
     stats = sync.sync_all(conn, client)
@@ -316,22 +321,60 @@ def test_heavy_wallet_synced_through_positions(conn, monkeypatch):
     ps = picks_of(conn, H)
     assert len(ps) == 1 and ps[0]["token_id"] == "t1a" and ps[0]["buy_shares"] == 100
 
-    # The next run goes straight to positions and doesn't count a trade twice.
-    ACTIVITY[H].append(fill(H, "0xm1", "t1a", "BUY", 0.60, 50, T1 - 3000, "tz10"))
-    HEAVY_POSITIONS[H][0]["last_event_at"] = T1 - 3000
-    sync.sync_all(conn, client)
-    p = picks_of(conn, H)[0]
-    assert p["buy_shares"] == 150 and p["n_fills"] == 2
-
-    # Too many positions even so: a bot, dropped.
-    monkeypatch.setattr(config, "HEAVY_MAX_POSITIONS", 1)
-    ACTIVITY[H].append(fill(H, "0xm1", "t1a", "BUY", 0.60, 50, T1 - 2000, "tz11"))
-    HEAVY_POSITIONS[H][0]["last_event_at"] = T1 - 2000
+    # A quiet day later: read normally, nothing counted twice, still marked heavy.
+    ACTIVITY[H].append(fill(H, "0xm1", "t1a", "BUY", 0.60, 50, T1 - 3000, "Hg1", slug="nba-sas-dal-2026-12-07"))
     stats = sync.sync_all(conn, client)
-    src = conn.execute("SELECT * FROM sources WHERE wallet = %s", (H,)).fetchone()
+    p = picks_of(conn, H)[0]
+    assert p["buy_shares"] == 150 and p["n_fills"] == 2 and stats["heavy"] == 0
+    assert conn.execute("SELECT heavy FROM sources WHERE wallet = %s", (H,)).fetchone()["heavy"]
+    del ACTIVITY[H]
+
+
+def test_heavy_wallet_with_a_long_feed_read_through_positions(conn, monkeypatch):
+    from sbmodel import config
+    monkeypatch.setattr(config, "MAX_FILLS_PER_WALLET_RUN", 3)
+    monkeypatch.setattr(config, "HEAVY_MAX_STREAM", 3)  # the feed would be too long to read
+    client = FakeClient()
+    P = "0xffff"
+    ACTIVITY[P] = _heavy_feed(P)
+    HEAVY_POSITIONS[P] = [
+        {"condition_id": "0xm1", "event_slug": "nba-sas-dal-2026-12-07", "last_event_at": T1 - 7200},
+        {"condition_id": "0xm3", "event_slug": "btc-up-or-down", "last_event_at": T1 - 8996},
+    ]
+    conn.execute("INSERT INTO sources (wallet) VALUES (%s)", (P,))
+    conn.commit()
+    stats = sync.sync_all(conn, client)
+    assert stats["heavy"] == 1 and stats["capped"] == 0
+    src = conn.execute("SELECT * FROM sources WHERE wallet = %s", (P,)).fetchone()
+    assert src["heavy"] and src["active"] and src["last_synced_ts"] == T1 - 7200
+    ps = picks_of(conn, P)
+    assert len(ps) == 1 and ps[0]["token_id"] == "t1a" and ps[0]["buy_shares"] == 100
+
+    # Too many positions even so: a bot, dropped, and nothing counted twice.
+    monkeypatch.setattr(config, "HEAVY_MAX_POSITIONS", 1)
+    ACTIVITY[P] += [fill(P, "0xm3", "t3a", "BUY", 0.5, 10, T1 - 7000 + i, f"Pc{i}", slug="btc-up-or-down")
+                    for i in range(3)]
+    HEAVY_POSITIONS[P][1]["last_event_at"] = T1 - 6998
+    stats = sync.sync_all(conn, client)
+    src = conn.execute("SELECT * FROM sources WHERE wallet = %s", (P,)).fetchone()
     assert stats["capped"] == 1 and src["sync_capped"] and not src["active"]
-    assert picks_of(conn, H)[0]["buy_shares"] == 150
-    del ACTIVITY[H], HEAVY_POSITIONS[H]
+    assert picks_of(conn, P)[0]["buy_shares"] == 100
+    del ACTIVITY[P], HEAVY_POSITIONS[P]
+
+
+def test_two_wallets_on_a_new_market_at_once(conn):
+    """Whichever worker looks the market up, both wallets' fills count."""
+    client = FakeClient()
+    ws = [f"0x{i:04x}" for i in range(12)]
+    for i, w in enumerate(ws):
+        ACTIVITY[w] = [fill(w, "0xm2", "t2a", "BUY", 0.40, 20 + i, T2 - 5000, f"{w}t")]  # $8+ each
+        conn.execute("INSERT INTO sources (wallet) VALUES (%s)", (w,))
+    conn.commit()
+    sync.sync_all(conn, client)
+    total = conn.execute("SELECT sum(buy_shares) AS s, count(*) AS n FROM picks").fetchone()
+    assert total["n"] == 12 and total["s"] == sum(20 + i for i in range(12))
+    for w in ws:
+        del ACTIVITY[w]
 
 
 def test_wallets_dropped_as_bots_come_back_heavy(conn):
