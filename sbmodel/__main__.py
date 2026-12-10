@@ -12,6 +12,7 @@
   inspect     one wallet's stored rows next to Polymarket's activity and positions (--wallet)
   apispec     the Data API's own list of parameters and fields for the endpoints we use
   sheetrows   print the Sources tab rows (what the Sheets push writes), one JSON list per line
+  prune       drop what scoring never uses (props, markets nobody picked) and give the space back
 """
 from __future__ import annotations
 
@@ -29,7 +30,7 @@ log = logging.getLogger("sbmodel")
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="sbmodel")
     ap.add_argument("commands", nargs="+", choices=["init-db", "discover", "sync", "picks", "score", "nightly", "report",
-                                        "validate", "dbstats", "inspect", "apispec", "sheetrows"])
+                                        "validate", "dbstats", "inspect", "apispec", "sheetrows", "prune"])
     ap.add_argument("--limit", type=int, default=None, help="max wallets / tokens this run")
     ap.add_argument("--skip-discover", action="store_true")
     ap.add_argument("--wallet", action="append", default=[], help="wallet(s) for inspect")
@@ -43,6 +44,10 @@ def main(argv=None):
 
     if cmds & {"init-db", "nightly"}:
         db.init_schema(conn)
+    if "prune" in cmds:
+        from .prune import compact, prune
+        log.info("pruned: %s", prune(conn))
+        log.info("database after compacting: %.0f MB", compact(conn))
     if "discover" in cmds or ("nightly" in cmds and not args.skip_discover):
         log.info("leaderboards: %d rows", discover.from_leaderboards(conn, client))
         log.info("big games: %d wallets", discover.from_big_games(conn, client))

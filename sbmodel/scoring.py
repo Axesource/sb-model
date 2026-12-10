@@ -158,6 +158,10 @@ def score_all(conn, day: date | None = None) -> dict:
                        lag_clv_se=EXCLUDED.lag_clv_se, shrunk_edge=EXCLUDED.shrunk_edge,
                        median_stake=EXCLUDED.median_stake, by_sport=EXCLUDED.by_sport, flags=EXCLUDED.flags,
                        eligible=EXCLUDED.eligible, role=EXCLUDED.role""", params)
+        # History: today's row for every wallet, older rows only for ranked wallets (90 days), so the table
+        # grows by ~1 MB a day instead of ~9.
+        cur.execute("""DELETE FROM scores WHERE day < %s
+                       AND (role NOT IN ('tail', 'fade', 'neutral') OR day < %s::date - 90)""", (day, day))
     conn.commit()
     return dict(roles)
 

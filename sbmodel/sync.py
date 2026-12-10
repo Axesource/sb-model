@@ -10,7 +10,7 @@ from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 import httpx
 
 from . import config
-from .catalogue import parse_market, sport_codes, store_markets
+from .catalogue import is_stored_kind, parse_market, sport_codes, store_markets
 from .client import PolymarketClient
 
 log = logging.getLogger(__name__)
@@ -281,7 +281,7 @@ def fetch_wallet(client: PolymarketClient, wallet: str, since_ts: int, claims: M
             for i in range(0, len(new), 40):
                 batch = new[i:i + 40]
                 got = [parse_market(m, codes) for m in client.gamma_markets(batch)]
-                games = [m for m in got if m["is_game"]]
+                games = [m for m in got if is_stored_kind(m) and m["game_start"]]
                 claims.resolve(games, set(batch) - {m["condition_id"] for m in games})
         except Exception:
             claims.release(new)
@@ -293,23 +293,33 @@ def fetch_wallet(client: PolymarketClient, wallet: str, since_ts: int, claims: M
 
 def store_wallet(conn, wallet: str, wallet_id: int, rows: list[dict], capped: bool, markets: list[dict],
                  claims: MarketClaims, heavy: bool = False) -> int:
-    """Add one wallet's new fills to its totals. Returns the number of fills used."""
-    if markets:
-        store_markets(conn, markets)
+    """Add one wallet's new fills to its totals. Returns the number of fills used.
+
+    markets are games looked up this run that aren't stored yet. One is stored only when this wallet holds a
+    pick in it ($5+ of pre-game buys on a token); until then it stays with the run's lookups, so a later wallet
+    can still store it. Smaller fills on a market nobody picked would change nothing, so they're dropped."""
     trades = [r for r in rows if r.get("type") != "READ"]
     games = game_markets(conn, {r["condition_id"] for r in trades})
+    fresh = {m["condition_id"]: m for m in markets if m["condition_id"] not in games and m.get("game_start")}
+    for c, m in fresh.items():
+        games[c] = {"gs": int(m["game_start"].timestamp()), "fee_rate": float(m["fee_rate"] or 0)}
     use = [r for r in trades if r["condition_id"] in games]
     lost = sum(1 for r in trades if r["condition_id"] not in games and not claims.is_other(r["condition_id"]))
     if lost:
         log.warning("%s: %d fills on markets whose lookup didn't finish; skipped", wallet, lost)
-    write_picks(conn, wallet_id, aggregate(use, games))
+    aggs = aggregate(use, games)
+    cond_of = {str(r["token_id"]): r["condition_id"] for r in use}
+    needed = {cond_of[t] for t, a in aggs.items() if a["buy_usdc"] >= config.MIN_PICK_USDC} & set(fresh)
+    if needed:
+        store_markets(conn, [fresh[c] for c in needed])
+    write_picks(conn, wallet_id, aggs)
     newest = max((int(r["timestamp"]) for r in rows), default=None)
     conn.execute("""UPDATE sources SET last_synced_ts = GREATEST(last_synced_ts, COALESCE(%s, last_synced_ts)),
                     last_sync_at = now(), sync_capped = %s, active = NOT %s, heavy = heavy OR %s
                     WHERE wallet = %s""",
                  (newest, capped, capped, heavy, wallet))
     conn.commit()  # totals and the sync marker commit together, so a crash can't double-count
-    claims.stored([m["condition_id"] for m in markets])
+    claims.stored(needed)
     return len(use)
 
 

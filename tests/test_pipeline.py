@@ -390,3 +390,38 @@ def test_wallets_dropped_as_bots_come_back_heavy(conn):
     conn.commit()
     db.init_schema(conn)
     assert not conn.execute("SELECT active FROM sources WHERE wallet = '0x1'").fetchone()["active"]
+
+
+def test_prune_keeps_only_picked_sides_and_totals(conn):
+    client = FakeClient()
+    W = "0x9999"
+    prop = gm("0xm5", "Points O/U", "nba-sas-dal-x", iso(T1), ["t5a", "t5b"], ["Over", "Under"], closed=True,
+              prices=("1", "0"), smt="points")
+    MARKETS["0xm5"] = prop
+    ACTIVITY[W] = [fill(W, "0xm5", "t5a", "BUY", 0.5, 100, T1 - 5000, "p1"),      # a prop: never stored
+                   fill(W, "0xm2", "t2b", "BUY", 0.5, 4, T2 - 5000, "p2"),        # $2 on a market nobody picked
+                   fill(W, "0xm1", "t1a", "BUY", 0.5, 100, T1 - 5000, "p3")]      # a real pick
+    conn.execute("INSERT INTO sources (wallet) VALUES (%s)", (W,))
+    conn.commit()
+    sync.sync_all(conn, client)
+    markets = {r["condition_id"] for r in conn.execute("SELECT condition_id FROM markets")}
+    assert markets == {"0xm1"} and len(picks_of(conn, W)) == 1
+
+    # Rows stored under the old rules are pruned, and the space compacted.
+    from sbmodel import prune
+    conn.execute("""INSERT INTO markets (condition_id, is_game, market_type, game_start) VALUES
+                    ('0xm5', true, 'points', now()), ('0xm2', true, 'moneyline', now())""")
+    conn.execute("""INSERT INTO tokens (token_id, condition_id, outcome_index) VALUES
+                    ('t5a', '0xm5', 0), ('t2b', '0xm2', 1)""")
+    tid = conn.execute("SELECT id FROM tokens WHERE token_id = 't5a'").fetchone()["id"]
+    wid = conn.execute("SELECT id FROM sources WHERE wallet = %s", (W,)).fetchone()["id"]
+    conn.execute("""INSERT INTO picks (wallet_id, token, first_at, last_at, buy_shares, buy_usdc, avg_price)
+                    VALUES (%s, %s, 1, 1, 10, 5, 0.5)""", (wid, tid))
+    conn.execute("INSERT INTO price_fetches (token, window_start, window_end, n_points) VALUES (%s, 0, 1, 1)", (tid,))
+    conn.commit()
+    out = prune.prune(conn)
+    assert out == {"picks": 1, "price_fetches": 1, "tokens": 2, "markets": 2}
+    assert {r["condition_id"] for r in conn.execute("SELECT condition_id FROM markets")} == {"0xm1"}
+    assert prune.compact(conn, tables=("picks", "tokens")) > 0
+    assert len(picks_of(conn, W)) == 1
+    del ACTIVITY[W], MARKETS["0xm5"]

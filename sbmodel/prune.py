@@ -1,0 +1,52 @@
+"""Keep the database small: drop what scoring never uses, then give the space back.
+
+Run once after the switch to sides-and-totals-only storage; harmless (and quick) to run again.
+"""
+from __future__ import annotations
+
+import logging
+
+from . import config
+
+log = logging.getLogger(__name__)
+
+NOT_MAIN = "NOT coalesce(m.market_type = ANY(%(main)s), false)"
+
+
+def prune(conn) -> dict:
+    """Picks on props and other side markets, then every market (with its tokens and price fetches) that is
+    not a side or total or that nobody holds a pick in."""
+    p = {"main": list(config.MAIN_LINES)}
+    out = {}
+    with conn.cursor() as cur:
+        cur.execute(f"""DELETE FROM picks pk USING tokens t, markets m
+                        WHERE pk.token = t.id AND m.condition_id = t.condition_id AND {NOT_MAIN}""", p)
+        out["picks"] = cur.rowcount
+        cur.execute(f"""CREATE TEMP TABLE prune_markets ON COMMIT DROP AS
+                        SELECT m.condition_id FROM markets m
+                        WHERE {NOT_MAIN}
+                           OR NOT EXISTS (SELECT 1 FROM tokens t JOIN picks pk ON pk.token = t.id
+                                          WHERE t.condition_id = m.condition_id)""", p)
+        cur.execute("""DELETE FROM price_fetches pf USING tokens t, prune_markets d
+                       WHERE pf.token = t.id AND t.condition_id = d.condition_id""")
+        out["price_fetches"] = cur.rowcount
+        cur.execute("DELETE FROM tokens t USING prune_markets d WHERE t.condition_id = d.condition_id")
+        out["tokens"] = cur.rowcount
+        cur.execute("DELETE FROM markets m USING prune_markets d WHERE m.condition_id = d.condition_id")
+        out["markets"] = cur.rowcount
+    conn.commit()
+    return out
+
+
+def compact(conn, tables=("picks", "tokens", "markets", "price_fetches", "scores")) -> float:
+    """Rewrite the tables so deleted rows stop counting toward the database size (VACUUM FULL locks each
+    table while it runs). Returns the database size in MB afterwards."""
+    conn.commit()
+    conn.autocommit = True
+    try:
+        for t in tables:
+            conn.execute(f"VACUUM (FULL, ANALYZE) {t}")
+            log.info("compacted %s", t)
+    finally:
+        conn.autocommit = False
+    return conn.execute("SELECT pg_database_size(current_database()) / 1e6 AS mb").fetchone()["mb"]

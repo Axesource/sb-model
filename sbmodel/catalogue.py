@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 
 from psycopg.types.json import Jsonb
 
+from . import config
 from .client import PolymarketClient, parse_json_list
 
 log = logging.getLogger(__name__)
@@ -107,8 +108,13 @@ ON CONFLICT (condition_id) DO UPDATE SET
 """
 
 
+def is_stored_kind(m: dict) -> bool:
+    """Only sides and totals of sports games are stored: nothing else is scored or priced."""
+    return bool(m.get("condition_id")) and bool(m.get("is_game")) and m.get("market_type") in config.MAIN_LINES
+
+
 def store_markets(conn, rows: list[dict]) -> None:
-    rows = [r for r in rows if r["condition_id"] and r["is_game"]]  # only sports games are stored
+    rows = [r for r in rows if is_stored_kind(r)]
     toks = [(t, r["condition_id"], i, r["outcomes"][i] if i < len(r["outcomes"]) else None)
             for r in rows for i, t in enumerate(r["token_ids"])]
     with conn.cursor() as cur:

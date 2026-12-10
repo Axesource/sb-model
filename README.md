@@ -15,11 +15,13 @@ price we could still get 10 minutes after their entry, and scores each wallet ev
    positions name the sports games it bet, and only those games' trades are read. A wallet with more
    than 30,000 positions in one status, or 150,000 sports trades, is a bot: flagged `high_frequency`
    and dropped.
-3. **picks**: raw trades are not stored, nor are non-sports markets, so the data fits the free
-   500 MB database. Each sync adds the new trades to one row per wallet per outcome token: pre-game
-   buys and sells (the pick), in-play totals (for the P&L check only), stake, average price and
-   estimated taker fee. Settled from Gamma's final prices; P&L assumes the pre-game position was held
-   to settlement, which is what we would copy. A row with at least $5 of pre-game buys counts as a pick.
+3. **picks**: raw trades are not stored, and only the markets that are scored are: sides and totals
+   of sports games (`MAIN_LINES`), and only once some wallet holds a pick in them. That keeps the data
+   inside the free 500 MB database. Each sync adds the new trades to one row per wallet per outcome
+   token: pre-game buys and sells (the pick), in-play totals (for the P&L check only), stake, average
+   price and estimated taker fee. Settled from Gamma's final prices; P&L assumes the pre-game position
+   was held to settlement, which is what we would copy. A row with at least $5 of pre-game buys counts
+   as a pick.
 4. **prices**: once a game starts, one `/v2/prices-history` call per token gives the closing price
    (last before start) and each pick's lagged price (`LAG_SECONDS`, default 600).
    - raw CLV = close − their average entry, in points
@@ -37,7 +39,10 @@ price we could still get 10 minutes after their entry, and scores each wallet ev
    are set.
 
 Other commands: `init-db`, `discover`, `sync`, `picks`, `score`, `report`, `validate`
-(phase 0 test: our P&L vs Polymarket's own on the same markets, for 20 wallets, should be within 2%).
+(phase 0 test: our P&L vs Polymarket's own on the same markets, for 20 wallets, should be within 2%),
+`dbstats` (table sizes and where the space goes), `prune` (drop props and markets nobody picked, then
+`VACUUM FULL`; run it if the database nears 500 MB), `sheetrows` (the Sources tab rows as JSON),
+`inspect --wallet 0x…` and `apispec` (debugging).
 
 ## Setup
 
