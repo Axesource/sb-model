@@ -44,6 +44,8 @@ def main(argv=None):
 
     if cmds & {"init-db", "nightly"}:
         db.init_schema(conn)
+        from .dashboard import refresh
+        log.info("dashboard snapshot: %s", refresh(conn, client))  # the schema starts it empty
     if "prune" in cmds:
         from .prune import compact, prune
         log.info("pruned: %s", prune(conn))
@@ -61,7 +63,8 @@ def main(argv=None):
         log.info("roles: %s", scoring.score_all(conn))
     if cmds & {"sync", "picks", "score", "nightly", "dash"}:
         from .dashboard import refresh
-        log.info("dashboard snapshot: %s", refresh(conn))
+        # After scoring, the card's bets go into the paper log.
+        log.info("dashboard snapshot: %s", refresh(conn, client, log_signals=bool(cmds & {"score", "nightly"})))
     if "nightly" in cmds:
         sheets.push(conn)
         size = conn.execute("SELECT pg_database_size(current_database()) AS b").fetchone()["b"]

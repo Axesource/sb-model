@@ -469,3 +469,73 @@ def test_sheet_values_keep_tails_fades_and_the_best_neutral_as_text():
     assert out[1][4] == "'nba 3" and out[1][2] == "" and out[1][3] == "tail"
     assert out[4][19] == '=HYPERLINK("https://polymarket.com/profile/"&A5,"profile")'
     assert all(len(r) == len(sheets.HEADER) for r in out)
+
+
+def _card_positions(conn, rows):
+    cols = ["game_start_ts", "game_start", "sport", "event_title", "question", "market_type", "line", "outcome",
+            "token_id", "condition_id", "wallet", "name", "role", "shrunk_edge", "stake", "avg_price", "last_buy_at",
+            "median_stake", "role_rank", "fee_rate"]
+    for r in rows:
+        base = {"game_start_ts": None, "game_start": "2030-01-01T00:00:00Z", "sport": "nhl", "line": None,
+                "market_type": "moneyline", "last_buy_at": None, "fee_rate": 0.05}
+        base.update(r)
+        conn.execute(f"INSERT INTO dash.positions_snap ({', '.join(cols)}) VALUES ({', '.join(['%s'] * len(cols))})",
+                     [base[c] for c in cols])
+
+
+def test_best_bets_follow_the_plan(conn):
+    import math
+    soon = conn.execute("SELECT now() + interval '10 hours' AS t").fetchone()["t"]
+    game = {"game_start_ts": soon, "event_title": "Kings vs. Jets", "question": "Kings vs. Jets", "condition_id": "m"}
+    other = {"game_start_ts": soon, "event_title": "Bruins vs. Leafs", "question": "Bruins vs. Leafs",
+             "condition_id": "n"}
+    _card_positions(conn, [
+        # Jets: a tail at twice its usual stake, price unmoved since it bought.
+        dict(game, outcome="Jets", token_id="tA", wallet="w1", name="one", role="tail", shrunk_edge=2.0, stake=200,
+             median_stake=100, avg_price=0.50, role_rank=40),
+        # A tail whose edge the price has already used up (bought at 0.49, now 0.50).
+        dict(game, outcome="Jets", token_id="tA", wallet="w2", name="two", role="tail", shrunk_edge=1.0, stake=100,
+             median_stake=100, avg_price=0.49, role_rank=41),
+        # A tail at half its usual stake; the price fell since (that doesn't add to its edge).
+        dict(game, outcome="Jets", token_id="tA", wallet="w3", name="three", role="tail", shrunk_edge=1.0, stake=50,
+             median_stake=100, avg_price=0.52, role_rank=42),
+        # A fade on the Kings: half weight, for the Jets.
+        dict(game, outcome="Kings", token_id="tB", wallet="w4", name="four", role="fade", shrunk_edge=-1.0, stake=100,
+             median_stake=100, avg_price=0.50, role_rank=3),
+        # Second game: a big tail on the Bruins, but a top-20 tail on the Leafs.
+        dict(other, outcome="Bruins", token_id="nA", wallet="w5", name="five", role="tail", shrunk_edge=3.0,
+             stake=900, median_stake=100, avg_price=0.50, role_rank=30),
+        dict(other, outcome="Leafs", token_id="nB", wallet="w6", name="six", role="tail", shrunk_edge=1.0, stake=100,
+             median_stake=100, avg_price=0.50, role_rank=5),
+    ])
+    for token, cond, outcome in [("tA", "m", "Jets"), ("tB", "m", "Kings"), ("nA", "n", "Bruins"), ("nB", "n", "Leafs")]:
+        conn.execute("INSERT INTO dash.sides_snap VALUES (%s, %s, %s, 0.50, now())", (token, cond, outcome))
+    bets = {r["token_id"]: r for r in conn.execute("SELECT * FROM dash.best_bets").fetchall()}
+    assert set(bets) == {"tA", "nA"}, bets  # the other sides have no edge
+
+    # Jets: w1 pushes 2 × 2 = 4 points (0.16 in log-odds, capped at 0.15), w2 nothing, w3 1 × 0.5, w4 0.5 × 1.
+    s = 0.15 + 0.005 / 0.25 + 0.005 / 0.25
+    model = 1 / (1 + math.exp(-s))
+    cost = 0.5 + 0.05 * 0.25
+    edge = 100 * (model - cost)
+    points = min(5, edge / 0.75) + 1  # two tails isn't three, the fade on the Kings adds one
+    j = bets["tA"]
+    assert j["model_pct"] == pytest.approx(100 * model, abs=0.05)
+    assert j["edge_pts"] == pytest.approx(edge, abs=0.005)
+    assert j["confidence"] == math.floor(10 * points) and j["strength"] == 5
+    assert j["tails_for"] == 2 and j["fades_other_side"] == 1 and not j["sharp_against"]
+    assert j["stake"] == 50  # strength 5 caps a quarter Kelly of 1.8% at 0.5% of $10,000
+    assert j["max_price"] == pytest.approx(0.535, abs=0.001)
+    assert j["backed_by"] == "one, four, three" and j["against"] == ""
+
+    # Bruins: capped at 0.15 for, 0.04 against; the top-20 tail on the Leafs takes 2 points, so no stake.
+    b = bets["nA"]
+    assert b["sharp_against"] and b["strength"] == 1 and b["stake"] == 0 and b["against"] == "six"
+    expected = 100 * (1 / (1 + math.exp(-(0.15 - 0.04))) - cost)
+    assert b["confidence"] == max(0, math.floor(10 * (expected / 0.75 - 2)))
+
+    # The card goes into the paper log once.
+    assert dashboard.log_card(conn) == 1
+    assert dashboard.log_card(conn) == 0
+    sig = conn.execute("SELECT * FROM signals").fetchone()
+    assert sig["token_id"] == "tA" and sig["strength"] == 5 and float(sig["stake"]) == 50
