@@ -33,13 +33,17 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="sbmodel")
     ap.add_argument("commands", nargs="+", choices=["init-db", "discover", "sync", "picks", "score", "nightly", "report",
                                         "validate", "dbstats", "inspect", "apispec", "sheetrows", "prune", "dash",
-                                        "cleanup", "export"])
+                                        "cleanup", "export", "probe"])
     ap.add_argument("--limit", type=int, default=None, help="max wallets / tokens this run")
     ap.add_argument("--skip-discover", action="store_true")
     ap.add_argument("--wallet", action="append", default=[], help="wallet(s) for inspect, or the only ones to sync")
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
+    if set(args.commands) == {"probe"}:  # outside sources only; no database
+        from .probe import run
+        run()
+        return
     conn = db.connect()
     client = PolymarketClient()
     deadline = time.time() + config.RUN_BUDGET_MINUTES * 60
