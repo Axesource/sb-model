@@ -1,0 +1,454 @@
+"""The paper log and its grading.
+
+Logging (log_picks, after every card snapshot): every side the card shows with an edge goes into paper_picks once,
+at that card's price, whatever the bet rule then. A side that meets the bet rule is a pick (a paper bet, with the
+card's stake); one that doesn't is a watch, which is logged again as a pick, at the price then, the first time it
+meets the rule. So the log is the same whichever rule ends up live, and any rule can be checked against it later.
+
+Each entry gets the facts around it (enrich): the sportsbook line from ESPN (the opening line and the one when we
+logged it, then the last one before the game), injury reports dated after the wallets bet, each team's record and
+standing, Sigorum's view of the game, and the money our own proven winners ($500k+ lifetime sports profit) have on
+each side. Each is reduced to agree / disagree / none with our side, so results can be split by it.
+
+Grading (grade, nightly and in the pre-game runs): after the start, the last Polymarket price before it (the close)
+and CLV at our real entry price, the ask plus the taker fee; after the result, ROI and the paper P&L.
+
+Review (review): every 100 graded picks, one row in pick_reviews with that block's results out of sample and what
+they would support changing. It changes nothing by itself: the push scale is fitted by the backtest's walk-forward,
+and the agree / disagree factors aren't in the model yet, so a change needs both the block and everything before it
+to back it.
+"""
+from __future__ import annotations
+
+import logging
+import math
+from datetime import datetime, timedelta, timezone
+
+from psycopg.types.json import Jsonb
+
+from . import catalogue
+from . import espn as E
+from . import picks as P
+from . import sigorum as S
+
+log = logging.getLogger(__name__)
+
+PROVEN_LIFETIME_USD = 500_000   # our own "proven bettors": all-time sports profit on Polymarket's leaderboard
+PROVEN_MIN_USD = 500            # less money than this on the market says nothing
+SIGORUM_MIN_PCT = 60            # an unpublished sharp-money side counts as Sigorum's view from this share
+BLOCK = 100                     # graded picks per review
+SNAPSHOT_HOURS = 14             # pre-game runs refresh the line, injuries and Sigorum for games this close
+
+
+class Sources:
+    """The outside sources, made on first use (tests pass fakes)."""
+
+    def __init__(self, espn=None, sigorum=None):
+        self._espn, self._sigorum = espn, sigorum
+
+    @property
+    def espn(self):
+        if self._espn is None:
+            self._espn = E.Espn()
+        return self._espn
+
+    @property
+    def sigorum(self):
+        if self._sigorum is None:
+            self._sigorum = S.Sigorum()
+        return self._sigorum
+
+
+LOG_SQL = """
+INSERT INTO paper_picks (token_id, condition_id, logged_at, game_start, sport, event_title, question, market_type,
+                         line, outcome, game_key, is_pick, mode, stake, price, cost, mid, p_model, edge_pts,
+                         confidence, max_price, shift, rule, backed_by, against, drivers, wallets_bet_at)
+SELECT c.token_id, c.condition_id, now(), c.game_start_ts, c.sport, c.event_title, c.question, c.market_type,
+       c.line, c.outcome, c.game_key, c.eligible, g.mode, c.stake, c.price, c.cost, c.mid, c.p_model, c.edge_pts,
+       c.confidence, c.max_price, c.shift, c.rule, c.backed_by, c.against, d.drivers, d.bet_at
+FROM dash.card c
+CROSS JOIN dash.golive g
+LEFT JOIN LATERAL (
+    SELECT jsonb_agg(jsonb_build_object(
+               'name', p.name, 'wallet', p.wallet, 'role', p.role, 'rating', p.rating,
+               'side', CASE WHEN p.token_id = c.token_id THEN 'for' ELSE 'against' END,
+               'stake', p.stake, 'avg_price', p.avg_price, 'last_buy_at', p.last_buy_at)
+             ORDER BY p.token_id <> c.token_id, abs(p.rating) DESC, p.name) AS drivers,
+           max(p.last_buy_at::timestamptz) FILTER (
+               WHERE (p.token_id = c.token_id AND p.role IN ('tail', 'light_tail'))
+                  OR (p.token_id <> c.token_id AND p.role = 'fade')) AS bet_at
+    FROM dash.positions_snap p
+    WHERE p.condition_id = c.condition_id
+) d ON true
+WHERE c.edge_pts > 0 AND c.game_start_ts > now()
+ON CONFLICT (token_id) DO UPDATE SET
+    logged_at = EXCLUDED.logged_at, is_pick = true, mode = EXCLUDED.mode, stake = EXCLUDED.stake,
+    price = EXCLUDED.price, cost = EXCLUDED.cost, mid = EXCLUDED.mid, p_model = EXCLUDED.p_model,
+    edge_pts = EXCLUDED.edge_pts, confidence = EXCLUDED.confidence, max_price = EXCLUDED.max_price,
+    shift = EXCLUDED.shift, rule = EXCLUDED.rule, backed_by = EXCLUDED.backed_by, against = EXCLUDED.against,
+    drivers = EXCLUDED.drivers, wallets_bet_at = EXCLUDED.wallets_bet_at, enriched_at = NULL, updated_at = now()
+WHERE NOT paper_picks.is_pick AND EXCLUDED.is_pick AND paper_picks.graded_at IS NULL
+RETURNING token_id, (xmax = 0) AS inserted, is_pick
+"""
+
+
+def log_picks(conn, sources: Sources | None = None) -> dict:
+    """Log the card (see the module doc), then look up the facts around each new entry."""
+    try:
+        rows = conn.execute(LOG_SQL).fetchall()
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    out = {"new": sum(1 for r in rows if r["inserted"]), "new_picks": sum(1 for r in rows if r["is_pick"]),
+           "upgraded": sum(1 for r in rows if not r["inserted"])}
+    if rows and sources is not None:
+        out["enriched"] = enrich(conn, [r["token_id"] for r in rows], "at_pick", sources)
+    return out
+
+
+def snapshot(conn, sources: Sources, hours: int = SNAPSHOT_HOURS) -> int:
+    """The last look before each game: the book's line now, injuries, Sigorum and our proven winners."""
+    ids = [r["token_id"] for r in conn.execute(
+        """SELECT token_id FROM paper_picks WHERE graded_at IS NULL AND game_start > now()
+           AND game_start < now() + make_interval(hours => %s) ORDER BY game_start""", (hours,))]
+    return enrich(conn, ids, "last", sources) if ids else 0
+
+
+def enrich(conn, token_ids: list[str], stage: str, sources: Sources) -> int:
+    rows = conn.execute("SELECT * FROM paper_picks WHERE token_id = ANY(%s)", (token_ids,)).fetchall()
+    conn.commit()
+    done = 0
+    for r in rows:
+        try:
+            upd = facts(conn, r, stage, sources)
+        except Exception as e:  # one pick's lookups failing never stops the run
+            log.warning("facts for %s (%s): %s", r["token_id"], r["event_title"], e)
+            conn.rollback()
+            continue
+        cols = list(upd)
+        conn.execute(f"UPDATE paper_picks SET {', '.join(f'{c} = %s' for c in cols)}, enriched_at = now(),"
+                     " updated_at = now() WHERE token_id = %s",
+                     [Jsonb(upd[c]) if isinstance(upd[c], (dict, list)) else upd[c] for c in cols] + [r["token_id"]])
+        conn.commit()
+        done += 1
+    return done
+
+
+def _stamp(stage: dict | None, side, home_away) -> dict | None:
+    if not stage:
+        return None
+    out = dict(stage)
+    out["at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    p = E.side_prob(stage, side, home_away)
+    if p is not None:
+        out["p"] = round(p, 4)
+    return out
+
+
+def facts(conn, r: dict, stage: str, sources: Sources) -> dict:
+    side = E.our_side(r["market_type"], r["question"], r["outcome"])
+    gs = r["game_start"]
+    now = datetime.now(timezone.utc)
+    started = gs <= now
+    upd: dict = {}
+
+    # The game on ESPN: the book's line, injuries and what's at stake.
+    game = sources.espn.find_game(r["sport"], r["event_title"] or "", gs) if r["sport"] in E.LEAGUES else None
+    if game:
+        team = E.our_team(game, side)
+        ha = team["home_away"] if team else None
+        book = dict(r["book"] or {})
+        odds = game.get("odds")
+        if odds and not started:
+            book["provider"] = odds.get("provider")
+            if stage == "at_pick" or "open" not in book:
+                book["open"] = _stamp(odds["open"], side, ha)
+            if stage == "at_pick" or "at_pick" not in book:
+                book["at_pick"] = _stamp(odds["now"], side, ha)
+            if stage == "last":
+                book["last"] = _stamp(odds["now"], side, ha)
+        upd["book"] = book
+        upd["line_before_view"] = E.move(book.get("open"), book.get("at_pick"), side, ha)
+        upd["line_after_view"] = E.move(book.get("at_pick"), book.get("last"), side, ha)
+        upd["line_text"] = line_text(book, side, team)
+        upd["espn"] = {"league": game["league"], "event_id": game["event_id"], "start": game["start"],
+                       "teams": [{k: t[k] for k in ("id", "name", "home_away", "record")} for t in game["teams"]],
+                       "our_team": team["name"] if team else None}
+        if not started:
+            news = E.injury_news(sources.espn.injuries(r["sport"]), game, side, r["wallets_bet_at"], gs)
+            if r["sport"] in E.INJURY_SPORTS:
+                upd["injuries"] = news["teams"]
+                upd["injury_view"] = news["view"]
+            if not r["stakes_text"]:
+                upd["stakes_text"] = E.stakes_text(sources.espn, game)
+
+    # Sigorum's view: its published pick, or where its sharp money is.
+    sv = sources.sigorum.view(r["event_title"] or "", gs)
+    if sv:
+        theirs = S.side_of(sv.get("side"), E.teams_of(r["event_title"] or ""))
+        counts = sv.get("published") or (sv.get("sharp_pct") or 0) >= SIGORUM_MIN_PCT
+        upd["sigorum"] = sv
+        upd["sigorum_view"] = S.agreement(side, theirs) if counts else "none"
+
+    # Our own proven winners' money on each side of this market.
+    upd.update(proven(conn, r["condition_id"], r["token_id"]))
+    return upd
+
+
+def line_text(book: dict, side: dict | None, team: dict | None) -> str | None:
+    if not side:
+        return None
+    if side["kind"] == "total":
+        what = "total"
+    elif side["kind"] == "draw":
+        what = "no draw" if side["negate"] else "draw"
+    elif team:
+        what = (f"{team['name']} not to win" if side["negate"] else f"{team['name']} to win")
+    else:
+        return None
+    ha = team["home_away"] if team else None
+    steps = [(k, label) for k, label in (("open", "at open"), ("at_pick", "at our pick"), ("last", "before the game"))]
+    parts = [f"{d} {label}" for k, label in steps if (d := E.describe_stage(book.get(k), side, ha))]
+    if not parts:
+        return None
+    who = book.get("provider") or "Sportsbook"
+    return f"{who}, {what}: " + " → ".join(parts)
+
+
+def proven(conn, condition_id: str, token_id: str) -> dict:
+    rows = conn.execute(
+        """SELECT t.token_id, sum(p.buy_usdc)::float8 AS usd, count(*)::int AS wallets
+           FROM tokens t JOIN picks p ON p.token = t.id JOIN sources s ON s.id = p.wallet_id
+           WHERE t.condition_id = %s AND s.lb_pnl >= %s AND p.buy_usdc >= 5 AND p.sell_shares < 0.5 * p.buy_shares
+           GROUP BY t.token_id""", (condition_id, PROVEN_LIFETIME_USD)).fetchall()
+    conn.commit()
+    ours = sum(r["usd"] for r in rows if r["token_id"] == token_id)
+    other = sum(r["usd"] for r in rows if r["token_id"] != token_id)
+    info = {"for_usd": round(ours), "against_usd": round(other),
+            "wallets_for": sum(r["wallets"] for r in rows if r["token_id"] == token_id),
+            "wallets_against": sum(r["wallets"] for r in rows if r["token_id"] != token_id)}
+    total = ours + other
+    view = "none"
+    if total >= PROVEN_MIN_USD:
+        share = ours / total
+        view = "agree" if share >= 0.6 else "disagree" if share <= 0.4 else "none"
+    return {"proven": info, "proven_view": view}
+
+
+# ---- grading ------------------------------------------------------------------------------------------------
+
+def close_price(client, token_id: str, gs: datetime) -> float | None:
+    """The last Polymarket price before the start, from the six hours before it."""
+    end = int(gs.timestamp()) + 1
+    start = end - 6 * 3600
+    pts = client.price_history(token_id, start, end, P._bucket(end - start, start))
+    pts = sorted((int(p["timestamp"]), float(p["price"])) for p in pts)
+    return P.price_at(pts, end - 2)
+
+
+def grade(conn, client, sources: Sources | None = None) -> dict:
+    rows = conn.execute(
+        """SELECT pp.*, t.outcome_index FROM paper_picks pp LEFT JOIN tokens t ON t.token_id = pp.token_id
+           WHERE pp.graded_at IS NULL AND pp.game_start < now() - interval '5 minutes'
+           ORDER BY pp.game_start""").fetchall()
+    conn.commit()
+    out = {"open": len(rows), "closes": 0, "results": 0, "graded": 0}
+    if not rows:
+        out["reviews"] = review(conn)
+        return out
+    now = datetime.now(timezone.utc)
+    stale = {r["condition_id"] for r in rows if r["game_start"] < now - timedelta(hours=2)}
+    if stale:
+        try:
+            catalogue.ensure_markets(conn, client, stale, refresh_unsettled=True)
+        except Exception as e:
+            log.warning("refreshing results: %s", e)
+            conn.rollback()
+    payouts = {r["token_id"]: r["payout"] for r in conn.execute(
+        """SELECT t.token_id, m.payouts[t.outcome_index + 1] AS payout FROM tokens t
+           JOIN markets m ON m.condition_id = t.condition_id
+           WHERE t.token_id = ANY(%s) AND m.closed AND m.payouts IS NOT NULL""",
+        ([r["token_id"] for r in rows],))}
+    conn.commit()
+    for r in rows:
+        close = r["close_price"]
+        if close is None:
+            try:
+                close = close_price(client, r["token_id"], r["game_start"])
+                if close is None:  # nothing traded on our side late: the other side's close, mirrored
+                    other = conn.execute("SELECT token_id FROM tokens WHERE condition_id = %s AND token_id <> %s",
+                                         (r["condition_id"], r["token_id"])).fetchall()
+                    conn.commit()
+                    if len(other) == 1:
+                        c2 = close_price(client, other[0]["token_id"], r["game_start"])
+                        close = round(1 - c2, 4) if c2 is not None else None
+            except Exception as e:
+                log.warning("close for %s: %s", r["token_id"], e)
+                conn.rollback()
+            if close is not None:
+                out["closes"] += 1
+        payout = payouts.get(r["token_id"])
+        if payout is not None:
+            out["results"] += 1
+        cost = float(r["cost"])
+        upd = {"close_price": close,
+               "clv_pts": round(100 * (close - cost), 3) if close is not None else None,
+               "clv_price_pts": round(100 * (close - float(r["price"])), 3) if close is not None else None,
+               "payout": payout,
+               "roi": round(payout / cost - 1, 5) if payout is not None else None}
+        upd["pnl"] = round(float(r["stake"] or 0) * upd["roi"], 2) if upd["roi"] is not None else None
+        done = close is not None and payout is not None
+        if done and sources is not None and not (r["sigorum"] or {}).get("published"):
+            # Sigorum may have published its pick after our last look: its page still shows it after the game.
+            try:
+                sv = sources.sigorum.view(r["event_title"] or "", r["game_start"])
+                if sv and sv.get("published"):
+                    side = E.our_side(r["market_type"], r["question"], r["outcome"])
+                    upd["sigorum"] = Jsonb(sv)
+                    upd["sigorum_view"] = S.agreement(side, S.side_of(sv.get("side"), E.teams_of(r["event_title"])))
+            except Exception as e:
+                log.warning("sigorum after %s: %s", r["event_title"], e)
+        cols = list(upd)
+        conn.execute(f"UPDATE paper_picks SET {', '.join(f'{c} = %s' for c in cols)},"
+                     " graded_at = CASE WHEN %s THEN now() END, updated_at = now() WHERE token_id = %s",
+                     [upd[c] for c in cols] + [done, r["token_id"]])
+        conn.commit()
+        out["graded"] += done
+    out["reviews"] = review(conn)
+    return out
+
+
+# ---- the review every 100 graded picks ------------------------------------------------------------------------
+
+FACTORS = (("sigorum_view", "Sigorum"), ("proven_view", "Proven winners ($500k+ lifetime)"),
+           ("line_before_view", "Book line, open to our pick"), ("line_after_view", "Book line, our pick to the game"),
+           ("injury_view", "Injury news after the wallets bet"))
+
+
+def mean_se(xs: list[float]) -> tuple[float | None, float | None]:
+    if not xs:
+        return None, None
+    m = sum(xs) / len(xs)
+    if len(xs) < 2:
+        return m, None
+    var = sum((x - m) ** 2 for x in xs) / (len(xs) - 1)
+    return m, math.sqrt(var / len(xs))
+
+
+def _logit(p: float) -> float:
+    p = min(max(p, 1e-6), 1 - 1e-6)
+    return math.log(p / (1 - p))
+
+
+def fit_scale(rows: list[dict]) -> dict | None:
+    """The push scale k that best fits the results, p = σ(logit(market) + k × shift), with a 95% interval
+    (likelihood ratio). k = 1 is the model as it is; below 1 it pushes too hard, above 1 not hard enough."""
+    pts = [(_logit(float(r["mid"])), float(r["shift"]), float(r["payout"])) for r in rows
+           if r["mid"] is not None and r["shift"] is not None and r["payout"] is not None and 0 < float(r["mid"]) < 1]
+    if len(pts) < 30 or all(abs(s) < 1e-9 for _, s, _ in pts):
+        return None
+
+    def ll(k):
+        tot = 0.0
+        for a, s, y in pts:
+            p = 1 / (1 + math.exp(-(a + k * s)))
+            p = min(max(p, 1e-9), 1 - 1e-9)
+            tot += y * math.log(p) + (1 - y) * math.log(1 - p)
+        return tot
+
+    grid = [i / 20 for i in range(0, 81)]  # 0 to 4
+    lls = [ll(k) for k in grid]
+    best = max(range(len(grid)), key=lambda i: lls[i])
+    inside = [grid[i] for i in range(len(grid)) if lls[i] >= lls[best] - 1.92]
+    return {"k": grid[best], "low": min(inside), "high": max(inside), "n": len(pts)}
+
+
+def summarize(rows: list[dict]) -> dict:
+    clv, clv_se = mean_se([float(r["clv_pts"]) for r in rows if r["clv_pts"] is not None])
+    roi, roi_se = mean_se([float(r["roi"]) for r in rows if r["roi"] is not None])
+    won = [float(r["payout"]) for r in rows if r["payout"] is not None]
+    pm = [float(r["p_model"]) for r in rows if r["payout"] is not None]
+    mk = [float(r["mid"]) for r in rows if r["payout"] is not None and r["mid"] is not None]
+    n = len(won)
+    cal_se = math.sqrt(sum(p * (1 - p) for p in pm)) / n if n else None
+    out = {"n": len(rows), "clv": clv, "clv_se": clv_se, "roi": roi, "roi_se": roi_se,
+           "units": sum(float(r["roi"]) for r in rows if r["roi"] is not None),
+           "won": sum(won) / n if n else None, "model": sum(pm) / n if n else None,
+           "market": sum(mk) / len(mk) if mk else None, "cal_se": cal_se,
+           "brier_model": sum((y - p) ** 2 for y, p in zip(won, pm)) / n if n else None}
+    if mk and len(mk) == n:
+        out["brier_market"] = sum((y - p) ** 2 for y, p in zip(won, mk)) / n
+    return out
+
+
+def splits(rows: list[dict]) -> dict:
+    out = {}
+    for col, _ in FACTORS:
+        out[col] = {v: summarize([r for r in rows if (r[col] or "none") == v]) for v in ("agree", "disagree", "none")}
+    return out
+
+
+def review(conn) -> int:
+    rows = conn.execute(
+        """SELECT * FROM paper_picks WHERE is_pick AND graded_at IS NOT NULL ORDER BY game_start, token_id""").fetchall()
+    done = {r["block"] for r in conn.execute("SELECT block FROM pick_reviews")}
+    scale = conn.execute("SELECT value FROM model_params WHERE key = 'push_scale'").fetchone()
+    conn.commit()
+    current = float(scale["value"]) if scale else 1.0
+    made = 0
+    for k in range(1, len(rows) // BLOCK + 1):
+        if k in done:
+            continue
+        block, before = rows[(k - 1) * BLOCK:k * BLOCK], rows[:(k - 1) * BLOCK]
+        metrics = {"block": summarize(block), "before": summarize(before) if before else None,
+                   "splits": splits(block), "splits_all": splits(before + block),
+                   "push_scale": {"current": current, "block_fit": fit_scale(block),
+                                  "all_fit": fit_scale(before + block)}}
+        decision = decide(metrics, current)
+        conn.execute("""INSERT INTO pick_reviews (block, n, first_game, last_game, metrics, decision)
+                        VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT (block) DO NOTHING""",
+                     (k, len(block), block[0]["game_start"], block[-1]["game_start"], Jsonb(metrics, dumps=_dumps),
+                      decision))
+        conn.commit()
+        made += 1
+    return made
+
+
+def _dumps(obj) -> str:
+    import json
+    return json.dumps(obj, default=str)
+
+
+def decide(m: dict, current: float) -> str:
+    """What the review supports. Nothing is changed here: see the module doc."""
+    lines = []
+    b = m["block"]
+    if b["clv"] is not None and b["clv_se"]:
+        lines.append(f"CLV {b['clv']:+.2f} ± {1.96 * b['clv_se']:.2f} points a pick over this block.")
+    fit, pooled = m["push_scale"]["block_fit"], m["push_scale"]["all_fit"]
+    if fit and pooled:
+        outside = lambda f: not (f["low"] <= current <= f["high"])  # noqa: E731
+        if outside(fit) and outside(pooled) and (fit["k"] - current) * (pooled["k"] - current) > 0:
+            lines.append(f"Push scale: this block fits {fit['k']:.2f} ({fit['low']:.2f}-{fit['high']:.2f}) and all "
+                         f"graded picks {pooled['k']:.2f}; both exclude the current {current:.2f}, so the results "
+                         "support changing it. Left for the backtest's walk-forward, which sets it.")
+        else:
+            lines.append(f"Push scale: keep {current:.2f} (this block fits {fit['k']:.2f}, "
+                         f"{fit['low']:.2f}-{fit['high']:.2f}).")
+    for col, label in FACTORS:
+        sb, sa = m["splits"][col], m["splits_all"][col]
+        diffs = []
+        for s in (sb, sa):
+            a, d = s["agree"], s["disagree"]
+            if a["n"] >= 20 and d["n"] >= 20 and a["clv"] is not None and d["clv"] is not None \
+                    and a["clv_se"] and d["clv_se"]:
+                diffs.append((a["clv"] - d["clv"], 1.96 * math.hypot(a["clv_se"], d["clv_se"])))
+        if len(diffs) == 2 and all(abs(x) > ci for x, ci in diffs) and diffs[0][0] * diffs[1][0] > 0:
+            word = "better" if diffs[0][0] > 0 else "worse"
+            lines.append(f"{label}: picks it agreed with did {word} on CLV, in this block "
+                         f"({diffs[0][0]:+.2f} ± {diffs[0][1]:.2f}) and overall ({diffs[1][0]:+.2f} ± "
+                         f"{diffs[1][1]:.2f}). Worth a weight; not added without an out-of-sample test.")
+    if len(lines) <= 2:
+        lines.append("No change: nothing else clears the bar.")
+    return " ".join(lines)

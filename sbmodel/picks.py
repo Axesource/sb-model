@@ -43,8 +43,17 @@ def price_at(points: list[tuple[int, float]], t: int) -> float | None:
     return points[0][1] if points[0][0] - t <= 900 else None
 
 
-def _bucket(window: int) -> int:
-    return 60 if window <= 2 * 86400 else 300
+# Polymarket keeps 1-minute prices for about 7 days and 5-minute prices for about 60 days, then only 30-minute
+# ones; asking for a finer bucket than it still keeps returns no points at all.
+KEEP_1M_SECONDS = int(6.5 * 86400)
+KEEP_5M_SECONDS = 59 * 86400
+
+
+def _bucket(window: int, start: int, now: int | None = None) -> int:
+    """The finest bucket Polymarket still serves for a window starting at start (and 5 minutes past 2 days long)."""
+    age = (now if now is not None else int(time.time())) - start
+    by_age = 60 if age < KEEP_1M_SECONDS else 300 if age < KEEP_5M_SECONDS else 1800
+    return max(by_age, 60 if window <= 2 * 86400 else 300)
 
 
 def tokens_needing_prices(conn, limit: int | None = None) -> list[dict]:
@@ -53,24 +62,28 @@ def tokens_needing_prices(conn, limit: int | None = None) -> list[dict]:
            FROM picks p JOIN tokens t ON t.id = p.token JOIN markets m ON m.condition_id = t.condition_id
            LEFT JOIN price_fetches pf ON pf.token = p.token
            WHERE m.game_start < now() AND p.buy_usdc >= %s AND m.market_type = ANY(%s)
-           GROUP BY p.token, t.token_id, m.game_start, pf.window_start, pf.close_price
+           GROUP BY p.token, t.token_id, m.game_start, pf.window_start, pf.close_price, pf.n_points, pf.bucket
            -- fetch if never fetched, if a new earlier pick needs an earlier window,
-           -- or if picks were added after the fetch (e.g. a newly discovered wallet)
+           -- if picks were added after the fetch (e.g. a newly discovered wallet),
+           -- or if it came back empty with a finer bucket than Polymarket keeps for that window by now
            HAVING pf.window_start IS NULL
                OR pf.window_start > GREATEST(min(p.first_at) - 3600,
                                              extract(epoch FROM m.game_start)::bigint - %s)
                OR (pf.close_price IS NOT NULL AND bool_or(p.lag_price IS NULL OR p.close_price IS NULL)
                    AND bool_or(p.updated_at > pf.fetched_at))
+               OR (pf.n_points = 0 AND coalesce(pf.bucket, 0) <
+                   CASE WHEN pf.window_start > extract(epoch FROM now()) - %s THEN 60
+                        WHEN pf.window_start > extract(epoch FROM now()) - %s THEN 300 ELSE 1800 END)
            ORDER BY m.game_start DESC LIMIT %s""",
         (config.MIN_PICK_USDC, list(config.MAIN_LINES), config.PRICE_WINDOW_DAYS * 86400,
-         limit or 10_000_000)).fetchall()
+         KEEP_1M_SECONDS, KEEP_5M_SECONDS, limit or 10_000_000)).fetchall()
 
 
 UPSERT_FETCH = """
-INSERT INTO price_fetches (token, window_start, window_end, n_points, close_price)
-VALUES (%s,%s,%s,%s,%s) ON CONFLICT (token) DO UPDATE SET
+INSERT INTO price_fetches (token, window_start, window_end, n_points, close_price, bucket)
+VALUES (%s,%s,%s,%s,%s,%s) ON CONFLICT (token) DO UPDATE SET
     window_start = EXCLUDED.window_start, window_end = EXCLUDED.window_end,
-    n_points = EXCLUDED.n_points, close_price = EXCLUDED.close_price, fetched_at = now()
+    n_points = EXCLUDED.n_points, close_price = EXCLUDED.close_price, bucket = EXCLUDED.bucket, fetched_at = now()
 """
 
 UPDATE_CLV = """
@@ -84,10 +97,10 @@ def write_prices(conn, results: list[tuple]) -> None:
     One round trip per statement type per batch; the database link, not Polymarket, was the bottleneck."""
     closes = {}
     fetch_rows = []
-    for t, (start, end, pts) in results:
+    for t, (start, end, pts, *rest) in results:
         close = price_at(pts, int(t["gs"]) - 1)
         closes[t["token"]] = (close, pts, int(t["gs"]))
-        fetch_rows.append((t["token"], start, end, len(pts), close))
+        fetch_rows.append((t["token"], start, end, len(pts), close, rest[0] if rest else None))
     with conn.cursor() as cur:
         cur.executemany(UPSERT_FETCH, fetch_rows)
         priced = [tok for tok, (close, _, _) in closes.items() if close is not None]
@@ -116,8 +129,9 @@ def fetch_prices(conn, client: PolymarketClient, limit: int | None = None, deadl
         gs = int(t["gs"])
         start = max(int(t["first"]) - 3600, gs - config.PRICE_WINDOW_DAYS * 86400)
         end = gs + 1
-        pts = client.price_history(t["token_id"], start, end, _bucket(end - start))
-        return t, (start, end, sorted((int(p["timestamp"]), float(p["price"])) for p in pts))
+        bucket = _bucket(end - start, start)
+        pts = client.price_history(t["token_id"], start, end, bucket)
+        return t, (start, end, sorted((int(p["timestamp"]), float(p["price"])) for p in pts), bucket)
 
     queue = list(todo)
     with ThreadPoolExecutor(max_workers=config.WORKERS) as pool:
