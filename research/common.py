@@ -89,3 +89,29 @@ class Http:
 def emit(tag: str, obj) -> None:
     """One result line in the job log, easy to grep: TAG|{json}."""
     print(f"{tag}|" + json.dumps(obj, default=str), flush=True)
+
+
+def paged(http: Http, url: str, params: dict, max_pages: int = 50) -> list:
+    """Rows across the Data API's cursor pages ({"data": [...], "pagination": {"has_more", "next_cursor"}})."""
+    rows, q = [], dict(params)
+    for _ in range(max_pages):
+        body = http.get(url, q)
+        if not isinstance(body, dict) or "_status" in body:
+            break
+        rows += body.get("data") or []
+        pag = body.get("pagination") or {}
+        cur = pag.get("next_cursor")
+        if not pag.get("has_more") or not cur or not body.get("data"):
+            break
+        q = {k: v for k, v in params.items() if k != "limit"}
+        q["cursor"] = cur
+    return rows
+
+
+def shard_args():
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--shard", type=int, default=0)
+    ap.add_argument("--of", type=int, default=1)
+    a, _ = ap.parse_known_args()
+    return a.shard, a.of

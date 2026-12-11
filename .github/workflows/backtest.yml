@@ -1,11 +1,13 @@
 name: backtest
 
 # Read-only research jobs for the walk-forward backtest (research/). The database session is READ ONLY.
-# research/job.txt names the modules to run, one per line; pushing a change to research/ runs them.
+# research/job.txt names the modules to run, one per line as "module [shards]"; pushing a change to research/
+# runs them. Each module writes research outputs to out/; the collect job commits them to research/data/ on
+# this branch, so they can be read without artifact downloads.
 on:
   push:
     branches: [claude/project-thread-ft0auc]
-    paths: [research/**, .github/workflows/backtest.yml]
+    paths: ["research/**", "!research/data/**", ".github/workflows/backtest.yml"]
   workflow_dispatch:
 
 concurrency:
@@ -16,9 +18,33 @@ permissions:
   contents: read
 
 jobs:
-  research:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.p.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: p
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          inc = []
+          for line in open("research/job.txt"):
+              parts = line.split("#")[0].split()
+              if not parts:
+                  continue
+              n = int(parts[1]) if len(parts) > 1 else 1
+              inc += [{"mod": parts[0], "shard": i, "of": n} for i in range(n)]
+          print("matrix=" + json.dumps({"include": inc}))
+          PY
+
+  run:
+    needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       PYTHONUNBUFFERED: "1"
@@ -30,18 +56,36 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: pip install -r requirements.txt pandas pyarrow
-      - name: run
-        run: |
-          set -e
-          grep -v '^\s*#' research/job.txt | while read -r mod; do
-            [ -z "$mod" ] && continue
-            echo "== research.$mod"
-            python -m "research.$mod"
-          done
+      - run: python -m "research.${{ matrix.mod }}" --shard ${{ matrix.shard }} --of ${{ matrix.of }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: research-out
+          name: out-${{ matrix.mod }}-${{ matrix.shard }}
           path: out/
-          retention-days: 5
+          retention-days: 3
           if-no-files-found: ignore
+
+  collect:
+    needs: run
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: out-*
+          merge-multiple: true
+          path: research/data
+      - run: |
+          ls -la research/data || exit 0
+          git config user.name "sb-model research"
+          git config user.email "research@users.noreply.github.com"
+          git add -A research/data
+          git diff --cached --quiet && exit 0
+          git commit -m "research data from run ${{ github.run_id }}"
+          for i in 1 2 3 4; do git pull --rebase -X theirs origin "${{ github.ref_name }}" && git push origin HEAD:"${{ github.ref_name }}" && exit 0; sleep $((i * 5)); done
+          exit 1

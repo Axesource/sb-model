@@ -1,2 +1,2 @@
-probe
 extract
+prices 6
