@@ -15,6 +15,10 @@
   prune       drop what scoring never uses (props, markets nobody picked) and give the space back
   cleanup     remove bots, hedgers and wallets with too little activity (see sbmodel/cleanup.py)
   export      every tracked wallet with its status and record, as CSV lines starting "CSV|"
+  grade       grade the paper log: closing prices, CLV, results; a review every 100 graded picks
+  pregame     a light run before games: sync the tails and fades, refresh and log the card, take each logged
+              game's last sportsbook line, injuries and Sigorum view, and grade what has started
+  probe       look at ESPN and Sigorum page layouts (no database)
 """
 from __future__ import annotations
 
@@ -33,7 +37,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="sbmodel")
     ap.add_argument("commands", nargs="+", choices=["init-db", "discover", "sync", "picks", "score", "nightly", "report",
                                         "validate", "dbstats", "inspect", "apispec", "sheetrows", "prune", "dash",
-                                        "cleanup", "export", "probe"])
+                                        "cleanup", "export", "probe", "grade", "pregame"])
     ap.add_argument("--limit", type=int, default=None, help="max wallets / tokens this run")
     ap.add_argument("--skip-discover", action="store_true")
     ap.add_argument("--wallet", action="append", default=[], help="wallet(s) for inspect, or the only ones to sync")
@@ -76,10 +80,29 @@ def main(argv=None):
         log.info("price histories: %d", picks.fetch_prices(conn, client, limit=args.limit, deadline=deadline + 1800))
     if cmds & {"score", "nightly"}:
         log.info("roles: %s", scoring.score_all(conn))
-    if cmds & {"sync", "picks", "score", "nightly", "dash", "cleanup"}:
+    sources = None
+    if cmds & {"score", "nightly", "pregame", "grade"}:
+        from .grading import Sources
+        sources = Sources()
+    if "pregame" in cmds:
+        # The tails' and fades' latest bets, so the card is fresh before the evening's games.
+        roles = [r["wallet"] for r in conn.execute(
+            """SELECT wallet FROM scores WHERE day = (SELECT max(day) FROM scores)
+               AND role IN ('tail', 'light_tail', 'fade')""")]
+        conn.commit()
+        log.info("pre-game sync of %d tails and fades: %s", len(roles),
+                 sync.sync_all(conn, client, deadline=time.time() + 25 * 60, only=roles))
+    if cmds & {"sync", "picks", "score", "nightly", "dash", "cleanup", "pregame"}:
         from .dashboard import refresh
-        # After scoring, the card's bets go into the paper log.
-        log.info("dashboard snapshot: %s", refresh(conn, client, log_signals=bool(cmds & {"score", "nightly"})))
+        # After scoring (and before games), every side the card shows with an edge goes into the paper log.
+        log.info("dashboard snapshot: %s", refresh(conn, client, log_signals=bool(cmds & {"score", "nightly", "pregame"}),
+                                                   sources=sources))
+    if cmds & {"nightly", "pregame"}:
+        from .grading import snapshot
+        log.info("pre-game facts taken for %d logged sides", snapshot(conn, sources))
+    if cmds & {"nightly", "pregame", "grade"}:
+        from .grading import grade
+        log.info("grading: %s", grade(conn, client, sources))
     if "nightly" in cmds:
         sheets.push(conn)
         size = conn.execute("SELECT pg_database_size(current_database()) AS b").fetchone()["b"]

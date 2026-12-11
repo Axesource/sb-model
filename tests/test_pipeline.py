@@ -4,12 +4,11 @@ Run: TEST_DATABASE_URL=postgresql://... pytest -q
 Payload shapes mirror real Data API v2 / Gamma responses captured on 2026-12-05.
 """
 import json
-import os
 import time
 
 import pytest
 
-from sbmodel import catalogue, config, dashboard, db, picks, scoring, sync, validate
+from sbmodel import config, dashboard, db, picks, scoring, sync, validate
 from sbmodel.catalogue import parse_market, parse_ts
 
 NOW = int(time.time())
@@ -113,20 +112,6 @@ def picks_of(conn, wallet):
     return conn.execute(
         """SELECT p.*, t.token_id FROM picks p JOIN sources s ON s.id = p.wallet_id JOIN tokens t ON t.id = p.token
            WHERE s.wallet = %s ORDER BY t.token_id""", (wallet,)).fetchall()
-
-
-@pytest.fixture()
-def conn():
-    url = os.environ.get("TEST_DATABASE_URL")
-    if not url:
-        pytest.skip("TEST_DATABASE_URL not set")
-    c = db.connect(url)
-    c.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public;")
-    c.commit()
-    db.init_schema(c)
-    catalogue._sport_codes = None
-    yield c
-    c.close()
 
 
 def test_parse_market_real_shapes():
@@ -575,21 +560,34 @@ def test_best_bets_follow_the_plan(conn):
     assert j["edge_pts"] == pytest.approx(edge, abs=0.005)
     assert j["confidence"] == math.floor(10 * points) and j["strength"] == 5
     assert j["tails_for"] == 2 and j["fades_other_side"] == 1 and not j["sharp_against"]
-    assert j["stake"] == 50  # strength 5 caps a quarter Kelly of 1.8% at 0.5% of $10,000
+    assert j["eligible"] and j["rule"] == "confidence 50" and j["min_edge_pts"] == 0
+    assert j["shift"] == pytest.approx(s, abs=1e-4)
     assert j["max_price"] == pytest.approx(0.535, abs=0.001)
     assert j["backed_by"] == "one, four, three" and j["against"] == ""
 
-    # Bruins: capped at 0.15 for, 0.04 against; the top-20 tail on the Leafs takes 2 points, so no stake.
+    # Bruins: capped at 0.15 for, 0.04 against; the top-20 tail on the Leafs takes 2 points, so no bet.
     b = bets["nA"]
-    assert b["sharp_against"] and b["strength"] == 1 and b["stake"] == 0 and b["against"] == "six"
+    assert b["sharp_against"] and b["strength"] == 1 and not b["eligible"] and b["against"] == "six"
     expected = 100 * (1 / (1 + math.exp(-(0.15 - 0.04))) - cost)
     assert b["confidence"] == max(0, math.floor(10 * (expected / 0.75 - 2)))
 
-    # The card goes into the paper log once.
-    assert dashboard.log_card(conn) == 1
-    assert dashboard.log_card(conn) == 0
-    sig = conn.execute("SELECT * FROM signals").fetchone()
-    assert sig["token_id"] == "tA" and sig["strength"] == 5 and float(sig["stake"]) == 50
+    # The card sizes it: a quarter Kelly of 1.8% is capped at 1% of $10,000. The Bruins are a watch.
+    card = {r["token_id"]: r for r in conn.execute("SELECT * FROM dash.card").fetchall()}
+    assert card["tA"]["stake"] == 100 and card["tA"]["status"] == "bet" and card["tA"]["mode"] == "paper"
+    assert card["nA"]["stake"] == 0 and card["nA"]["status"] == "watch"
+    assert card["tA"]["market_pct"] == 50 and card["tA"]["model_pct"] == j["model_pct"]
+
+    # Both go into the paper log once: the Jets as a bet, the Bruins as a watch.
+    from sbmodel import grading
+    assert grading.log_picks(conn) == {"new": 2, "new_picks": 1, "upgraded": 0}
+    assert grading.log_picks(conn) == {"new": 0, "new_picks": 0, "upgraded": 0}
+    logged = {r["token_id"]: r for r in conn.execute("SELECT * FROM paper_picks").fetchall()}
+    assert logged["tA"]["is_pick"] and logged["tA"]["stake"] == 100 and logged["tA"]["mode"] == "paper"
+    assert not logged["nA"]["is_pick"] and logged["nA"]["stake"] == 0
+    assert [d["name"] for d in logged["tA"]["drivers"]] == ["one", "three", "two", "four"]
+    assert [d["side"] for d in logged["tA"]["drivers"]] == ["for", "for", "for", "against"]
+    again = {r["token_id"]: r for r in conn.execute("SELECT * FROM dash.card").fetchall()}
+    assert again["tA"]["status"] == "bet logged" and again["tA"]["stake"] == 100
 
 
 def test_books_mirror_the_second_outcome():

@@ -2,11 +2,16 @@ name: nightly
 
 on:
   schedule:
-    - cron: "0 10 * * *"     # 10:00 UTC, after US night games settle
+    - cron: "0 10 * * *"     # 10:00 UTC (5 AM Toronto), after US night games settle: the nightly
+    # Pre-game runs (light): 11 AM, 4 PM, 6:30 PM and 8:30 PM Toronto, before the day's games
+    - cron: "0 16 * * *"
+    - cron: "0 21 * * *"
+    - cron: "30 23 * * *"
+    - cron: "30 1 * * *"
   workflow_dispatch:
     inputs:
       command:
-        description: "sbmodel command(s), space separated (nightly, discover, sync, picks, score, dash, report, validate, dbstats)"
+        description: "sbmodel command(s), space separated (nightly, pregame, grade, discover, sync, picks, score, dash, report, validate, dbstats)"
         default: nightly
       limit:
         description: "max wallets / tokens this run (blank = all)"
@@ -17,7 +22,7 @@ on:
 
 concurrency:
   # one run per command at a time; read-only commands (report, inspect, dbstats) can run beside a long one
-  group: sbmodel-${{ github.event.inputs.command || 'nightly' }}
+  group: sbmodel-${{ github.event.inputs.command || (github.event.schedule == '0 10 * * *' && 'nightly') || 'pregame' }}
   cancel-in-progress: false
 
 jobs:
@@ -38,7 +43,7 @@ jobs:
       - run: pip install -r requirements.txt
       - name: run
         env:
-          CMD: ${{ github.event.inputs.command || 'nightly' }}
+          CMD: ${{ github.event.inputs.command || (github.event.schedule == '0 10 * * *' && 'nightly') || 'pregame' }}
           LIMIT: ${{ github.event.inputs.limit }}
           ARGS: ${{ github.event.inputs.args }}
         # CMD may list several commands, e.g. "picks score report"

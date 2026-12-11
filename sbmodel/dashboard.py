@@ -22,7 +22,7 @@ PRICE_LOOKBACK_HOURS = 6
 GAMMA_IDS_PER_CALL = 40  # condition ids go in the URL
 
 
-def refresh(conn, client=None, log_signals: bool = False) -> dict:
+def refresh(conn, client=None, log_signals: bool = False, sources=None) -> dict:
     conn.commit()
     try:
         conn.execute("DELETE FROM dash.leaderboard_snap")
@@ -66,7 +66,8 @@ def refresh(conn, client=None, log_signals: bool = False) -> dict:
            "median_gap_to_history": round(statistics.median(gaps), 4) if gaps else None,
            "gaps_over_5c": sum(1 for g in gaps if g > 0.05)}
     if log_signals:
-        out["paper_signals"] = log_card(conn)
+        from .grading import log_picks
+        out["paper_log"] = log_picks(conn, sources)
     return out
 
 
@@ -129,20 +130,3 @@ def _num(v):
         return None if v is None or v == "" else float(v)
     except (TypeError, ValueError):
         return None
-
-
-def log_card(conn) -> int:
-    """Paper-log the card's bets (strength 5 and up, with a stake): each side once, at the first card's price."""
-    try:
-        n = conn.execute(
-            """INSERT INTO signals (day, condition_id, token_id, p_fair, p, cost, edge, strength, stake, reason)
-               SELECT current_date, condition_id, token_id, mid, p_model, cost, edge_pts / 100, strength, stake,
-                      'confidence ' || confidence || '; ask ' || price || '; for: ' || backed_by
-                      || CASE WHEN against <> '' THEN '; against: ' || against ELSE '' END
-               FROM dash.best_bets WHERE strength >= 5 AND stake > 0
-               ON CONFLICT (token_id) DO NOTHING""").rowcount
-        conn.commit()
-        return n
-    except Exception:
-        conn.rollback()
-        raise

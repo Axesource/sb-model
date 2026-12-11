@@ -24,9 +24,12 @@ def prune(conn) -> dict:
         out["picks"] = cur.rowcount
         cur.execute(f"""CREATE TEMP TABLE prune_markets ON COMMIT DROP AS
                         SELECT m.condition_id FROM markets m
-                        WHERE {NOT_MAIN}
-                           OR NOT EXISTS (SELECT 1 FROM tokens t JOIN picks pk ON pk.token = t.id
-                                          WHERE t.condition_id = m.condition_id)""", p)
+                        WHERE ({NOT_MAIN}
+                               OR NOT EXISTS (SELECT 1 FROM tokens t JOIN picks pk ON pk.token = t.id
+                                              WHERE t.condition_id = m.condition_id))
+                          -- a paper pick still waiting for its result needs its market
+                          AND NOT EXISTS (SELECT 1 FROM paper_picks pp
+                                          WHERE pp.condition_id = m.condition_id AND pp.graded_at IS NULL)""", p)
         cur.execute("""DELETE FROM price_fetches pf USING tokens t, prune_markets d
                        WHERE pf.token = t.id AND t.condition_id = d.condition_id""")
         out["price_fetches"] = cur.rowcount
