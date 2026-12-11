@@ -1,0 +1,30 @@
+"""The schema step waits out another job's locks instead of failing the run."""
+import os
+import threading
+import time
+
+import psycopg
+import pytest
+
+from sbmodel import db
+
+
+def test_init_schema_waits_out_a_lock(conn):
+    other = psycopg.connect(os.environ["TEST_DATABASE_URL"])
+    other.execute("SELECT 1 FROM price_fetches LIMIT 1")  # holds a lock on the table until it commits
+    threading.Timer(1.5, other.commit).start()
+    t0 = time.time()
+    db.init_schema(conn, lock_wait="300ms", pause=0.5)
+    assert time.time() - t0 >= 1.0  # it had to wait for the other job, and then went through
+    assert conn.execute("SELECT count(*) AS n FROM model_params").fetchone()["n"] > 0
+    other.close()
+
+
+def test_init_schema_gives_up_after_its_tries(conn):
+    other = psycopg.connect(os.environ["TEST_DATABASE_URL"])
+    other.execute("SELECT 1 FROM price_fetches LIMIT 1")
+    with pytest.raises(psycopg.errors.LockNotAvailable):
+        db.init_schema(conn, tries=2, lock_wait="200ms", pause=0.1)
+    other.rollback()
+    other.close()
+    db.init_schema(conn)  # and the connection is still usable afterwards
