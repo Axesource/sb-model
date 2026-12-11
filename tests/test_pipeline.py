@@ -147,6 +147,39 @@ def test_price_at():
     assert picks.price_at(pts, -2000) is None
 
 
+def test_price_bucket_follows_what_polymarket_keeps():
+    now = 10_000_000_000
+    assert picks._bucket(86400, now - 3 * 86400, now) == 60          # a short window this week: 1 minute
+    assert picks._bucket(5 * 86400, now - 6 * 86400, now) == 300     # long windows are 5 minutes anyway
+    assert picks._bucket(86400, now - 20 * 86400, now) == 300        # 1-minute prices are gone after ~7 days
+    assert picks._bucket(86400, now - 70 * 86400, now) == 1800       # and 5-minute ones after ~60
+
+
+def test_empty_price_fetches_are_retried_with_a_coarser_bucket(conn):
+    client = FakeClient()
+    for w in (A, B):
+        conn.execute("INSERT INTO sources (wallet) VALUES (%s)", (w,))
+    conn.commit()
+    sync.sync_all(conn, client)
+    assert picks.fetch_prices(conn, client) == 3
+    assert picks.tokens_needing_prices(conn) == []
+    # As the backfill left them: no points, no bucket recorded (it asked for 1 minute on a 20-day-old game).
+    conn.execute("UPDATE price_fetches SET n_points = 0, close_price = NULL, bucket = NULL,"
+                 " window_start = extract(epoch FROM now())::bigint - 20 * 86400")
+    conn.commit()
+    assert len(picks.tokens_needing_prices(conn)) == 3
+    asked = []
+    real = client.price_history
+    client.price_history = lambda tok, start, end, bucket: asked.append(bucket) or real(tok, start, end, bucket)
+    assert picks.fetch_prices(conn, client) == 3
+    assert set(asked) == {60}  # the windows themselves are recent in this test: 1 minute is still kept for them
+    assert all(r["bucket"] == 60 for r in conn.execute("SELECT bucket FROM price_fetches"))
+    # A fetch that comes back empty with the bucket it needs isn't asked again.
+    conn.execute("UPDATE price_fetches SET n_points = 0, close_price = NULL")
+    conn.commit()
+    assert picks.tokens_needing_prices(conn) == []
+
+
 def test_end_to_end(conn, monkeypatch):
     from sbmodel import config
     monkeypatch.setattr(config, "MIN_SETTLED", 1)

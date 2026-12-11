@@ -129,6 +129,9 @@ CREATE TABLE IF NOT EXISTS price_fetches (
     close_price     real,
     fetched_at      timestamptz NOT NULL DEFAULT now()
 );
+-- The price bucket asked for (seconds). Fetches from before 11 Dec 2026 have none; those that came back empty
+-- asked for a finer bucket than Polymarket still kept, and are fetched again with a coarser one.
+ALTER TABLE price_fetches ADD COLUMN IF NOT EXISTS bucket integer;
 
 -- Nightly per-wallet scores.
 CREATE TABLE IF NOT EXISTS scores (
