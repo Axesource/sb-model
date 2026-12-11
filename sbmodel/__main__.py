@@ -14,6 +14,7 @@
   sheetrows   print the Sources tab rows (what the Sheets push writes), one JSON list per line
   prune       drop what scoring never uses (props, markets nobody picked) and give the space back
   cleanup     remove bots, hedgers and wallets with too little activity (see sbmodel/cleanup.py)
+  export      every tracked wallet with its status and record, as CSV lines starting "CSV|"
 """
 from __future__ import annotations
 
@@ -32,7 +33,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="sbmodel")
     ap.add_argument("commands", nargs="+", choices=["init-db", "discover", "sync", "picks", "score", "nightly", "report",
                                         "validate", "dbstats", "inspect", "apispec", "sheetrows", "prune", "dash",
-                                        "cleanup"])
+                                        "cleanup", "export"])
     ap.add_argument("--limit", type=int, default=None, help="max wallets / tokens this run")
     ap.add_argument("--skip-discover", action="store_true")
     ap.add_argument("--wallet", action="append", default=[], help="wallet(s) for inspect, or the only ones to sync")
@@ -52,6 +53,9 @@ def main(argv=None):
         from .prune import compact, prune
         log.info("pruned: %s", prune(conn))
         log.info("database after compacting: %.0f MB", compact(conn))
+    if "export" in cmds:
+        from .export import print_csv
+        log.info("exported %d wallets", print_csv(conn))
     if "cleanup" in cmds:
         from .cleanup import remove_wallets
         log.info("removed: %s", remove_wallets(conn))

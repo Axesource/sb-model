@@ -676,3 +676,21 @@ def test_cleanup_removes_bots_hedgers_and_idle_wallets(conn):
     conn.commit()
     left = {r["wallet"] for r in conn.execute("SELECT wallet FROM sources")}
     assert "0xmm" not in left and "0xthin" in left
+
+
+def test_export_lists_every_active_wallet(conn, capsys):
+    from sbmodel import export
+    conn.execute("""INSERT INTO sources (wallet, name, discovered_via, last_synced_ts, last_sync_at)
+                    VALUES ('0xa', 'Ace', ARRAY['lb:all:pnl'], 100, now()), ('0xb', NULL, ARRAY['trades:big-games'], 0, NULL),
+                           ('0xc', 'Cee', ARRAY['trades:big-games'], 100, now())""")
+    conn.execute("UPDATE sources SET active = false WHERE wallet = '0xc'")
+    conn.execute("""INSERT INTO scores (wallet, day, n_picks, n_settled, n_clv, wins, losses, pushes, staked, pnl, roi,
+                                        lag_clv, lag_clv_se, shrunk_edge, by_sport, eligible, role)
+                    VALUES ('0xa', current_date, 80, 70, 60, 40, 30, 0, 7000, 700, 0.1, 2.0, 0.5, 1.2,
+                            '{"nba": {"n": 50}, "nfl": {"n": 10}}', true, 'tail')""")
+    conn.commit()
+    assert export.print_csv(conn) == 2
+    lines = [l[4:] for l in capsys.readouterr().out.splitlines() if l.startswith("CSV|")]
+    assert lines[0].startswith("status,rank,name,wallet")
+    assert lines[1].startswith("tail,1,Ace,0xa,https://polymarket.com/profile/0xa,nba nfl,70,60,40,30,7000,700,10.0,")
+    assert lines[2].startswith("waiting,1,,0xb,")
