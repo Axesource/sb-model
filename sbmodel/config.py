@@ -37,6 +37,9 @@ LOOKBACK_DAYS = _env("LOOKBACK_DAYS", 90, int)
 # Games that started more than this many days ago are deleted each night, with their picks and price
 # histories (0 = keep everything). Scoring reads only the last LOOKBACK_DAYS, so nothing it uses goes.
 RETAIN_DAYS = _env("RETAIN_DAYS", 0, int)
+# Rows a trim deletes are kept as gzipped CSVs, written here and attached to this release of the repository.
+ARCHIVE_DIR = _env("ARCHIVE_DIR", "archive")
+ARCHIVE_RELEASE = _env("ARCHIVE_RELEASE", "archive")
 MAX_FILLS_PER_WALLET_RUN = _env("MAX_FILLS_PER_WALLET_RUN", 25_000, int)
 # Past that cap a wallet is "heavy": the rest of its feed is read keeping only trades on games, or, if the
 # feed is too long, its positions name the games it bet and only those games' trades are read. A wallet over

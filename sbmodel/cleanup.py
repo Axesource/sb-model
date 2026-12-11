@@ -5,7 +5,8 @@ out as bots or hedgers (arbitrage, market making on both sides, flipping, wash t
 off the profit leaderboards, wallets with under 10 bets in 90 days or with no bets that count at all. A wallet on
 a profit leaderboard stays even when it's quiet, so it's tracked again as soon as it bets.
 
-A removed wallet's picks, scores and source row are deleted, then the markets nobody holds a pick in any more.
+A removed wallet's picks, scores and source row are deleted, then the markets nobody holds a pick in any more;
+all of it goes to the archive first (sbmodel/archive.py).
 The wallet goes on removed_wallets with its reason and its last record (bets settled, P&L, ROI, lagged CLV).
 Discovery never adds a bot or hedger back; a wallet removed for too little activity can come back after
 QUIET_BLOCK_DAYS, if it shows up again on a leaderboard or in a big game. Everything about a wallet can be read
@@ -15,7 +16,7 @@ from __future__ import annotations
 
 import logging
 
-from . import prune
+from . import archive, prune
 from .scoring import EXCLUDE_FLAGS
 
 log = logging.getLogger(__name__)
@@ -55,6 +56,17 @@ def remove_wallets(conn, compact: bool = True) -> dict:
         cur.execute("DELETE FROM cleanup WHERE reason IS NULL")
         cur.execute("""SELECT split_part(reason, ':', 1) AS why, count(*) AS n FROM cleanup GROUP BY 1""")
         by_reason = {r["why"]: r["n"] for r in cur.fetchall()}
+    try:  # the rows go to the archive before anything is deleted; if they can't, nothing is
+        archived = archive.keep(conn, "cleanup", {
+            "picks": f"{archive.PICKS} JOIN cleanup c ON c.id = p.wallet_id",
+            "sources": f"{archive.SOURCES} JOIN cleanup c ON c.id = s.id",
+            "scores": f"{archive.SCORES} JOIN cleanup c ON c.wallet = sc.wallet"
+                      " WHERE sc.day = (SELECT max(day) FROM scores)",
+        })
+    except Exception:
+        conn.rollback()
+        raise
+    with conn.cursor() as cur:
         cur.execute("""INSERT INTO removed_wallets (wallet, name, reason, lb_pnl, n_settled, pnl, roi, lag_clv)
                        SELECT wallet, name, reason, lb_pnl, n_settled, pnl, roi, lag_clv FROM cleanup
                        ON CONFLICT (wallet) DO UPDATE SET reason = EXCLUDED.reason, removed_at = now(),
@@ -66,7 +78,7 @@ def remove_wallets(conn, compact: bool = True) -> dict:
         cur.execute("DELETE FROM sources s USING cleanup c WHERE s.wallet = c.wallet")
         removed = cur.rowcount
     conn.commit()
-    out = {"before": before, "removed": removed, "by_reason": by_reason, "picks_deleted": picks,
+    out = {"before": before, "removed": removed, "by_reason": by_reason, "picks_deleted": picks, "archived": archived,
            "left": conn.execute("SELECT count(*) AS n FROM sources").fetchone()["n"]}
     out["pruned"] = prune.prune(conn)  # markets, tokens and price histories nobody holds a pick in any more
     out["database_mb"] = round(prune.compact(conn) if compact else prune.vacuum(conn), 1)

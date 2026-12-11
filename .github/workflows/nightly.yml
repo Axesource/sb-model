@@ -35,8 +35,11 @@ jobs:
   run:
     runs-on: ubuntu-latest
     timeout-minutes: 350
+    permissions:
+      contents: write   # rows a trim deletes are kept on the repository's "archive" release (sbmodel/archive.py)
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      GITHUB_TOKEN: ${{ github.token }}
       PYTHONUNBUFFERED: "1"   # print as it goes, so a stuck or killed run still shows how far it got
       GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
       SHEET_ID: ${{ vars.SHEET_ID }}

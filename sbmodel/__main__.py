@@ -131,7 +131,10 @@ def main(argv=None):
         log.info("database: %.0f MB, %s", size / 1e6, dict(counts))
         from .prune import expire, vacuum
         if config.RETAIN_DAYS > 0:
-            log.info("games over %d days old removed: %s", config.RETAIN_DAYS, expire(conn, config.RETAIN_DAYS))
+            try:
+                log.info("games over %d days old removed: %s", config.RETAIN_DAYS, expire(conn, config.RETAIN_DAYS))
+            except Exception:  # the archive upload failed, so nothing was deleted; tomorrow's run tries again
+                log.exception("retention skipped this run")
         # The run rewrote many rows; free the old versions for reuse now, while nothing holds them (autovacuum during
         # the run can't), so tomorrow's rows fill that space instead of growing the database.
         vacuum(conn)

@@ -772,6 +772,7 @@ def test_cleanup_removes_bots_hedgers_and_idle_wallets(conn):
     left = {r["wallet"] for r in conn.execute("SELECT wallet FROM sources")}
     assert left == {"0xthinboard", "0xtail", "0xthin20", "0xnew"}
     assert out["removed"] == 4 and out["left"] == 4 and out["picks_deleted"] == 2
+    assert out["archived"]["picks"] == 2 and out["archived"]["sources"] == 4  # kept before they went
     assert out["by_reason"] == {"bot": 1, "bot or hedger": 1, "low activity": 1, "no bets that count": 1}
     reasons = {r["wallet"]: r["reason"] for r in conn.execute("SELECT wallet, reason FROM removed_wallets")}
     assert reasons["0xmm"] == "bot or hedger: market_maker"
@@ -956,7 +957,14 @@ def test_scoring_reads_only_the_last_90_days(conn, monkeypatch):
     assert conn.execute("SELECT n_settled FROM scores WHERE wallet = '0xw'").fetchone()["n_settled"] == 1
 
 
-def test_retention_drops_old_games_but_keeps_the_paper_log(conn):
+def _rows(path):
+    import csv
+    import gzip
+    with gzip.open(path, "rt") as f:
+        return list(csv.DictReader(f))
+
+
+def test_retention_drops_old_games_but_keeps_the_paper_log(conn, archived):
     from sbmodel import prune
     wid = conn.execute("INSERT INTO sources (wallet) VALUES ('0xw') RETURNING id").fetchone()["id"]
     for cid, age in (("0xold", 120), ("0xlogged", 120), ("0xnew", 10)):
@@ -967,4 +975,26 @@ def test_retention_drops_old_games_but_keeps_the_paper_log(conn):
     assert prune.expire(conn, 100) == {"picks": 1, "price_fetches": 1, "tokens": 1, "markets": 1}
     assert {r["condition_id"] for r in conn.execute("SELECT condition_id FROM markets")} == {"0xlogged", "0xnew"}
     assert conn.execute("SELECT count(*) AS n FROM picks").fetchone()["n"] == 2
+    # What went is in the archive, in the research extract's columns, and was uploaded before the delete.
+    files = {p.name.split("-retention-")[1]: p for p in archived}
+    assert sorted(files) == ["markets.csv.gz", "picks.csv.gz", "price_fetches.csv.gz", "tokens.csv.gz"]
+    assert [r["condition_id"] for r in _rows(files["markets.csv.gz"])] == ["0xold"]
+    pick = _rows(files["picks.csv.gz"])[0]
+    assert pick["wallet_id"] == str(wid) and pick["settled"] == "t" and float(pick["buy_usdc"]) == 100
     assert prune.expire(conn, 100) == {"picks": 0, "price_fetches": 0, "tokens": 0, "markets": 0}
+    assert len(archived) == 4  # nothing to delete, nothing uploaded
+
+
+def test_nothing_is_deleted_when_the_archive_upload_fails(conn, monkeypatch):
+    from sbmodel import archive, prune
+
+    def down(paths):
+        raise RuntimeError("GitHub is down")
+    monkeypatch.setattr(archive, "upload", down)
+    wid = conn.execute("INSERT INTO sources (wallet) VALUES ('0xw') RETURNING id").fetchone()["id"]
+    _game_with_a_pick(conn, wid, "0xold", 120)
+    conn.commit()
+    with pytest.raises(RuntimeError):
+        prune.expire(conn, 100)
+    assert conn.execute("SELECT count(*) AS n FROM picks").fetchone()["n"] == 1
+    assert conn.execute("SELECT count(*) AS n FROM markets").fetchone()["n"] == 1
