@@ -172,7 +172,7 @@ async function books(tokens: string[], nowMs: number): Promise<{ lines: string[]
   // One at a time for any the batch call didn't return.
   await pool([...missing], 6, async (token) => {
     try {
-      const line = bookLine(await getJSON(`${CLOB}/book?token_id=${token}`, {}, 2), nowMs);
+      const line = bookLine(await getJSON(`${CLOB}/book?token_id=${token}&_=${Math.floor(nowMs / 1000)}`, {}, 2), nowMs);
       if (line) lines.push(line);
     } catch (_) {
       errors++;
@@ -184,7 +184,9 @@ async function books(tokens: string[], nowMs: number): Promise<{ lines: string[]
 // ---- Trades ----------------------------------------------------------------------------------------------
 // GET /v2/trades?condition=<up to 20 ids>: taker rows by default (one a taker order), newest first, cursor pages
 // (limit applies to the first page only). The feed takes no time filter for markets, so each poll reads back to
-// the last poll (less the overlap, for trades that reach the feed late) and drops the ones it already kept.
+// the newest trade the last poll saw (less the overlap, for trades that reach the feed late) and drops the ones it
+// already kept. Its CDN caches each URL for 5 minutes (cache-control max-age=300), so every poll adds its own time
+// to the URL; and a market's mark only moves to the newest trade the feed showed, so a stale page loses nothing.
 function tradeKey(x: any): string {
   return [x.transaction_hash, x.token_id, x.side, x.size, x.price, x.timestamp].join("|");
 }
@@ -193,14 +195,15 @@ type Cursor = { seen: number | null; last: number | null; keys: Set<string> };
 type Stats = Record<string, unknown>;
 const inc = (stats: Stats, k: string, n = 1) => (stats[k] = Number(stats[k] ?? 0) + n);
 
-async function tradeBatch(cids: string[], cur: Map<string, Cursor>, stats: Stats) {
+async function tradeBatch(cids: string[], cur: Map<string, Cursor>, stats: Stats, bust: number) {
   const fresh: any[] = [];
+  let high = 0; // the newest trade the feed shows for this batch
   const seen = cids.map((c) => cur.get(c)!.seen).filter((x): x is number => x !== null);
-  // Read back to the earliest last poll in the batch; a batch of markets never polled before reads one page.
+  // Read back to the earliest mark in the batch; a batch of markets never seen before reads one page.
   const stop = seen.length ? Math.min(...seen) - OVERLAP : null;
   let cursor: string | null = null;
   for (let page = 0; page < MAX_TRADE_PAGES; page++) {
-    const body = await getJSON(`${DATA}/v2/trades?condition=${cids.join(",")}&limit=1000` +
+    const body = await getJSON(`${DATA}/v2/trades?condition=${cids.join(",")}&limit=1000&_=${bust}` +
       (cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""), {}, 2);
     const rows: any[] = body?.data ?? [];
     inc(stats, "trade_pages");
@@ -212,6 +215,7 @@ async function tradeBatch(cids: string[], cur: Map<string, Cursor>, stats: Stats
       const ts = Number(x.timestamp);
       const c = cur.get(String(x.condition_id ?? ""));
       if (!Number.isFinite(ts) || !c) continue;
+      high = Math.max(high, ts);
       if (stop !== null && ts < stop) older = true;
       if (c.seen !== null && ts < c.seen - OVERLAP) continue;
       const k = tradeKey(x);
@@ -222,10 +226,10 @@ async function tradeBatch(cids: string[], cur: Map<string, Cursor>, stats: Stats
     }
     const pg = body?.pagination ?? {};
     cursor = pg.next_cursor ?? null;
-    if (stop === null || older || !pg.has_more || !cursor || !rows.length) return fresh;
+    if (stop === null || older || !pg.has_more || !cursor || !rows.length) return { fresh, high };
   }
   inc(stats, "trade_batches_cut");
-  return fresh;
+  return { fresh, high };
 }
 
 async function trades(cids: string[], stats: Stats): Promise<string[]> {
@@ -248,7 +252,10 @@ async function trades(cids: string[], stats: Stats): Promise<string[]> {
   const done: string[] = [];
   await pool(batches, 4, async (batch) => {
     try {
-      for (const x of await tradeBatch(batch, cur, stats)) {
+      const { fresh, high } = await tradeBatch(batch, cur, stats, pollStart);
+      // Every market in the batch is read up to the newest trade the feed showed (a quiet batch keeps its marks).
+      if (high > 0) for (const cid of batch) cur.get(cid)!.seen = Math.max(cur.get(cid)!.seen ?? 0, high);
+      for (const x of fresh) {
         lines.push(JSON.stringify({
           t: Number(x.timestamp), cid: x.condition_id ?? null, token: x.token_id ?? null, side: x.side ?? null,
           price: x.price != null ? Number(x.price) : null, size: x.size != null ? Number(x.size) : null,
@@ -262,11 +269,11 @@ async function trades(cids: string[], stats: Stats): Promise<string[]> {
       stats.trade_error = String(e).slice(0, 200);
     }
   });
-  // Each polled market: read up to this poll's start; keep the keys a later poll could read again.
+  // Each polled market: its mark, and the keys a later poll could read again.
   const upd = done.map((cid) => {
     const c = cur.get(cid)!;
-    const keys = [...c.keys].filter((k) => Number(k.split("|").pop()) >= pollStart - OVERLAP);
-    return { cid, seen_until: pollStart, last_ts: c.last, keys };
+    const keys = c.seen === null ? [] : [...c.keys].filter((k) => Number(k.split("|").pop()) >= c.seen! - OVERLAP);
+    return { cid, seen_until: c.seen, last_ts: c.last, keys };
   });
   if (upd.length) {
     await sql`
