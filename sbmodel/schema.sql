@@ -281,8 +281,9 @@ ORDER BY game_start, event_title, question, outcome;
 
 -- The card: each side of a market in the next 36 hours, scored as in the plan ("Scoring: confluence moves the
 -- probability, and the edge sets the strength"), from the order book read with the snapshot.
---   book      only sides with a real market: a bid and an ask at most 5 cents apart. An untraded line shows a
---             placeholder price (an empty book's midpoint), so a side without one isn't scored.
+--   book      only sides with a real market: a bid and an ask at most 5 cents apart, and $100 or more traded in
+--             the last 24 hours. An untraded line shows a placeholder price (an empty book's midpoint, or a market
+--             maker's quote around 0.50 on every line of a game), so a side without one isn't scored.
 --   push      each wallet's shrunk edge in points (a fade's is negative and counts half), less any move the price
 --             has already made its way since the wallet bought, times conviction (stake / its median, at most 3).
 --             A push on the other side of the market counts against this one.
@@ -300,6 +301,7 @@ WITH book AS (
     SELECT token_id, condition_id, outcome, bid, ask, (bid + ask) / 2 AS mid, book_at
     FROM dash.sides_snap
     WHERE bid > 0 AND ask < 1 AND ask - bid <= 0.05 AND (bid + ask) / 2 > 0.02 AND (bid + ask) / 2 < 0.98
+      AND coalesce(volume_24h, 0) >= 100
 ),
 pos AS (
     SELECT p.*, coalesce((own.bid + own.ask) / 2, own.price, p.avg_price) AS own_price

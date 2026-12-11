@@ -491,6 +491,8 @@ def test_best_bets_follow_the_plan(conn):
              "condition_id": "n"}
     thin = {"game_start_ts": soon, "event_title": "Ducks vs. Kraken", "question": "Ducks vs. Kraken: O/U 6.5",
             "condition_id": "z"}
+    quiet = {"game_start_ts": soon, "event_title": "Ducks vs. Kraken", "question": "Ducks vs. Kraken: O/U 7.5",
+             "condition_id": "q"}
     _card_positions(conn, [
         # Jets: a tail at twice its usual stake, price unmoved since it bought.
         dict(game, outcome="Jets", token_id="tA", wallet="w1", name="one", role="tail", shrunk_edge=2.0, stake=200,
@@ -509,18 +511,25 @@ def test_best_bets_follow_the_plan(conn):
              stake=900, median_stake=100, avg_price=0.50, role_rank=30),
         dict(other, outcome="Leafs", token_id="nB", wallet="w6", name="six", role="tail", shrunk_edge=1.0, stake=100,
              median_stake=100, avg_price=0.50, role_rank=5),
-        # Third game: the same big tail, but on a line nobody trades (bid 3 cents, ask 97).
+        # Third game: the same big tail, but on a line nobody trades (bid 3 cents, ask 97), and a fourth whose
+        # quotes look fine but nothing traded in the last 24 hours.
         dict(thin, outcome="Over", token_id="zA", wallet="w5", name="five", role="tail", shrunk_edge=3.0,
              stake=900, median_stake=100, avg_price=0.50, role_rank=30),
+        dict(quiet, outcome="Over", token_id="qA", wallet="w5", name="five", role="tail", shrunk_edge=3.0,
+             stake=900, median_stake=100, avg_price=0.50, role_rank=30),
     ])
-    for token, cond, outcome, bid, ask in [("tA", "m", "Jets", 0.50, 0.50), ("tB", "m", "Kings", 0.50, 0.50),
-                                           ("nA", "n", "Bruins", 0.50, 0.50), ("nB", "n", "Leafs", 0.50, 0.50),
-                                           ("zA", "z", "Over", 0.03, 0.97), ("zB", "z", "Under", 0.03, 0.97)]:
-        conn.execute("INSERT INTO dash.sides_snap (token_id, condition_id, outcome, price, price_at, bid, ask, book_at)"
-                     " VALUES (%s, %s, %s, 0.50, now(), %s, %s, now())", (token, cond, outcome, bid, ask))
+    for token, cond, outcome, bid, ask, vol in [
+            ("tA", "m", "Jets", 0.50, 0.50, 5000), ("tB", "m", "Kings", 0.50, 0.50, 5000),
+            ("nA", "n", "Bruins", 0.50, 0.50, 5000), ("nB", "n", "Leafs", 0.50, 0.50, 5000),
+            ("zA", "z", "Over", 0.03, 0.97, 5000), ("zB", "z", "Under", 0.03, 0.97, 5000),
+            ("qA", "q", "Over", 0.50, 0.53, None), ("qB", "q", "Under", 0.47, 0.50, None)]:
+        conn.execute("INSERT INTO dash.sides_snap (token_id, condition_id, outcome, price, price_at, bid, ask,"
+                     " volume_24h, book_at) VALUES (%s, %s, %s, 0.50, now(), %s, %s, %s, now())",
+                     (token, cond, outcome, bid, ask, vol))
     bets = {r["token_id"]: r for r in conn.execute("SELECT * FROM dash.best_bets").fetchall()}
-    assert set(bets) == {"tA", "nA"}, bets  # the other sides have no edge, and the thin line isn't scored
-    assert dashboard.is_real_market(0.49, 0.52) and not dashboard.is_real_market(0.03, 0.97)
+    assert set(bets) == {"tA", "nA"}, bets  # the other sides have no edge, and the thin and quiet lines aren't scored
+    assert dashboard.is_real_market(0.49, 0.52, 500)
+    assert not dashboard.is_real_market(0.03, 0.97, 500) and not dashboard.is_real_market(0.50, 0.53, None)
 
     # Jets: w1 pushes 2 × 2 = 4 points (0.16 in log-odds, capped at 0.15), w2 nothing, w3 1 × 0.5, w4 0.5 × 1.
     s = 0.15 + 0.005 / 0.25 + 0.005 / 0.25

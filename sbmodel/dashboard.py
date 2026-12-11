@@ -62,7 +62,7 @@ def refresh(conn, client=None, log_signals: bool = False) -> dict:
     # books are swapped.
     gaps = [abs((r[5] + r[6]) / 2 - r[3]) for r in rows if r[3] is not None and r[5] is not None]
     out = {"leaderboard": wallets, "positions": positions, "sides": len(rows), "priced_now": len(fresh),
-           "with_book": len(book), "real_market": sum(1 for r in rows if is_real_market(r[5], r[6])),
+           "with_book": len(book), "real_market": sum(1 for r in rows if is_real_market(r[5], r[6], r[8])),
            "median_gap_to_history": round(statistics.median(gaps), 4) if gaps else None,
            "gaps_over_5c": sum(1 for g in gaps if g > 0.05)}
     if log_signals:
@@ -90,9 +90,10 @@ def current_prices(client, token_ids: list[str]) -> dict:
         return {t: v for t, v in pool.map(one, token_ids) if v}
 
 
-def is_real_market(bid, ask) -> bool:
-    """As dash.best_bets has it: a bid and an ask, at most 5 cents apart."""
-    return bid is not None and ask is not None and bid > 0 and ask < 1 and ask - bid <= 0.05
+def is_real_market(bid, ask, volume_24h) -> bool:
+    """As dash.best_bets has it: a bid and an ask at most 5 cents apart, and $100 or more traded in 24 hours."""
+    return (bid is not None and ask is not None and bid > 0 and ask < 1 and ask - bid <= 0.05
+            and (volume_24h or 0) >= 100)
 
 
 def books(client, condition_ids: list[str]) -> dict:
