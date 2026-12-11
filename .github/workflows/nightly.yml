@@ -1,13 +1,18 @@
 name: nightly
 
 on:
+  # GitHub's scheduler is busiest on the hour and can fire hours late or skip a slot (Dec 10's 10:00 UTC
+  # nightly fired at 03:00 the next day; Dec 11's never did), so the slots sit off the hour and the
+  # nightly has two backups that run only if no nightly has finished in the last 12 hours.
   schedule:
-    - cron: "0 10 * * *"     # 10:00 UTC (5 AM Toronto), after US night games settle: the nightly
-    # Pre-game runs (light): 11 AM, 4 PM, 6:30 PM and 8:30 PM Toronto, before the day's games
-    - cron: "0 16 * * *"
-    - cron: "0 21 * * *"
-    - cron: "30 23 * * *"
-    - cron: "30 1 * * *"
+    - cron: "17 10 * * *"    # 10:17 UTC (5:17 AM Toronto), after US night games settle: the nightly
+    - cron: "47 11 * * *"    # backup nightly slots (--if-stale)
+    - cron: "17 13 * * *"
+    # Pre-game runs (light): about 11 AM, 4 PM, 6:30 PM and 8:30 PM Toronto, before the day's games
+    - cron: "7 16 * * *"
+    - cron: "7 21 * * *"
+    - cron: "37 23 * * *"
+    - cron: "37 1 * * *"
   workflow_dispatch:
     inputs:
       command:
@@ -21,8 +26,9 @@ on:
         default: ""
 
 concurrency:
-  # one run per command at a time; read-only commands (report, inspect, dbstats) can run beside a long one
-  group: sbmodel-${{ github.event.inputs.command || (github.event.schedule == '0 10 * * *' && 'nightly') || 'pregame' }}
+  # Every run that writes (scheduled or dispatched: nightly, pregame, sync, picks, score, grade ...) waits for the
+  # one before it, so two never fight over the same rows. Read-only commands can run beside a long one.
+  group: sbmodel-${{ contains(fromJSON('["report","inspect","dbstats","validate","export","probe","sheetrows","apispec"]'), github.event.inputs.command) && github.event.inputs.command || 'pipeline' }}
   cancel-in-progress: false
 
 jobs:
@@ -43,7 +49,7 @@ jobs:
       - run: pip install -r requirements.txt
       - name: run
         env:
-          CMD: ${{ github.event.inputs.command || (github.event.schedule == '0 10 * * *' && 'nightly') || 'pregame' }}
+          CMD: ${{ github.event.inputs.command || (github.event.schedule == '17 10 * * *' && 'nightly') || ((github.event.schedule == '47 11 * * *' || github.event.schedule == '17 13 * * *') && 'nightly --if-stale') || 'pregame' }}
           LIMIT: ${{ github.event.inputs.limit }}
           ARGS: ${{ github.event.inputs.args }}
         # CMD may list several commands, e.g. "picks score report"
