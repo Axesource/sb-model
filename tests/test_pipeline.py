@@ -603,3 +603,19 @@ def test_sync_holds_back_first_reads_when_the_database_is_full(conn, monkeypatch
     conn.commit()
     stats = sync.sync_all(conn, FakeClient())
     assert stats["held_back"] == 2 and stats["wallets"] == 1
+
+
+def test_leaderboard_profit_is_kept(conn, monkeypatch):
+    from sbmodel import discover
+
+    class Board:
+        def leaderboard(self, period, sort_by, limit):
+            if (period, sort_by) != ("all", "PNL"):
+                return []
+            return [{"user_id": "0xAAA", "user_name": "big", "pnl": "1500000.5", "vol": 9e7},
+                    {"user_id": "0xbbb", "user_name": None, "pnl": 600000}]
+
+    assert discover.from_leaderboards(conn, Board()) == 2
+    rows = {r["wallet"]: r for r in conn.execute("SELECT wallet, name, lb_pnl, lb_vol FROM sources")}
+    assert rows["0xaaa"]["lb_pnl"] == 1500000.5 and rows["0xaaa"]["lb_vol"] == 9e7 and rows["0xaaa"]["name"] == "big"
+    assert rows["0xbbb"]["lb_pnl"] == 600000 and rows["0xbbb"]["lb_vol"] is None

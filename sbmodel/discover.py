@@ -45,12 +45,26 @@ def from_leaderboards(conn, client: PolymarketClient) -> int:
         conn.commit()
         log.info("leaderboard %s/%s: %d wallets", period, sort_by, len(rows))
         if (period, sort_by) == ("all", "PNL"):
+            with conn.cursor() as cur:
+                cur.executemany("UPDATE sources SET lb_pnl = %s, lb_vol = %s WHERE wallet = %s",
+                                [(_num(r.get("pnl")), _num(r.get("vol", r.get("volume"))), r["user_id"].lower())
+                                 for r in rows if r.get("user_id")])
+            conn.commit()
             log.info("most profitable in sports: %s", "; ".join(
                 f"{r.get('user_name') or r.get('user_id')} {r.get('pnl')}" for r in rows[:15]))
+            log.info("all-time sports profit at rank %s", ", ".join(
+                f"{i}: {rows[i - 1].get('pnl')}" for i in (100, 250, 500, 750, 1000) if len(rows) >= i))
     return n
 
 
 WALLET = re.compile(r"0x[0-9a-fA-F]{40}")
+
+
+def _num(v):
+    try:
+        return None if v in (None, "") else float(v)
+    except (TypeError, ValueError):
+        return None
 
 
 def from_lists(conn, folder: str | None = None) -> dict:
