@@ -88,6 +88,47 @@ def probe(conn, client: PolymarketClient) -> None:
     print("   now:", int(time.time()))
 
 
+def probe2(conn, client: PolymarketClient) -> None:
+    """Retention of the 60-second grain, what a bucket's timestamp means, and point-in-time reads (as_of)."""
+    now = int(time.time())
+    rows = conn.execute(
+        """WITH tw AS (SELECT src.id FROM scores s JOIN sources src USING (wallet)
+                       WHERE s.day = (SELECT max(day) FROM scores) AND s.role IN ('tail', 'light_tail')),
+           c AS (SELECT DISTINCT ON (age) t.token_id, extract(epoch FROM m.game_start)::bigint AS gs, p.first_at,
+                        p.lag_price, p.close_price,
+                        width_bucket(extract(epoch FROM now() - m.game_start) / 86400, 0, 100, 50) AS age
+                 FROM picks p JOIN tw ON tw.id = p.wallet_id JOIN tokens t ON t.id = p.token
+                 JOIN markets m ON m.condition_id = t.condition_id
+                 WHERE m.market_type = 'moneyline' AND m.game_start < now() AND p.close_price IS NOT NULL
+                   AND p.buy_usdc > 2000
+                 ORDER BY age, p.buy_usdc DESC)
+           SELECT * FROM c ORDER BY age""").fetchall()
+    conn.commit()
+    for r in rows:
+        gs, tok = int(r["gs"]), r["token_id"]
+        age = round((now - gs) / 86400, 1)
+        p60 = client.data("/v2/prices-history", token_id=tok, start=gs - 7200, end=gs + 1, bucket_seconds=60).get("data") or []
+        p300 = client.data("/v2/prices-history", token_id=tok, start=gs - 7200, end=gs + 1, bucket_seconds=300).get("data") or []
+        a1 = client.data("/v2/prices-history", token_id=tok, as_of=gs - 3601)
+        a2 = client.data("/v2/prices-history", token_id=tok, as_of=gs - 1)
+        print(f"== age_days={age} n60={len(p60)} n300={len(p300)} db_close={r['close_price']} "
+              f"asof(gs-3601)={json.dumps(a1)[:220]} asof(gs-1)={json.dumps(a2)[:220]}")
+        if p60 and p300:
+            m60 = {int(p["timestamp"]): float(p["price"]) for p in p60}
+            same = sum(1 for p in p300 if m60.get(int(p["timestamp"])) == float(p["price"]))
+            last_in = sum(1 for p in p300 if m60.get(int(p["timestamp"]) + 240) == float(p["price"]))
+            nxt = sum(1 for p in p300 if m60.get(int(p["timestamp"]) + 300) == float(p["price"]))
+            prev = sum(1 for p in p300 if m60.get(int(p["timestamp"]) - 60) == float(p["price"]))
+            print(f"   300s point equals 60s at same ts: {same}/{len(p300)}, at ts+240: {last_in}, at ts+300: {nxt}, "
+                  f"at ts-60: {prev}")
+            print("   60s tail:", [(int(p["timestamp"]) - gs, p["price"], p.get("resolution_seconds")) for p in p60[-4:]])
+            print("   300s tail:", [(int(p["timestamp"]) - gs, p["price"], p.get("resolution_seconds")) for p in p300[-3:]])
+            for k in (-3600, -1800, -600):
+                a = client.data("/v2/prices-history", token_id=tok, as_of=gs + k)
+                print(f"   as_of gs{k}: {json.dumps(a)[:200]} | 60s point at/before: "
+                      f"{max(((t, v) for t, v in m60.items() if t <= gs + k), default=None)}")
+
+
 def main(argv=None):
     argv = argv if argv is not None else sys.argv[1:]
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -98,6 +139,8 @@ def main(argv=None):
     os.makedirs(OUT, exist_ok=True)
     if mode == "probe":
         probe(conn, client)
+    if mode == "probe2":
+        probe2(conn, client)
         with open(f"{OUT}/probe.txt", "w") as f:
             f.write("artifact test\n")
     log.info("API calls: %d", client.calls)
