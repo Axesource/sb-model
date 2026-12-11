@@ -932,3 +932,39 @@ def test_lighter_tails_count_half(conn):
     # Half of 2 points x conviction 2 = 2 points, 0.08 in log-odds; a full tail would hit the 0.15 cap.
     assert r["token_id"] == "lA" and r["model_pct"] == pytest.approx(100 / (1 + math.exp(-0.08)), abs=0.05)
     assert r["tails_for"] == 0 and r["backed_by"] == "seven (lighter)"
+
+
+def _game_with_a_pick(conn, wid, cid, age_days, settled=True):
+    conn.execute("""INSERT INTO markets (condition_id, sport, market_type, game_start, closed)
+                    VALUES (%s, 'nba', 'moneyline', now() - make_interval(days => %s), true)""", (cid, age_days))
+    tid = conn.execute("INSERT INTO tokens (token_id, condition_id, outcome_index) VALUES (%s, %s, 0) RETURNING id",
+                       (cid + "a", cid)).fetchone()["id"]
+    conn.execute("""INSERT INTO picks (wallet_id, token, first_at, last_at, buy_shares, buy_usdc, avg_price, close_price,
+                                       raw_clv, lag_price, lag_clv, payout, pnl, settled)
+                    VALUES (%s, %s, 1, 1, 200, 100, 0.5, 0.55, 5, 0.52, 3, 1, 100, %s)""", (wid, tid, settled))
+    conn.execute("INSERT INTO price_fetches (token, window_start, window_end, n_points) VALUES (%s, 0, 1, 5)", (tid,))
+    return tid
+
+
+def test_scoring_reads_only_the_last_90_days(conn, monkeypatch):
+    monkeypatch.setattr(config, "MIN_SETTLED", 1)
+    wid = conn.execute("INSERT INTO sources (wallet) VALUES ('0xw') RETURNING id").fetchone()["id"]
+    _game_with_a_pick(conn, wid, "0xold", 120)
+    _game_with_a_pick(conn, wid, "0xnew", 10)
+    conn.commit()
+    scoring.score_all(conn)
+    assert conn.execute("SELECT n_settled FROM scores WHERE wallet = '0xw'").fetchone()["n_settled"] == 1
+
+
+def test_retention_drops_old_games_but_keeps_the_paper_log(conn):
+    from sbmodel import prune
+    wid = conn.execute("INSERT INTO sources (wallet) VALUES ('0xw') RETURNING id").fetchone()["id"]
+    for cid, age in (("0xold", 120), ("0xlogged", 120), ("0xnew", 10)):
+        _game_with_a_pick(conn, wid, cid, age)
+    conn.execute("""INSERT INTO paper_picks (token_id, condition_id, game_start, is_pick, mode, price, cost, p_model)
+                    VALUES ('0xloggeda', '0xlogged', now() - interval '120 days', true, 'paper', 0.5, 0.51, 0.55)""")
+    conn.commit()
+    assert prune.expire(conn, 100) == {"picks": 1, "price_fetches": 1, "tokens": 1, "markets": 1}
+    assert {r["condition_id"] for r in conn.execute("SELECT condition_id FROM markets")} == {"0xlogged", "0xnew"}
+    assert conn.execute("SELECT count(*) AS n FROM picks").fetchone()["n"] == 2
+    assert prune.expire(conn, 100) == {"picks": 0, "price_fetches": 0, "tokens": 0, "markets": 0}

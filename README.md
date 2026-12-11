@@ -56,7 +56,13 @@ Other commands: `init-db`, `discover`, `sync`, `picks`, `score`, `report`, `vali
 (phase 0 test: our P&L vs Polymarket's own on the same markets, for 20 wallets, should be within 2%),
 `dbstats` (table sizes and where the space goes), `prune` (drop props and markets nobody picked, then
 `VACUUM FULL`; run it if the database nears 500 MB), `sheetrows` (the Sources tab rows as JSON),
-`inspect --wallet 0x…` and `apispec` (debugging).
+`inspect --wallet 0x…` and `apispec` (debugging). Near the free plan's 500 MB, run `prune` and `cleanup` with
+`--no-compact`: `VACUUM FULL` needs room for a second copy of each table, and the plain vacuum frees the deleted
+rows' space for new ones instead.
+
+Each nightly ends with a plain vacuum. Scoring reads only the last `LOOKBACK_DAYS` (90) of games; with
+`RETAIN_DAYS` set (0, off, by default), the nightly also deletes games older than that many days, with their
+picks and price histories, keeping any market in the paper log.
 
 ## Setup
 

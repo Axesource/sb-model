@@ -129,6 +129,12 @@ def main(argv=None):
             """SELECT (SELECT count(*) FROM sources) AS wallets, (SELECT count(*) FROM picks) AS pick_rows,
                       (SELECT count(*) FROM markets) AS markets""").fetchone()
         log.info("database: %.0f MB, %s", size / 1e6, dict(counts))
+        from .prune import expire, vacuum
+        if config.RETAIN_DAYS > 0:
+            log.info("games over %d days old removed: %s", config.RETAIN_DAYS, expire(conn, config.RETAIN_DAYS))
+        # The run rewrote many rows; free the old versions for reuse now, while nothing holds them (autovacuum during
+        # the run can't), so tomorrow's rows fill that space instead of growing the database.
+        vacuum(conn)
     if cmds & {"report", "nightly"}:
         conv = lambda v: float(v) if hasattr(v, "is_finite") else v  # noqa: E731
         for key, val in scoring.summary(conn).items():

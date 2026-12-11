@@ -47,6 +47,30 @@ def prune(conn) -> dict:
     return out
 
 
+def expire(conn, days: int) -> dict:
+    """Games that started more than days ago: their picks, price histories, tokens and markets. Scoring reads only
+    the last LOOKBACK_DAYS, so with days above it nothing the model uses goes. Markets in the paper log stay."""
+    out = {}
+    with conn.cursor() as cur:
+        cur.execute("""CREATE TEMP TABLE expire_markets ON COMMIT DROP AS
+                       SELECT m.condition_id FROM markets m
+                       WHERE m.game_start < now() - make_interval(days => %s)
+                         AND NOT EXISTS (SELECT 1 FROM paper_picks pp WHERE pp.condition_id = m.condition_id)""",
+                    (days,))
+        cur.execute("""DELETE FROM picks pk USING tokens t, expire_markets d
+                       WHERE pk.token = t.id AND t.condition_id = d.condition_id""")
+        out["picks"] = cur.rowcount
+        cur.execute("""DELETE FROM price_fetches pf USING tokens t, expire_markets d
+                       WHERE pf.token = t.id AND t.condition_id = d.condition_id""")
+        out["price_fetches"] = cur.rowcount
+        cur.execute("DELETE FROM tokens t USING expire_markets d WHERE t.condition_id = d.condition_id")
+        out["tokens"] = cur.rowcount
+        cur.execute("DELETE FROM markets m USING expire_markets d WHERE m.condition_id = d.condition_id")
+        out["markets"] = cur.rowcount
+    conn.commit()
+    return out
+
+
 def compact(conn, tables=("picks", "tokens", "markets", "price_fetches", "scores")) -> float:
     """Rewrite the tables so deleted rows stop counting toward the database size (VACUUM FULL locks each
     table while it runs). Returns the database size in MB afterwards."""
