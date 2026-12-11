@@ -122,7 +122,11 @@ def main(argv=None):
     if cmds & {"nightly", "pregame", "grade"}:
         from .grading import grade, grade_shadow
         log.info("grading: %s", grade(conn, client, sources))
-        log.info("shadow log graded: %s", grade_shadow(conn, client))
+        try:
+            log.info("shadow log graded: %s", grade_shadow(conn, client))
+        except Exception:
+            conn.rollback()
+            log.exception("shadow log not graded this run")
     if "nightly" in cmds:
         sheets.push(conn)
         size = conn.execute("SELECT pg_database_size(current_database()) AS b").fetchone()["b"]
