@@ -27,6 +27,8 @@ import json
 import logging
 import time
 
+import psycopg
+
 from . import catalogue, config, db, discover, picks, scoring, sheets, sync, validate  # noqa: F401
 from .client import PolymarketClient
 
@@ -54,7 +56,14 @@ def main(argv=None):
     cmds = set(args.commands)
 
     if cmds & {"init-db", "nightly"}:
-        db.init_schema(conn)
+        try:
+            db.init_schema(conn)
+        except psycopg.OperationalError:
+            if "init-db" in cmds:
+                raise
+            # The schema from the last run is still in place; a nightly that skips it beats no nightly.
+            conn.rollback()
+            log.exception("schema not applied this run; going on with the one in place")
         from .dashboard import refresh
         log.info("dashboard snapshot: %s", refresh(conn, client))  # the schema starts it empty
     if "prune" in cmds:

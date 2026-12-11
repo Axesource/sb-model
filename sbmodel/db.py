@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import logging
+import time
 from pathlib import Path
 
 import psycopg
@@ -43,6 +45,24 @@ def describe_url(url: str) -> dict:
     }
 
 
-def init_schema(conn: psycopg.Connection) -> None:
-    conn.execute(SCHEMA.read_text())
-    conn.commit()
+log = logging.getLogger(__name__)
+
+
+def init_schema(conn: psycopg.Connection, tries: int = 6, lock_wait: str = "60s", pause: float = 30) -> None:
+    """Apply schema.sql. Its ALTER TABLE and CREATE OR REPLACE VIEW statements take each table's strongest lock, so
+    another job reading or writing the same tables can block it for a long time or deadlock with it (the 03:00 UTC
+    run on Dec 11 died that way). Wait at most lock_wait for each lock, then roll back and try again."""
+    sql = SCHEMA.read_text()
+    for attempt in range(1, tries + 1):
+        try:
+            conn.execute(f"SET LOCAL lock_timeout = '{lock_wait}'")
+            conn.execute(sql)
+            conn.commit()
+            return
+        except (psycopg.errors.DeadlockDetected, psycopg.errors.LockNotAvailable) as e:
+            conn.rollback()
+            if attempt == tries:
+                raise
+            log.warning("schema: %s (another job holds a lock); try %d of %d in %.0f s",
+                        type(e).__name__, attempt + 1, tries, pause * attempt)
+            time.sleep(pause * attempt)
