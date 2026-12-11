@@ -7,10 +7,18 @@ Toronto) and at the pre-game close. Read-only: nothing is written to the databas
 """
 from __future__ import annotations
 
+import base64
+import bisect
+import csv
+import gzip
 import json
 import logging
+import math
+import statistics
 import sys
 import time
+from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import httpx
 
@@ -129,6 +137,334 @@ def probe2(conn, client: PolymarketClient) -> None:
                       f"{max(((t, v) for t, v in m60.items() if t <= gs + k), default=None)}")
 
 
+
+# ---- measurement ---------------------------------------------------------------------------------------------
+
+RUN_HOUR_UTC = 10          # the nightly's cron: 10:00 UTC, 5 AM in Toronto in winter
+CARD_HOURS = 36            # the card lists games starting in the next 36 hours
+FINE_DAYS = 6.8            # Polymarket keeps 1-minute prices about 7 days,
+COARSE_DAYS = 60.0         # 5-minute prices about 61 days, and 30-minute prices before that
+GOOD_GAP = 300             # a step counts only if its price was sampled within 5 minutes of when it should be
+STEPS = (("p2m", 120), ("p5m", 300), ("p10m", 600), ("p30m", 1800), ("p2h", 7200))
+HOUR_BINS = ((0, 1, "<1h"), (1, 3, "1-3h"), (3, 12, "3-12h"), (12, 36, "12-36h"), (36, 1e9, ">36h"))
+
+
+def next_run(ts: int) -> int:
+    """The first nightly run (10:00 UTC) strictly after ts."""
+    day = ts - ts % 86400
+    run = day + RUN_HOUR_UTC * 3600
+    return run if run > ts else run + 86400
+
+
+def bet_run(ts: int, gs: int) -> int | None:
+    """The first run after ts whose card can hold the game (it starts within CARD_HOURS); None if none before gs."""
+    run = next_run(ts)
+    while gs - run > CARD_HOURS * 3600:
+        run += 86400
+    return run if run < gs else None
+
+
+def load_picks(conn, since: int) -> list[dict]:
+    rows = conn.execute(
+        """WITH tw AS (SELECT src.id, src.wallet, coalesce(nullif(src.name, ''), left(src.wallet, 10)) AS name,
+                              s.role, s.rating::float8 AS rating, s.median_stake::float8 AS median_stake
+                       FROM scores s JOIN sources src USING (wallet)
+                       WHERE s.day = (SELECT max(day) FROM scores) AND s.role IN ('tail', 'light_tail'))
+           SELECT tw.wallet, tw.name, tw.role, tw.rating, tw.median_stake, t.token_id, t.outcome, m.condition_id,
+                  m.sport, m.market_type, m.event_title, extract(epoch FROM m.game_start)::bigint AS gs, p.first_at,
+                  p.buy_usdc, p.buy_shares, p.sell_shares, p.avg_price, p.lag_price, p.close_price
+           FROM tw JOIN picks p ON p.wallet_id = tw.id JOIN tokens t ON t.id = p.token
+           JOIN markets m ON m.condition_id = t.condition_id
+           WHERE m.market_type = ANY(%s) AND m.game_start < now() AND p.first_at >= %s AND p.buy_usdc >= %s""",
+        (list(config.MAIN_LINES), since, config.MIN_PICK_USDC)).fetchall()
+    conn.commit()
+    from .scoring import classify
+    out = []
+    for r in rows:
+        r = dict(r)
+        r["gs"] = int(r["gs"])
+        r["status"] = classify(r) or "counted"
+        out.append(r)
+    return out
+
+
+def wallet_trades(client: PolymarketClient, wallet: str, picks: dict[str, dict], since: int) -> list[dict]:
+    """The wallet's pre-game buys on these picks' tokens, fills at the same second merged into one trade."""
+    conds = sorted({p["condition_id"] for p in picks.values()})
+    agg: dict[tuple, list] = {}
+    for i in range(0, len(conds), 20):
+        for r in client.activity_in(wallet, conds[i:i + 20], since):
+            if (r.get("side") or "").upper() != "BUY":
+                continue
+            p = picks.get(str(r.get("token_id")))
+            ts = int(r.get("timestamp") or 0)
+            if p is None or ts >= p["gs"] or ts < since:
+                continue
+            size = float(r.get("size") or 0)
+            usdc = float(r.get("usdc_size") or float(r.get("price") or 0) * size)
+            a = agg.setdefault((p["token_id"], ts), [0.0, 0.0])
+            a[0] += size
+            a[1] += usdc
+    return [{"token_id": tok, "ts": ts, "shares": a[0], "usdc": a[1], "fill": a[1] / a[0] if a[0] else None}
+            for (tok, ts), a in agg.items() if a[0] > 0]
+
+
+def token_series(client: PolymarketClient, token_id: str, first: int, gs: int, now: int) -> list[tuple]:
+    """(ts, price, resolution) samples before the game starts, finest available for each stretch of time.
+    Each sample is the last price at or before its timestamp."""
+    pts: dict[int, tuple] = {}
+    want = first - 900
+    fine0, coarse0 = int(now - FINE_DAYS * 86400), int(now - COARSE_DAYS * 86400)
+    asks = []
+    if want < coarse0:
+        asks.append((want, min(gs + 1, coarse0 + 3600), 1800))
+    if gs > coarse0:
+        asks.append((max(want, coarse0), gs + 1, 300))
+    if gs > fine0:
+        asks.append((max(want, fine0), gs + 1, 60))
+    for start, end, bucket in asks:
+        if end <= start:
+            continue
+        for p in client.price_history(token_id, start, end, bucket):
+            ts, res = int(p["timestamp"]), int(p.get("resolution_seconds") or 0)
+            if ts >= gs or res == 0 or p.get("price") is None:
+                continue  # the tip (now's price, stamped at the window's end) and anything in play
+            if ts not in pts or res < pts[ts][2]:
+                pts[ts] = (ts, float(p["price"]), res)
+    return [pts[k] for k in sorted(pts)]
+
+
+def _before(ts_list, series, x):
+    i = bisect.bisect_right(ts_list, x) - 1
+    return series[i] if i >= 0 else None
+
+
+def _after(ts_list, series, x):
+    i = bisect.bisect_left(ts_list, x)
+    return series[i] if i < len(series) else None
+
+
+def trade_row(tr: dict, p: dict, ts_list, series) -> dict:
+    t, gs = tr["ts"], p["gs"]
+    close = _before(ts_list, series, gs - 1)
+    base = _before(ts_list, series, t - 1)
+    row = {"wallet": p["wallet"], "name": p["name"], "role": p["role"], "rating": p["rating"], "sport": p["sport"],
+           "market_type": p["market_type"], "event": p["event_title"], "outcome": p["outcome"],
+           "condition_id": p["condition_id"], "token_id": p["token_id"], "status": p["status"],
+           "game_start": gs, "trade_ts": t, "hours_before": round((gs - t) / 3600, 3),
+           "shares": round(tr["shares"], 4), "usdc": round(tr["usdc"], 2),
+           "fill": round(tr["fill"], 4) if tr["fill"] is not None else None,
+           "pick_usdc": round(float(p["buy_usdc"]), 2), "median_stake": p["median_stake"],
+           "first_entry": int(t == p["first_trade"]),
+           "base": base[1] if base else None, "base_gap": t - base[0] if base else None,
+           "base_res": base[2] if base else None,
+           "close": close[1] if close else None, "close_gap": gs - close[0] if close else None}
+    worst = 0
+    for name, dt in STEPS:
+        if t + dt >= gs:
+            row[name], gap = row["close"], row["close_gap"]
+        else:
+            s = _after(ts_list, series, t + dt)
+            row[name], gap = (s[1], s[0] - t - dt) if s else (row["close"], row["close_gap"])
+        if gap is not None:
+            worst = max(worst, gap)
+    run = next_run(t)
+    row["run_ts"] = run
+    row["missed"] = int(run >= gs)
+    s = _after(ts_list, series, run) if run < gs else None
+    row["p_run"] = s[1] if s else None
+    br = bet_run(t, gs)
+    row["bet_run_ts"] = br
+    s = _after(ts_list, series, br) if br else None
+    row["p_bet_run"] = s[1] if s else None
+    row["step_gap"] = worst
+    row["good"] = int(base is not None and close is not None and row["base_gap"] <= GOOD_GAP
+                      and row["close_gap"] <= GOOD_GAP and worst <= GOOD_GAP)
+    row["minute"] = int(row["good"] and row["base_res"] == 60 and row["base_gap"] <= 60 and worst <= 60)
+    return row
+
+
+def measure(conn, client: PolymarketClient, days: int = 90) -> list[dict]:
+    now = int(time.time())
+    since = now - days * 86400
+    picks = load_picks(conn, since)
+    log.info("picks: %d on %d tokens by %d wallets", len(picks), len({p["token_id"] for p in picks}),
+             len({p["wallet"] for p in picks}))
+    by_wallet: dict[str, dict[str, dict]] = defaultdict(dict)
+    for p in picks:
+        by_wallet[p["wallet"]][p["token_id"]] = p
+    trades: list[tuple[dict, dict]] = []
+    with ThreadPoolExecutor(max_workers=config.WORKERS) as pool:
+        futs = {pool.submit(wallet_trades, client, w, ps, since): w for w, ps in by_wallet.items()}
+        for f in as_completed(futs):
+            w = futs[f]
+            try:
+                got = f.result()
+            except Exception as e:  # noqa: BLE001
+                log.warning("trades %s failed: %s", w, e)
+                continue
+            for tr in got:
+                trades.append((tr, by_wallet[w][tr["token_id"]]))
+            log.info("trades %s: %d", w, len(got))
+    for tr, p in trades:
+        p["first_trade"] = min(p.get("first_trade") or tr["ts"], tr["ts"])
+    by_token: dict[str, list] = defaultdict(list)
+    for tr, p in trades:
+        by_token[tr["token_id"]].append((tr, p))
+    log.info("trades: %d on %d tokens", len(trades), len(by_token))
+
+    def one(tok):
+        items = by_token[tok]
+        gs = items[0][1]["gs"]
+        series = token_series(client, tok, min(tr["ts"] for tr, _ in items), gs, now)
+        ts_list = [s[0] for s in series]
+        return [trade_row(tr, p, ts_list, series) for tr, p in items]
+
+    rows: list[dict] = []
+    done = 0
+    with ThreadPoolExecutor(max_workers=config.WORKERS) as pool:
+        futs = [pool.submit(one, tok) for tok in by_token]
+        for f in as_completed(futs):
+            try:
+                rows += f.result()
+            except Exception as e:  # noqa: BLE001
+                log.warning("prices failed: %s", e)
+            done += 1
+            if done % 2000 == 0:
+                log.info("priced %d/%d tokens", done, len(by_token))
+    return rows
+
+
+# ---- summary -------------------------------------------------------------------------------------------------
+
+def _stats(xs):
+    xs = [x for x in xs if x is not None]
+    if not xs:
+        return None
+    n = len(xs)
+    m = sum(xs) / n
+    se = statistics.stdev(xs) / math.sqrt(n) if n > 1 else None
+    return {"n": n, "mean": round(m, 3), "se": round(se, 3) if se is not None else None,
+            "median": round(statistics.median(xs), 3)}
+
+
+def _wmean(xs, ws):
+    pairs = [(x, w) for x, w in zip(xs, ws) if x is not None and w]
+    tw = sum(w for _, w in pairs)
+    return round(sum(x * w for x, w in pairs) / tw, 3) if tw else None
+
+
+def step_table(rows: list[dict], weight: str | None = None) -> dict:
+    """Average move toward the tail's side (cents) from the price just before the trade, at each step."""
+    out = {"n": len(rows)}
+    if not rows:
+        return out
+    cols = [name for name, _ in STEPS] + ["close"]
+    ws = [r[weight] for r in rows] if weight else None
+    for c in cols:
+        xs = [100 * (r[c] - r["base"]) for r in rows]
+        out[c] = _stats(xs) if not ws else {"mean": _wmean(xs, ws)}
+    # Our 5 AM run: only trades it can still bet before the game starts; and all trades, counting a missed one as
+    # if the whole move had happened before the run.
+    caught = [r for r in rows if not r["missed"] and r["p_run"] is not None]
+    xs = [100 * (r["p_run"] - r["base"]) for r in caught]
+    out["run_caught"] = _stats(xs) if not ws else {"mean": _wmean(xs, [r[weight] for r in caught])}
+    xs = [100 * ((r["close"] if r["missed"] or r["p_run"] is None else r["p_run"]) - r["base"]) for r in rows]
+    out["run_all"] = _stats(xs) if not ws else {"mean": _wmean(xs, ws)}
+    out["caught_share"] = round(len(caught) / len(rows), 3)
+    total = out["close"]["mean"]
+    if total:
+        out["share_of_close_move"] = {c: round(out[c]["mean"] / total, 3) for c in cols + ["run_all"]
+                                      if out.get(c) and out[c].get("mean") is not None}
+    return out
+
+
+def clv_compare(rows: list[dict]) -> dict:
+    """CLV per signal (close minus our entry, cents and % of the price paid) for a trigger that bets a few minutes
+    after the tail, against the nightly card, which bets at the first run that lists the game (none if the game
+    starts first)."""
+    out = {"signals": len(rows)}
+    if not rows:
+        return out
+    days = max(1.0, (max(r["trade_ts"] for r in rows) - min(r["trade_ts"] for r in rows)) / 86400)
+    out["signals_per_day"] = round(len(rows) / days, 1)
+    for name in ("p2m", "p5m", "p10m"):
+        out[f"trigger_{name}"] = {
+            "clv_cents": _stats([100 * (r["close"] - r[name]) for r in rows]),
+            "clv_pct": _stats([100 * (r["close"] - r[name]) / r[name] for r in rows if r[name]])}
+    bet = [r for r in rows if r["p_bet_run"] is not None]
+    out["nightly_bets"] = len(bet)
+    out["nightly_share"] = round(len(bet) / len(rows), 3)
+    out["nightly_on_its_bets"] = {
+        "clv_cents": _stats([100 * (r["close"] - r["p_bet_run"]) for r in bet]),
+        "clv_pct": _stats([100 * (r["close"] - r["p_bet_run"]) / r["p_bet_run"] for r in bet if r["p_bet_run"]])}
+    out["trigger_p5m_on_same_bets"] = {"clv_cents": _stats([100 * (r["close"] - r["p5m"]) for r in bet])}
+    out["nightly_per_signal"] = {"clv_cents": _stats([100 * (r["close"] - r["p_bet_run"]) if r["p_bet_run"] is not None
+                                                      else 0.0 for r in rows])}
+    out["added_per_signal_p5m"] = {"clv_cents": _stats([
+        100 * ((r["close"] - r["p5m"]) - ((r["close"] - r["p_bet_run"]) if r["p_bet_run"] is not None else 0.0))
+        for r in rows])}
+    return out
+
+
+def summarize(rows: list[dict]) -> dict:
+    good = [r for r in rows if r["good"] and r["base"] is not None]
+    counted = [r for r in good if r["status"] == "counted"]
+    first = [r for r in counted if r["first_entry"]]
+    out = {"trades_found": len(rows), "trades_with_5min_prices": len(good), "trades_counted_picks": len(counted),
+           "first_entries": len(first),
+           "minute_first_entries": sum(1 for r in first if r["minute"]),
+           "pick_status": dict(Counter(r["status"] for r in good if r["first_entry"])),
+           "window": [time.strftime("%Y-%m-%d", time.gmtime(min(r["trade_ts"] for r in good))) if good else None,
+                      time.strftime("%Y-%m-%d", time.gmtime(max(r["trade_ts"] for r in good))) if good else None]}
+    out["first_entry"] = step_table(first)
+    out["first_entry_minute_data"] = step_table([r for r in first if r["minute"]])
+    out["every_trade"] = step_table(counted)
+    out["every_trade_by_stake"] = step_table(counted, weight="usdc")
+    out["first_entry_by_role"] = {k: step_table([r for r in first if r["role"] == k]) for k in ("tail", "light_tail")}
+    out["first_entry_by_hours_before"] = {
+        label: step_table([r for r in first if lo <= r["hours_before"] < hi]) for lo, hi, label in HOUR_BINS}
+    sports = Counter(r["sport"] for r in first).most_common(8)
+    out["first_entry_by_sport"] = {s: step_table([r for r in first if r["sport"] == s]) for s, _ in sports}
+    out["first_entry_by_wallet"] = {w: step_table([r for r in first if r["name"] == w])
+                                    for w, _ in Counter(r["name"] for r in first).most_common()}
+    out["clv_first_entry"] = clv_compare(first)
+    out["clv_first_entry_minute_data"] = clv_compare([r for r in first if r["minute"]])
+    out["clv_first_entry_incl_flipped"] = clv_compare(
+        [r for r in good if r["first_entry"] and r["status"] in ("counted", "flipped")])
+    out["clv_first_entry_by_role"] = {k: clv_compare([r for r in first if r["role"] == k]) for k in ("tail", "light_tail")}
+    big = [r for r in first if r["median_stake"] and r["pick_usdc"] >= r["median_stake"]]
+    out["clv_first_entry_stake_at_least_median"] = clv_compare(big)
+    out["clv_first_entry_by_hours_before"] = {
+        label: clv_compare([r for r in first if lo <= r["hours_before"] < hi]) for lo, hi, label in HOUR_BINS}
+    return out
+
+
+CSV_COLS = ["wallet", "name", "role", "rating", "sport", "market_type", "event", "outcome", "condition_id",
+            "token_id", "status", "game_start", "trade_ts", "hours_before", "shares", "usdc", "fill", "pick_usdc",
+            "median_stake", "first_entry", "base", "base_gap", "base_res", "p2m", "p5m", "p10m", "p30m", "p2h",
+            "run_ts", "missed", "p_run", "bet_run_ts", "p_bet_run", "close", "close_gap", "step_gap", "good", "minute"]
+
+
+def write_csv(rows: list[dict], path: str) -> None:
+    iso = lambda ts: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(ts)) if ts else ""  # noqa: E731
+    with gzip.open(path, "wt", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(CSV_COLS)
+        for r in sorted(rows, key=lambda r: (r["trade_ts"], r["wallet"])):
+            w.writerow([iso(r[c]) if c in ("game_start", "trade_ts", "run_ts", "bet_run_ts") else
+                        "" if r[c] is None else round(r[c], 4) if isinstance(r[c], float) else r[c]
+                        for c in CSV_COLS])
+
+
+def dump(path: str, tag: str) -> None:
+    """Print a file into the log as base64 lines (the run's artifacts can't be downloaded from where we read)."""
+    data = base64.b64encode(open(path, "rb").read()).decode()
+    for i in range(0, len(data), 60000):
+        print(f"{tag}|{i // 60000}|{data[i:i + 60000]}")
+    print(f"{tag}|END|{len(data)}")
+
+
 def main(argv=None):
     argv = argv if argv is not None else sys.argv[1:]
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -141,6 +477,15 @@ def main(argv=None):
         probe(conn, client)
     if mode == "probe2":
         probe2(conn, client)
+    if mode == "measure":
+        days = int(argv[1]) if len(argv) > 1 else 90
+        rows = measure(conn, client, days)
+        write_csv(rows, f"{OUT}/edge_trades.csv.gz")
+        summary = summarize(rows)
+        with open(f"{OUT}/edge_summary.json", "w") as f:
+            json.dump(summary, f, indent=1, default=str)
+        print("SUMMARY " + json.dumps(summary, default=str))
+        dump(f"{OUT}/edge_trades.csv.gz", "CSVGZ")
         with open(f"{OUT}/probe.txt", "w") as f:
             f.write("artifact test\n")
     log.info("API calls: %d", client.calls)

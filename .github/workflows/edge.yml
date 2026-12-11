@@ -22,7 +22,7 @@ jobs:
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       PYTHONUNBUFFERED: "1"
-      EDGE_MODE: probe2
+      EDGE_MODE: measure
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
