@@ -1,4 +1,20 @@
-"""Nightly per-wallet scores: record, P&L, ROI, raw and lagged CLV, shrunk edge, bot flags."""
+"""Nightly per-wallet scores: record, P&L, ROI, net units, raw and lagged CLV, shrunk edge, rating, bot flags.
+
+Roles
+  tail     lagged CLV beats luck (more than 1.96 standard errors above zero) and the wallet is up money
+           (P&L, ROI and net units all positive).
+  fade     lagged CLV that far below zero, CLV from its own fills below zero too, and the wallet lost money:
+           a loser who keeps buying the wrong side, not one who only pays the vig.
+  neutral  50+ bets with CLV and neither of those; thin under 50; excluded for bot and hedging flags.
+
+Rating (cents of edge per share; ranks each list and sets how far a wallet moves the model)
+  tail and others  CLV_WEIGHT x shrunk CLV + (1 - CLV_WEIGHT) x shrunk results, where
+                   shrunk CLV     = lagged CLV x n / (n + SHRINK_K), n = bets with CLV
+                   shrunk results = 100 x P&L / shares bought (ROI x average price) x m / (m + RESULTS_K),
+                                    m = the settled bets' effective number, (sum of stakes)^2 / sum of stakes^2,
+                                    so a few huge bets count as a few tries, not hundreds.
+  fade             shrunk CLV alone: much of a loser's loss is the vig, which fading them doesn't win back.
+"""
 from __future__ import annotations
 
 import logging
@@ -55,8 +71,12 @@ def score_wallet(all_picks: list[dict], fills_total: int, inplay_total: int, cap
     clv = [p for p in picks if p["lag_clv"] is not None]
     raw = [float(p["raw_clv"]) for p in picks if p["raw_clv"] is not None]
     lag = [float(p["lag_clv"]) for p in clv]
-    staked = sum(float(p["buy_usdc"]) for p in settled)
+    stakes = [float(p["buy_usdc"]) for p in settled]
+    staked = sum(stakes)
     pnl = sum(float(p["pnl"]) for p in settled)
+    shares = sum(float(p["buy_shares"]) for p in settled)
+    # Effective number of settled bets for a stake-weighted result: a few huge bets count as a few tries.
+    n_eff = staked ** 2 / sum(x * x for x in stakes) if staked else 0.0
     wins = sum(1 for p in settled if float(p["payout"]) == 1.0)
     pushes = sum(1 for p in settled if float(p["payout"]) == 0.5)
     n = len(lag)
@@ -95,28 +115,42 @@ def score_wallet(all_picks: list[dict], fills_total: int, inplay_total: int, cap
                        "roi": round(pl / stk, 4) if stk else None,
                        "lag_clv": round(_mean(lg), 3) if lg else None}
 
+    raw_clv = _mean(raw)
+    median_stake = statistics.median([float(p["buy_usdc"]) for p in picks]) if picks else None
     eligible = n >= config.MIN_SETTLED and not (set(flags) & EXCLUDE_FLAGS)
     if set(flags) & EXCLUDE_FLAGS:
         role = "excluded"
     elif not eligible:
         role = "thin"
-    elif se and lag_clv > LUCK_Z * se:
+    elif se and lag_clv > LUCK_Z * se and pnl > 0:
         role = "tail"
-    elif se and lag_clv < -LUCK_Z * se and pnl < 0:
+    elif se and lag_clv < -LUCK_Z * se and pnl < 0 and raw_clv is not None and raw_clv < 0:
         role = "fade"
     else:
         role = "neutral"
+
+    shrunk_edge = lag_clv * n / (n + config.SHRINK_K) if lag_clv is not None else None
+    results_edge = 100 * pnl / shares * n_eff / (n_eff + config.RESULTS_K) if shares > 0 else None
+    if shrunk_edge is None:
+        rating = None
+    elif role == "fade":
+        rating = shrunk_edge
+    else:
+        rating = config.CLV_WEIGHT * shrunk_edge + (1 - config.CLV_WEIGHT) * (results_edge or 0.0)
 
     return {
         "n_picks": len(all_picks), "n_settled": len(settled), "n_clv": n,
         "wins": wins, "losses": len(settled) - wins - pushes, "pushes": pushes,
         "staked": round(staked, 2), "pnl": round(pnl, 2),
         "roi": round(pnl / staked, 5) if staked else None,
-        "raw_clv": round(_mean(raw), 4) if raw else None,
+        "units": round(pnl / median_stake, 2) if median_stake else None,
+        "raw_clv": round(raw_clv, 4) if raw_clv is not None else None,
         "lag_clv": round(lag_clv, 4) if lag_clv is not None else None,
         "lag_clv_se": round(se, 4) if se is not None else None,
-        "shrunk_edge": round(lag_clv * n / (n + config.SHRINK_K), 4) if lag_clv is not None else None,
-        "median_stake": round(statistics.median([float(p["buy_usdc"]) for p in picks]), 2) if picks else None,
+        "shrunk_edge": round(shrunk_edge, 4) if shrunk_edge is not None else None,
+        "results_edge": round(results_edge, 4) if results_edge is not None else None,
+        "rating": round(rating, 4) if rating is not None else None,
+        "median_stake": round(median_stake, 2) if median_stake is not None else None,
         "by_sport": by_sport, "flags": flags, "eligible": eligible, "role": role,
     }
 
@@ -147,15 +181,18 @@ def score_all(conn, day: date | None = None) -> dict:
     with conn.cursor() as cur:
         cur.executemany(
             """INSERT INTO scores (wallet, day, n_picks, n_settled, n_clv, wins, losses, pushes, staked, pnl, roi,
-                       raw_clv, lag_clv, lag_clv_se, shrunk_edge, median_stake, by_sport, flags, eligible, role)
+                       units, raw_clv, lag_clv, lag_clv_se, shrunk_edge, results_edge, rating, median_stake,
+                       by_sport, flags, eligible, role)
                    VALUES (%(wallet)s, %(day)s, %(n_picks)s, %(n_settled)s, %(n_clv)s, %(wins)s, %(losses)s,
-                       %(pushes)s, %(staked)s, %(pnl)s, %(roi)s, %(raw_clv)s, %(lag_clv)s, %(lag_clv_se)s,
-                       %(shrunk_edge)s, %(median_stake)s, %(by_sport_j)s, %(flags)s, %(eligible)s, %(role)s)
+                       %(pushes)s, %(staked)s, %(pnl)s, %(roi)s, %(units)s, %(raw_clv)s, %(lag_clv)s,
+                       %(lag_clv_se)s, %(shrunk_edge)s, %(results_edge)s, %(rating)s, %(median_stake)s,
+                       %(by_sport_j)s, %(flags)s, %(eligible)s, %(role)s)
                    ON CONFLICT (wallet, day) DO UPDATE SET
                        n_picks=EXCLUDED.n_picks, n_settled=EXCLUDED.n_settled, n_clv=EXCLUDED.n_clv,
                        wins=EXCLUDED.wins, losses=EXCLUDED.losses, pushes=EXCLUDED.pushes, staked=EXCLUDED.staked,
-                       pnl=EXCLUDED.pnl, roi=EXCLUDED.roi, raw_clv=EXCLUDED.raw_clv, lag_clv=EXCLUDED.lag_clv,
-                       lag_clv_se=EXCLUDED.lag_clv_se, shrunk_edge=EXCLUDED.shrunk_edge,
+                       pnl=EXCLUDED.pnl, roi=EXCLUDED.roi, units=EXCLUDED.units, raw_clv=EXCLUDED.raw_clv,
+                       lag_clv=EXCLUDED.lag_clv, lag_clv_se=EXCLUDED.lag_clv_se, shrunk_edge=EXCLUDED.shrunk_edge,
+                       results_edge=EXCLUDED.results_edge, rating=EXCLUDED.rating,
                        median_stake=EXCLUDED.median_stake, by_sport=EXCLUDED.by_sport, flags=EXCLUDED.flags,
                        eligible=EXCLUDED.eligible, role=EXCLUDED.role""", params)
         # History: today's row for every wallet, older rows only for ranked wallets (90 days), so the table
@@ -168,13 +205,13 @@ def score_all(conn, day: date | None = None) -> dict:
 
 LEADERBOARD_SQL = """
 SELECT s.wallet, src.name, src.x_handle, s.role, s.n_clv, s.n_settled, s.wins, s.losses, s.pushes,
-       s.staked, s.pnl, s.roi, s.raw_clv, s.lag_clv, s.lag_clv_se, s.shrunk_edge, s.median_stake, s.flags,
-       s.by_sport
+       s.staked, s.pnl, s.roi, s.units, s.raw_clv, s.lag_clv, s.lag_clv_se, s.shrunk_edge, s.results_edge,
+       s.rating, s.median_stake, s.flags, s.by_sport
 FROM scores s JOIN sources src USING (wallet)
 WHERE s.day = (SELECT max(day) FROM scores)
 ORDER BY CASE s.role WHEN 'tail' THEN 0 WHEN 'fade' THEN 1 WHEN 'neutral' THEN 2 WHEN 'thin' THEN 3 ELSE 4 END,
-         CASE WHEN s.role = 'fade' THEN s.shrunk_edge END ASC NULLS LAST,
-         s.shrunk_edge DESC NULLS LAST
+         CASE WHEN s.role = 'fade' THEN s.rating END ASC NULLS LAST,
+         s.rating DESC NULLS LAST
 """
 
 
@@ -192,14 +229,16 @@ def summary(conn) -> dict:
                   count(*) FILTER (WHERE lag_clv IS NOT NULL) AS with_clv
            FROM picks WHERE buy_usdc >= %s""", (config.MIN_PICK_USDC,)).fetchone())
     cols = """src.name, s.wallet, s.n_clv, s.n_settled, s.wins, s.losses, round(s.pnl) AS pnl,
-              round(100 * s.roi, 1) AS roi_pct, round(s.raw_clv, 2) AS raw_clv, round(s.lag_clv, 2) AS lag_clv,
-              round(s.lag_clv_se, 2) AS se, round(s.shrunk_edge, 2) AS shrunk, round(s.median_stake) AS med_stake"""
+              round(s.units, 1) AS units, round(100 * s.roi, 1) AS roi_pct, round(s.raw_clv, 2) AS raw_clv,
+              round(s.lag_clv, 2) AS lag_clv, round(s.lag_clv_se, 2) AS se, round(s.shrunk_edge, 2) AS shrunk,
+              round(s.results_edge, 2) AS results, round(s.rating, 2) AS rating,
+              round(s.median_stake) AS med_stake"""
     out["top_tails"] = conn.execute(
         f"""SELECT {cols} FROM scores s JOIN sources src USING (wallet)
-            WHERE s.day = {day} AND s.role = 'tail' ORDER BY s.shrunk_edge DESC LIMIT 15""").fetchall()
+            WHERE s.day = {day} AND s.role = 'tail' ORDER BY s.rating DESC LIMIT 15""").fetchall()
     out["top_fades"] = conn.execute(
         f"""SELECT {cols} FROM scores s JOIN sources src USING (wallet)
-            WHERE s.day = {day} AND s.role = 'fade' ORDER BY s.shrunk_edge ASC LIMIT 10""").fetchall()
+            WHERE s.day = {day} AND s.role = 'fade' ORDER BY s.rating ASC LIMIT 10""").fetchall()
     out["by_sport"] = conn.execute(
         """SELECT m.sport, count(*) AS picks, count(DISTINCT p.wallet_id) AS wallets,
                   round(avg(p.lag_clv)::numeric, 2) AS avg_lag_clv

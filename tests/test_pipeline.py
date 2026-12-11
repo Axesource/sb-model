@@ -473,7 +473,7 @@ def test_sheet_values_keep_tails_fades_and_the_best_neutral_as_text():
 
 def _card_positions(conn, rows):
     cols = ["game_start_ts", "game_start", "sport", "event_title", "question", "market_type", "line", "outcome",
-            "token_id", "condition_id", "wallet", "name", "role", "shrunk_edge", "stake", "avg_price", "last_buy_at",
+            "token_id", "condition_id", "wallet", "name", "role", "rating", "stake", "avg_price", "last_buy_at",
             "median_stake", "role_rank", "fee_rate"]
     for r in rows:
         base = {"game_start_ts": None, "game_start": "2030-01-01T00:00:00Z", "sport": "nhl", "line": None,
@@ -495,27 +495,27 @@ def test_best_bets_follow_the_plan(conn):
              "condition_id": "q"}
     _card_positions(conn, [
         # Jets: a tail at twice its usual stake, price unmoved since it bought.
-        dict(game, outcome="Jets", token_id="tA", wallet="w1", name="one", role="tail", shrunk_edge=2.0, stake=200,
+        dict(game, outcome="Jets", token_id="tA", wallet="w1", name="one", role="tail", rating=2.0, stake=200,
              median_stake=100, avg_price=0.50, role_rank=40),
         # A tail whose edge the price has already used up (bought at 0.49, now 0.50).
-        dict(game, outcome="Jets", token_id="tA", wallet="w2", name="two", role="tail", shrunk_edge=1.0, stake=100,
+        dict(game, outcome="Jets", token_id="tA", wallet="w2", name="two", role="tail", rating=1.0, stake=100,
              median_stake=100, avg_price=0.49, role_rank=41),
         # A tail at half its usual stake; the price fell since (that doesn't add to its edge).
-        dict(game, outcome="Jets", token_id="tA", wallet="w3", name="three", role="tail", shrunk_edge=1.0, stake=50,
+        dict(game, outcome="Jets", token_id="tA", wallet="w3", name="three", role="tail", rating=1.0, stake=50,
              median_stake=100, avg_price=0.52, role_rank=42),
         # A fade on the Kings: half weight, for the Jets.
-        dict(game, outcome="Kings", token_id="tB", wallet="w4", name="four", role="fade", shrunk_edge=-1.0, stake=100,
+        dict(game, outcome="Kings", token_id="tB", wallet="w4", name="four", role="fade", rating=-1.0, stake=100,
              median_stake=100, avg_price=0.50, role_rank=3),
         # Second game: a big tail on the Bruins, but a top-20 tail on the Leafs.
-        dict(other, outcome="Bruins", token_id="nA", wallet="w5", name="five", role="tail", shrunk_edge=3.0,
+        dict(other, outcome="Bruins", token_id="nA", wallet="w5", name="five", role="tail", rating=3.0,
              stake=900, median_stake=100, avg_price=0.50, role_rank=30),
-        dict(other, outcome="Leafs", token_id="nB", wallet="w6", name="six", role="tail", shrunk_edge=1.0, stake=100,
+        dict(other, outcome="Leafs", token_id="nB", wallet="w6", name="six", role="tail", rating=1.0, stake=100,
              median_stake=100, avg_price=0.50, role_rank=5),
         # Third game: the same big tail, but on a line nobody trades (bid 3 cents, ask 97), and a fourth whose
         # quotes look fine but nothing traded in the last 24 hours.
-        dict(thin, outcome="Over", token_id="zA", wallet="w5", name="five", role="tail", shrunk_edge=3.0,
+        dict(thin, outcome="Over", token_id="zA", wallet="w5", name="five", role="tail", rating=3.0,
              stake=900, median_stake=100, avg_price=0.50, role_rank=30),
-        dict(quiet, outcome="Over", token_id="qA", wallet="w5", name="five", role="tail", shrunk_edge=3.0,
+        dict(quiet, outcome="Over", token_id="qA", wallet="w5", name="five", role="tail", rating=3.0,
              stake=900, median_stake=100, avg_price=0.50, role_rank=30),
     ])
     for token, cond, outcome, bid, ask, vol in [
@@ -685,12 +685,58 @@ def test_export_lists_every_active_wallet(conn, capsys):
                            ('0xc', 'Cee', ARRAY['trades:big-games'], 100, now())""")
     conn.execute("UPDATE sources SET active = false WHERE wallet = '0xc'")
     conn.execute("""INSERT INTO scores (wallet, day, n_picks, n_settled, n_clv, wins, losses, pushes, staked, pnl, roi,
-                                        lag_clv, lag_clv_se, shrunk_edge, by_sport, eligible, role)
-                    VALUES ('0xa', current_date, 80, 70, 60, 40, 30, 0, 7000, 700, 0.1, 2.0, 0.5, 1.2,
+                                        units, lag_clv, lag_clv_se, shrunk_edge, results_edge, rating, by_sport,
+                                        eligible, role)
+                    VALUES ('0xa', current_date, 80, 70, 60, 40, 30, 0, 7000, 700, 0.1, 7, 2.0, 0.5, 1.2, 0.3, 0.84,
                             '{"nba": {"n": 50}, "nfl": {"n": 10}}', true, 'tail')""")
     conn.commit()
     assert export.print_csv(conn) == 2
     lines = [l[4:] for l in capsys.readouterr().out.splitlines() if l.startswith("CSV|")]
     assert lines[0].startswith("status,rank,name,wallet")
-    assert lines[1].startswith("tail,1,Ace,0xa,https://polymarket.com/profile/0xa,nba nfl,70,60,40,30,7000,700,10.0,")
+    assert lines[1].startswith("tail,1,Ace,0xa,https://polymarket.com/profile/0xa,nba nfl,70,60,40,30,7000,700,7.0,"
+                               "10.0,2.00,0.50,1.20,0.30,0.84,")
     assert lines[2].startswith("waiting,1,,0xb,")
+
+
+def _scored(n, lag, raw, wins, stakes=None, price=0.5):
+    """A wallet's picks: n moneyline bets at one price, lagged CLV lag ± 1, the first `wins` of them winners."""
+    out = []
+    for i in range(n):
+        stake = stakes[i] if stakes else 100.0
+        shares = stake / price
+        won = i < wins
+        out.append({"condition_id": f"c{i}", "buy_usdc": stake, "buy_shares": shares, "sell_shares": 0,
+                    "avg_price": price, "lag_price": price, "market_type": "moneyline", "sport": "nba",
+                    "settled": True, "payout": 1.0 if won else 0.0, "pnl": shares - stake if won else -stake,
+                    "raw_clv": raw, "lag_clv": lag + (1 if i % 2 else -1)})
+    return out
+
+
+def test_tails_need_profit_and_fades_need_negative_clv_and_roi():
+    # Closing-line edge 10 standard errors above zero, and up money: a tail, rated on CLV and results.
+    t = scoring.score_wallet(_scored(100, 1.0, 0.5, 60), 0, 0, False)
+    assert t["role"] == "tail" and t["units"] == 20 and t["roi"] == pytest.approx(0.2)
+    clv = 1.0 * 100 / (100 + config.SHRINK_K)
+    results = 100 * 2000 / 20000 * 100 / (100 + config.RESULTS_K)   # 10 cents a share, 100 equal bets
+    assert t["shrunk_edge"] == pytest.approx(clv, abs=1e-4) and t["results_edge"] == pytest.approx(results, abs=1e-4)
+    assert t["rating"] == pytest.approx(config.CLV_WEIGHT * clv + (1 - config.CLV_WEIGHT) * results, abs=1e-4)
+
+    # The same closing-line edge while losing money: no longer a tail, and its losses pull its rating down.
+    lo = scoring.score_wallet(_scored(100, 1.0, 0.5, 40), 0, 0, False)
+    assert lo["role"] == "neutral" and lo["units"] == -20 and lo["rating"] < config.CLV_WEIGHT * clv
+
+    # A fade: lagged and raw CLV below zero and losing money. Its rating is its closing-line edge alone.
+    f = scoring.score_wallet(_scored(100, -1.0, -0.5, 40), 0, 0, False)
+    assert f["role"] == "fade" and f["rating"] == pytest.approx(-clv, abs=1e-4)
+    # Losing with the line moving against it later, but beating the close from its own fills: not a fade.
+    assert scoring.score_wallet(_scored(100, -1.0, 0.5, 40), 0, 0, False)["role"] == "neutral"
+    # Winning despite negative CLV: not a fade either.
+    assert scoring.score_wallet(_scored(100, -1.0, -0.5, 60), 0, 0, False)["role"] == "neutral"
+
+    # One huge winning bet among 99 small losers counts as about one try, so its results barely move the rating.
+    stakes = [10_000.0] + [10.0] * 99
+    w = scoring.score_wallet(_scored(100, 1.0, 0.5, 1, stakes), 0, 0, False)
+    n_eff = sum(stakes) ** 2 / sum(x * x for x in stakes)
+    assert n_eff < 1.3 and w["role"] == "tail" and w["units"] == pytest.approx(9010 / 10)
+    assert w["results_edge"] == pytest.approx(100 * 9010 / 21980 * n_eff / (n_eff + config.RESULTS_K), abs=1e-4)
+    assert w["results_edge"] < 0.06

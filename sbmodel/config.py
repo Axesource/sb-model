@@ -52,6 +52,10 @@ MIN_PICK_USDC = _env("MIN_PICK_USDC", 5.0, float)          # ignore dust positio
 LAG_SECONDS = _env("LAG_SECONDS", 600, int)                # our alert delay for lagged CLV
 MIN_SETTLED = _env("MIN_SETTLED", 50, int)                 # bets needed to be ranked
 SHRINK_K = _env("SHRINK_K", 150, int)                      # shrunk edge = clv * n / (n + k)
+# A tail's rating blends its closing-line edge with its results (ROI in cents per share, shrunk much harder:
+# a win or loss swings ~45c a share where the closing line moves ~5c, so results need far more bets to mean much).
+CLV_WEIGHT = _env("CLV_WEIGHT", 0.6, float)               # rating = w * shrunk CLV + (1 - w) * shrunk results
+RESULTS_K = _env("RESULTS_K", 1000, int)                  # shrunk results = results * n_eff / (n_eff + k)
 PRICE_WINDOW_DAYS = _env("PRICE_WINDOW_DAYS", 14, int)     # price history fetched before game start
 # Sides and totals (and their esports equivalents): the only markets scored, so the only ones priced.
 # Player props, halves, corners, exact scores and the like trade so thinly that the quoted price sits

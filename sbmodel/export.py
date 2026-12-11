@@ -13,15 +13,16 @@ from datetime import datetime, timezone
 from .cleanup import PROFIT_BOARDS
 
 COLUMNS = ["status", "rank", "name", "wallet", "profile", "sports", "bets_settled_90d", "bets_with_closing_price",
-           "wins", "losses", "staked_usd", "pnl_usd", "roi_pct", "closing_edge_pts", "closing_edge_se",
-           "shrunk_edge", "median_stake_usd", "alltime_sports_profit_usd", "found_via", "heavy", "last_bet_utc"]
+           "wins", "losses", "staked_usd", "pnl_usd", "net_units", "roi_pct", "closing_edge_pts", "closing_edge_se",
+           "shrunk_edge", "results_edge", "rating", "median_stake_usd", "alltime_sports_profit_usd", "found_via",
+           "heavy", "last_bet_utc"]
 
 SQL = """
 WITH latest AS (SELECT * FROM scores WHERE day = (SELECT max(day) FROM scores)),
 w AS (
     SELECT src.wallet, src.name, src.heavy, src.lb_pnl, src.last_synced_ts, src.last_sync_at,
-           src.discovered_via, l.role, l.n_settled, l.n_clv, l.wins, l.losses, l.staked, l.pnl, l.roi,
-           l.lag_clv, l.lag_clv_se, l.shrunk_edge, l.median_stake, l.by_sport,
+           src.discovered_via, l.role, l.n_settled, l.n_clv, l.wins, l.losses, l.staked, l.pnl, l.roi, l.units,
+           l.lag_clv, l.lag_clv_se, l.shrunk_edge, l.results_edge, l.rating, l.median_stake, l.by_sport,
            CASE WHEN l.role IN ('tail', 'fade', 'neutral') THEN l.role
                 WHEN l.role = 'thin' AND l.n_clv >= 10 THEN 'building'
                 WHEN src.last_sync_at IS NULL OR (src.heavy AND src.last_synced_ts = 0) THEN 'waiting'
@@ -31,14 +32,16 @@ w AS (
 )
 SELECT status,
        row_number() OVER (PARTITION BY status ORDER BY
-           CASE status WHEN 'tail' THEN -shrunk_edge WHEN 'fade' THEN shrunk_edge WHEN 'neutral' THEN -shrunk_edge
+           CASE status WHEN 'tail' THEN -rating WHEN 'fade' THEN rating WHEN 'neutral' THEN -rating
                        WHEN 'building' THEN -n_clv ELSE -coalesce(lb_pnl, 0) END NULLS LAST, wallet) AS rank,
        coalesce(nullif(name, ''), '') AS name, wallet,
        (SELECT coalesce(string_agg(x.key, ' ' ORDER BY x.n DESC, x.key), '')
           FROM (SELECT key, coalesce((value->>'n')::int, 0) AS n FROM jsonb_each(coalesce(by_sport, '{}'))
                 ORDER BY 2 DESC, 1 LIMIT 3) x) AS sports,
-       n_settled, n_clv, wins, losses, round(staked) AS staked, round(pnl) AS pnl, round(100 * roi, 1) AS roi_pct,
+       n_settled, n_clv, wins, losses, round(staked) AS staked, round(pnl) AS pnl, round(units, 1) AS units,
+       round(100 * roi, 1) AS roi_pct,
        round(lag_clv, 2) AS lag_clv, round(lag_clv_se, 2) AS lag_clv_se, round(shrunk_edge, 2) AS shrunk_edge,
+       round(results_edge, 2) AS results_edge, round(rating, 2) AS rating,
        round(median_stake) AS median_stake, round(lb_pnl) AS lb_pnl,
        CASE WHEN discovered_via && %(boards)s::text[] THEN 'profit leaderboard' ELSE 'big games' END AS found_via,
        heavy, last_synced_ts
@@ -55,7 +58,8 @@ def rows(conn) -> list[list]:
                 if r["last_synced_ts"] else "")
         out.append([r["status"], r["rank"], r["name"], r["wallet"], f"https://polymarket.com/profile/{r['wallet']}",
                     r["sports"], r["n_settled"], r["n_clv"], r["wins"], r["losses"], r["staked"], r["pnl"],
-                    r["roi_pct"], r["lag_clv"], r["lag_clv_se"], r["shrunk_edge"], r["median_stake"], r["lb_pnl"],
+                    r["units"], r["roi_pct"], r["lag_clv"], r["lag_clv_se"], r["shrunk_edge"], r["results_edge"],
+                    r["rating"], r["median_stake"], r["lb_pnl"],
                     r["found_via"], "yes" if r["heavy"] else "", last])
     return out
 
