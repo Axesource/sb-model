@@ -664,7 +664,15 @@ def test_cleanup_removes_bots_hedgers_and_idle_wallets(conn):
     assert conn.execute("SELECT count(*) AS n FROM scores WHERE wallet = '0xmm'").fetchone()["n"] == 0
     # Discovery doesn't bring a removed wallet back.
     discover._add(conn, "0xMM", "mm", None, "lb:week:pnl")
+    discover._add(conn, "0xthin", None, None, "trades:big-games")
     discover._add(conn, "0xfresh", None, None, "lb:week:pnl")
     conn.commit()
     left = {r["wallet"] for r in conn.execute("SELECT wallet FROM sources")}
-    assert "0xmm" not in left and "0xfresh" in left
+    assert "0xmm" not in left and "0xthin" not in left and "0xfresh" in left
+    # A quiet wallet can come back after a while; a bot can't.
+    conn.execute("UPDATE removed_wallets SET removed_at = now() - interval '31 days'")
+    discover._add(conn, "0xmm", None, None, "lb:week:pnl")
+    discover._add(conn, "0xthin", None, None, "trades:big-games")
+    conn.commit()
+    left = {r["wallet"] for r in conn.execute("SELECT wallet FROM sources")}
+    assert "0xmm" not in left and "0xthin" in left

@@ -26,6 +26,11 @@ CREATE TABLE IF NOT EXISTS removed_wallets (
     lb_pnl          double precision,
     removed_at      timestamptz NOT NULL DEFAULT now()
 );
+-- The wallet's record in its last scores when it was removed (none for wallets removed before 11 Dec 2026).
+ALTER TABLE removed_wallets ADD COLUMN IF NOT EXISTS n_settled integer;
+ALTER TABLE removed_wallets ADD COLUMN IF NOT EXISTS pnl double precision;
+ALTER TABLE removed_wallets ADD COLUMN IF NOT EXISTS roi double precision;
+ALTER TABLE removed_wallets ADD COLUMN IF NOT EXISTS lag_clv double precision;
 -- All-time sports profit and volume from Polymarket's leaderboard, for wallets on its top 1,000 by profit.
 ALTER TABLE sources ADD COLUMN IF NOT EXISTS lb_pnl double precision;
 ALTER TABLE sources ADD COLUMN IF NOT EXISTS lb_vol double precision;

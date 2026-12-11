@@ -6,8 +6,10 @@ off the profit leaderboards, wallets with under 10 bets in 90 days or with no be
 a profit leaderboard stays even when it's quiet, so it's tracked again as soon as it bets.
 
 A removed wallet's picks, scores and source row are deleted, then the markets nobody holds a pick in any more.
-The wallet goes on removed_wallets with its reason, so discovery doesn't add it back. Everything about it can be
-read again from Polymarket if it's ever wanted: delete its removed_wallets row and run discover and sync.
+The wallet goes on removed_wallets with its reason and its last record (bets settled, P&L, ROI, lagged CLV).
+Discovery never adds a bot or hedger back; a wallet removed for too little activity can come back after
+QUIET_BLOCK_DAYS, if it shows up again on a leaderboard or in a big game. Everything about a wallet can be read
+again from Polymarket: delete its removed_wallets row and run discover and sync.
 """
 from __future__ import annotations
 
@@ -20,16 +22,18 @@ log = logging.getLogger(__name__)
 
 PROFIT_BOARDS = ["lb:all:pnl", "lb:month:pnl", "lb:week:pnl", "lb:month:volume"]
 LOW_ACTIVITY_BETS = 10  # bets with a closing price in 90 days; 50 are needed to be ranked
+QUIET_BLOCK_DAYS = 30   # how long discovery leaves out a wallet removed for too little activity
 
 PLAN = """
 CREATE TEMP TABLE cleanup ON COMMIT DROP AS
-WITH latest AS (SELECT wallet, role, n_clv, flags FROM scores WHERE day = (SELECT max(day) FROM scores)),
+WITH latest AS (SELECT wallet, role, n_clv, flags, n_settled, pnl, roi, lag_clv
+                FROM scores WHERE day = (SELECT max(day) FROM scores)),
 w AS (
     SELECT s.wallet, s.id, s.name, s.lb_pnl, s.active, s.last_synced_ts, l.role, l.n_clv, l.flags,
-           s.discovered_via && %(boards)s::text[] AS on_board
+           l.n_settled, l.pnl, l.roi, l.lag_clv, s.discovered_via && %(boards)s::text[] AS on_board
     FROM sources s LEFT JOIN latest l ON l.wallet = s.wallet
 )
-SELECT wallet, id, name, lb_pnl,
+SELECT wallet, id, name, lb_pnl, n_settled, pnl, roi, lag_clv,
        CASE WHEN NOT active THEN 'bot: too many trades even on games'
             WHEN role = 'excluded' THEN 'bot or hedger: ' || array_to_string(
                 ARRAY(SELECT f FROM unnest(flags) f WHERE f = ANY(%(exclude)s::text[]) ORDER BY f), ', ')
@@ -51,9 +55,11 @@ def remove_wallets(conn, compact: bool = True) -> dict:
         cur.execute("DELETE FROM cleanup WHERE reason IS NULL")
         cur.execute("""SELECT split_part(reason, ':', 1) AS why, count(*) AS n FROM cleanup GROUP BY 1""")
         by_reason = {r["why"]: r["n"] for r in cur.fetchall()}
-        cur.execute("""INSERT INTO removed_wallets (wallet, name, reason, lb_pnl)
-                       SELECT wallet, name, reason, lb_pnl FROM cleanup
-                       ON CONFLICT (wallet) DO UPDATE SET reason = EXCLUDED.reason, removed_at = now()""")
+        cur.execute("""INSERT INTO removed_wallets (wallet, name, reason, lb_pnl, n_settled, pnl, roi, lag_clv)
+                       SELECT wallet, name, reason, lb_pnl, n_settled, pnl, roi, lag_clv FROM cleanup
+                       ON CONFLICT (wallet) DO UPDATE SET reason = EXCLUDED.reason, removed_at = now(),
+                           n_settled = EXCLUDED.n_settled, pnl = EXCLUDED.pnl, roi = EXCLUDED.roi,
+                           lag_clv = EXCLUDED.lag_clv""")
         cur.execute("DELETE FROM picks p USING cleanup c WHERE p.wallet_id = c.id")
         picks = cur.rowcount
         cur.execute("DELETE FROM scores sc USING cleanup c WHERE sc.wallet = c.wallet")
