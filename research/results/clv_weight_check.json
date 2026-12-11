@@ -1,0 +1,128 @@
+{
+ "0.6": {
+  "all": {
+   "markets": 14823,
+   "avg_push_pts": 0.773,
+   "avg_line_move_pts": 0.744,
+   "avg_line_move_se": 0.088,
+   "win_minus_mid_pts": 0.818,
+   "win_minus_mid_se": 0.374,
+   "outcome_beta": 1.038,
+   "outcome_beta_se": 0.345,
+   "roi_all_at_ask_plus_fee": -0.0426,
+   "roi_se": 0.0105
+  },
+  "days_61_90": {
+   "markets": 7406,
+   "avg_push_pts": 0.677,
+   "avg_line_move_pts": 1.042,
+   "avg_line_move_se": 0.123,
+   "win_minus_mid_pts": 1.249,
+   "win_minus_mid_se": 0.531,
+   "outcome_beta": 1.571,
+   "outcome_beta_se": 0.545,
+   "roi_all_at_ask_plus_fee": -0.0275,
+   "roi_se": 0.0151
+  },
+  "conf50": {
+   "picks": 63,
+   "settled": 63,
+   "wins": 25,
+   "losses": 38,
+   "pushes": 0,
+   "hit_rate": 0.3968,
+   "avg_price": 0.461,
+   "breakeven_hit": 0.4681,
+   "roi": -0.1405,
+   "roi_se": 0.1481,
+   "clv_entry_vs_close_pts": -1.397,
+   "clv_entry_se": 1.616,
+   "line_move_after_run_pts": -0.333,
+   "line_move_se": 1.616
+  }
+ },
+ "0.9": {
+  "all": {
+   "markets": 14984,
+   "avg_push_pts": 0.813,
+   "avg_line_move_pts": 0.731,
+   "avg_line_move_se": 0.087,
+   "win_minus_mid_pts": 0.878,
+   "win_minus_mid_se": 0.373,
+   "outcome_beta": 0.769,
+   "outcome_beta_se": 0.332,
+   "roi_all_at_ask_plus_fee": -0.0414,
+   "roi_se": 0.0104
+  },
+  "days_61_90": {
+   "markets": 7508,
+   "avg_push_pts": 0.69,
+   "avg_line_move_pts": 1.043,
+   "avg_line_move_se": 0.12,
+   "win_minus_mid_pts": 1.248,
+   "win_minus_mid_se": 0.527,
+   "outcome_beta": 1.127,
+   "outcome_beta_se": 0.552,
+   "roi_all_at_ask_plus_fee": -0.028,
+   "roi_se": 0.0149
+  },
+  "conf50": {
+   "picks": 82,
+   "settled": 82,
+   "wins": 35,
+   "losses": 47,
+   "pushes": 0,
+   "hit_rate": 0.4268,
+   "avg_price": 0.4571,
+   "breakeven_hit": 0.4644,
+   "roi": -0.0648,
+   "roi_se": 0.1382,
+   "clv_entry_vs_close_pts": 0.506,
+   "clv_entry_se": 1.543,
+   "line_move_after_run_pts": 1.555,
+   "line_move_se": 1.542
+  }
+ },
+ "1.0": {
+  "all": {
+   "markets": 15011,
+   "avg_push_pts": 0.825,
+   "avg_line_move_pts": 0.732,
+   "avg_line_move_se": 0.087,
+   "win_minus_mid_pts": 0.83,
+   "win_minus_mid_se": 0.372,
+   "outcome_beta": 0.687,
+   "outcome_beta_se": 0.327,
+   "roi_all_at_ask_plus_fee": -0.042,
+   "roi_se": 0.0104
+  },
+  "days_61_90": {
+   "markets": 7517,
+   "avg_push_pts": 0.697,
+   "avg_line_move_pts": 1.048,
+   "avg_line_move_se": 0.12,
+   "win_minus_mid_pts": 1.157,
+   "win_minus_mid_se": 0.527,
+   "outcome_beta": 0.954,
+   "outcome_beta_se": 0.551,
+   "roi_all_at_ask_plus_fee": -0.0296,
+   "roi_se": 0.0149
+  },
+  "conf50": {
+   "picks": 88,
+   "settled": 88,
+   "wins": 38,
+   "losses": 50,
+   "pushes": 0,
+   "hit_rate": 0.4318,
+   "avg_price": 0.4611,
+   "breakeven_hit": 0.4687,
+   "roi": -0.0729,
+   "roi_se": 0.1308,
+   "clv_entry_vs_close_pts": 0.636,
+   "clv_entry_se": 1.443,
+   "line_move_after_run_pts": 1.705,
+   "line_move_se": 1.444
+  }
+ }
+}

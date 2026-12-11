@@ -38,6 +38,20 @@ price we could still get 10 minutes after their entry, and scores each wallet ev
 6. Pushes the source leaderboard to the Google Sheet if `GOOGLE_SERVICE_ACCOUNT_JSON` and `SHEET_ID`
    are set.
 
+Each wallet also gets a rating in each sport it bets (its overall rating moved toward its record in that
+sport by its number of bets there), and the card uses the rating for the game's sport.
+
+## The card and the bet rule (paper only)
+
+`dash.best_bets` scores both sides of every market the tails, lighter tails and fades hold in the next 36
+hours: our chance = the Polymarket mid moved in log-odds by their summed pushes (times `push_scale`). A lighter
+tail's push counts half and a fade's `fade_weight` (0: the backtest found fades added nothing to the tails). The bet
+rule is the price check: our chance beats the cost of our whole stake (its average fill from the live CLOB
+order book, plus the taker fee) by `min_edge_pts` (2), and the whole stake fills with its worst price within
+`max_fill_gap_pts` (2¢) of the mid. `dash.card` sizes the bets and the paper log grades them
+(`sbmodel/grading.py`). The settings are in the `model_params` table; the walk-forward backtest that set
+them is in `research/` (see `research/README.md`).
+
 Other commands: `init-db`, `discover`, `sync`, `picks`, `score`, `report`, `validate`
 (phase 0 test: our P&L vs Polymarket's own on the same markets, for 20 wallets, should be within 2%),
 `dbstats` (table sizes and where the space goes), `prune` (drop props and markets nobody picked, then

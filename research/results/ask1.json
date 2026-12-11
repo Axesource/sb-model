@@ -1,0 +1,1655 @@
+{
+ "main": {
+  "all_bets": {
+   "picks": 63,
+   "settled": 63,
+   "wins": 25,
+   "losses": 38,
+   "pushes": 0,
+   "hit_rate": 0.3968,
+   "avg_price": 0.461,
+   "breakeven_hit": 0.4681,
+   "roi": -0.1405,
+   "roi_se": 0.1481,
+   "clv_entry_vs_close_pts": -1.397,
+   "clv_entry_se": 1.616,
+   "line_move_after_run_pts": -0.333,
+   "line_move_se": 1.616
+  },
+  "by_band": {
+   "50-59": {
+    "picks": 31,
+    "settled": 31,
+    "wins": 12,
+    "losses": 19,
+    "pushes": 0,
+    "hit_rate": 0.3871,
+    "avg_price": 0.4779,
+    "breakeven_hit": 0.4855,
+    "roi": -0.1433,
+    "roi_se": 0.2224,
+    "clv_entry_vs_close_pts": -1.048,
+    "clv_entry_se": 2.19,
+    "line_move_after_run_pts": 0.016,
+    "line_move_se": 2.192
+   },
+   "60-69": {
+    "picks": 26,
+    "settled": 26,
+    "wins": 9,
+    "losses": 17,
+    "pushes": 0,
+    "hit_rate": 0.3462,
+    "avg_price": 0.4254,
+    "breakeven_hit": 0.4312,
+    "roi": -0.2304,
+    "roi_se": 0.2248,
+    "clv_entry_vs_close_pts": -2.962,
+    "clv_entry_se": 2.828,
+    "line_move_after_run_pts": -1.962,
+    "line_move_se": 2.828
+   },
+   "70-79": {
+    "picks": 6,
+    "settled": 6,
+    "wins": 4,
+    "losses": 2,
+    "pushes": 0,
+    "hit_rate": 0.6667,
+    "avg_price": 0.5283,
+    "breakeven_hit": 0.5381,
+    "roi": 0.2636,
+    "roi_se": 0.4327,
+    "clv_entry_vs_close_pts": 3.583,
+    "clv_entry_se": 3.308,
+    "line_move_after_run_pts": 4.917,
+    "line_move_se": 3.137
+   }
+  },
+  "by_sport": {
+   "atp": {
+    "picks": 2,
+    "settled": 2,
+    "wins": 0,
+    "losses": 2,
+    "pushes": 0,
+    "hit_rate": 0.0,
+    "avg_price": 0.25,
+    "breakeven_hit": 0.2592,
+    "roi": -1.0,
+    "roi_se": 0.0,
+    "clv_entry_vs_close_pts": -1.0,
+    "clv_entry_se": 0.0,
+    "line_move_after_run_pts": 0.0,
+    "line_move_se": 0.0
+   },
+   "cfb": {
+    "picks": 7,
+    "settled": 7,
+    "wins": 3,
+    "losses": 4,
+    "pushes": 0,
+    "hit_rate": 0.4286,
+    "avg_price": 0.4921,
+    "breakeven_hit": 0.4984,
+    "roi": -0.0181,
+    "roi_se": 0.4744,
+    "clv_entry_vs_close_pts": 4.429,
+    "clv_entry_se": 2.134,
+    "line_move_after_run_pts": 5.429,
+    "line_move_se": 2.134
+   },
+   "cs2": {
+    "picks": 11,
+    "settled": 11,
+    "wins": 5,
+    "losses": 6,
+    "pushes": 0,
+    "hit_rate": 0.4545,
+    "avg_price": 0.5114,
+    "breakeven_hit": 0.5229,
+    "roi": -0.0623,
+    "roi_se": 0.3451,
+    "clv_entry_vs_close_pts": -3.0,
+    "clv_entry_se": 6.192,
+    "line_move_after_run_pts": -1.636,
+    "line_move_se": 6.198
+   },
+   "lal": {
+    "picks": 1,
+    "settled": 1,
+    "wins": 0,
+    "losses": 1,
+    "pushes": 0,
+    "hit_rate": 0.0,
+    "avg_price": 0.305,
+    "breakeven_hit": 0.3156,
+    "roi": -1.0,
+    "roi_se": null,
+    "clv_entry_vs_close_pts": -3.0,
+    "clv_entry_se": null,
+    "line_move_after_run_pts": -2.0,
+    "line_move_se": null
+   },
+   "nba": {
+    "picks": 13,
+    "settled": 13,
+    "wins": 5,
+    "losses": 8,
+    "pushes": 0,
+    "hit_rate": 0.3846,
+    "avg_price": 0.3427,
+    "breakeven_hit": 0.3488,
+    "roi": 0.2279,
+    "roi_se": 0.4775,
+    "clv_entry_vs_close_pts": 1.538,
+    "clv_entry_se": 1.893,
+    "line_move_after_run_pts": 2.538,
+    "line_move_se": 1.893
+   },
+   "nfl": {
+    "picks": 17,
+    "settled": 17,
+    "wins": 5,
+    "losses": 12,
+    "pushes": 0,
+    "hit_rate": 0.2941,
+    "avg_price": 0.4897,
+    "breakeven_hit": 0.4916,
+    "roi": -0.4572,
+    "roi_se": 0.2106,
+    "clv_entry_vs_close_pts": -6.471,
+    "clv_entry_se": 3.957,
+    "line_move_after_run_pts": -5.471,
+    "line_move_se": 3.957
+   },
+   "nhl": {
+    "picks": 1,
+    "settled": 1,
+    "wins": 0,
+    "losses": 1,
+    "pushes": 0,
+    "hit_rate": 0.0,
+    "avg_price": 0.455,
+    "breakeven_hit": 0.4674,
+    "roi": -1.0,
+    "roi_se": null,
+    "clv_entry_vs_close_pts": 0.0,
+    "clv_entry_se": null,
+    "line_move_after_run_pts": 1.0,
+    "line_move_se": null
+   },
+   "other": {
+    "picks": 2,
+    "settled": 2,
+    "wins": 1,
+    "losses": 1,
+    "pushes": 0,
+    "hit_rate": 0.5,
+    "avg_price": 0.49,
+    "breakeven_hit": 0.5023,
+    "roi": -0.103,
+    "roi_se": 0.897,
+    "clv_entry_vs_close_pts": 4.5,
+    "clv_entry_se": 3.5,
+    "line_move_after_run_pts": 5.5,
+    "line_move_se": 3.5
+   },
+   "sea": {
+    "picks": 1,
+    "settled": 1,
+    "wins": 1,
+    "losses": 0,
+    "pushes": 0,
+    "hit_rate": 1.0,
+    "avg_price": 0.755,
+    "breakeven_hit": 0.7642,
+    "roi": 0.3085,
+    "roi_se": null,
+    "clv_entry_vs_close_pts": 1.0,
+    "clv_entry_se": null,
+    "line_move_after_run_pts": 2.0,
+    "line_move_se": null
+   },
+   "ucl": {
+    "picks": 6,
+    "settled": 6,
+    "wins": 3,
+    "losses": 3,
+    "pushes": 0,
+    "hit_rate": 0.5,
+    "avg_price": 0.545,
+    "breakeven_hit": 0.5556,
+    "roi": -0.2653,
+    "roi_se": 0.3446,
+    "clv_entry_vs_close_pts": -0.667,
+    "clv_entry_se": 0.667,
+    "line_move_after_run_pts": 0.333,
+    "line_move_se": 0.667
+   },
+   "ufc": {
+    "picks": 2,
+    "settled": 2,
+    "wins": 2,
+    "losses": 0,
+    "pushes": 0,
+    "hit_rate": 1.0,
+    "avg_price": 0.465,
+    "breakeven_hit": 0.4773,
+    "roi": 1.1292,
+    "roi_se": 0.2686,
+    "clv_entry_vs_close_pts": 1.5,
+    "clv_entry_se": 3.5,
+    "line_move_after_run_pts": 2.5,
+    "line_move_se": 3.5
+   }
+  },
+  "by_half": {
+   "False": {
+    "picks": 47,
+    "settled": 47,
+    "wins": 19,
+    "losses": 28,
+    "pushes": 0,
+    "hit_rate": 0.4043,
+    "avg_price": 0.4814,
+    "breakeven_hit": 0.4872,
+    "roi": -0.1458,
+    "roi_se": 0.1645,
+    "clv_entry_vs_close_pts": -2.596,
+    "clv_entry_se": 2.098,
+    "line_move_after_run_pts": -1.511,
+    "line_move_se": 2.099
+   },
+   "True": {
+    "picks": 16,
+    "settled": 16,
+    "wins": 6,
+    "losses": 10,
+    "pushes": 0,
+    "hit_rate": 0.375,
+    "avg_price": 0.4012,
+    "breakeven_hit": 0.412,
+    "roi": -0.1249,
+    "roi_se": 0.3361,
+    "clv_entry_vs_close_pts": 2.125,
+    "clv_entry_se": 1.322,
+    "line_move_after_run_pts": 3.125,
+    "line_move_se": 1.322
+   }
+  },
+  "all_card_sides_by_model_shift": {
+   "(-0.36, -0.1]": {
+    "picks": 1652,
+    "settled": 1644,
+    "wins": 754,
+    "losses": 859,
+    "pushes": 31,
+    "hit_rate": 0.4675,
+    "avg_price": 0.5166,
+    "breakeven_hit": 0.5243,
+    "roi": -0.2065,
+    "roi_se": 0.0265,
+    "clv_entry_vs_close_pts": -2.375,
+    "clv_entry_se": 0.309,
+    "line_move_after_run_pts": -1.268,
+    "line_move_se": 0.309
+   },
+   "(-0.1, -0.02]": {
+    "picks": 6061,
+    "settled": 6012,
+    "wins": 3188,
+    "losses": 2763,
+    "pushes": 61,
+    "hit_rate": 0.5357,
+    "avg_price": 0.5484,
+    "breakeven_hit": 0.5582,
+    "roi": -0.0588,
+    "roi_se": 0.0137,
+    "clv_entry_vs_close_pts": -2.144,
+    "clv_entry_se": 0.149,
+    "line_move_after_run_pts": -0.995,
+    "line_move_se": 0.149
+   },
+   "(-0.02, 0.02]": {
+    "picks": 21526,
+    "settled": 21408,
+    "wins": 10456,
+    "losses": 10456,
+    "pushes": 496,
+    "hit_rate": 0.5,
+    "avg_price": 0.5114,
+    "breakeven_hit": 0.5215,
+    "roi": -0.055,
+    "roi_se": 0.0078,
+    "clv_entry_vs_close_pts": -1.145,
+    "clv_entry_se": 0.07,
+    "line_move_after_run_pts": -0.0,
+    "line_move_se": 0.07
+   },
+   "(0.02, 0.1]": {
+    "picks": 6061,
+    "settled": 6012,
+    "wins": 2763,
+    "losses": 3188,
+    "pushes": 61,
+    "hit_rate": 0.4643,
+    "avg_price": 0.4746,
+    "breakeven_hit": 0.4841,
+    "roi": -0.0583,
+    "roi_se": 0.016,
+    "clv_entry_vs_close_pts": -0.153,
+    "clv_entry_se": 0.149,
+    "line_move_after_run_pts": 0.995,
+    "line_move_se": 0.149
+   },
+   "(0.1, 0.2]": {
+    "picks": 1530,
+    "settled": 1522,
+    "wins": 803,
+    "losses": 688,
+    "pushes": 31,
+    "hit_rate": 0.5386,
+    "avg_price": 0.5106,
+    "breakeven_hit": 0.5184,
+    "roi": 0.0328,
+    "roi_se": 0.0423,
+    "clv_entry_vs_close_pts": 0.248,
+    "clv_entry_se": 0.327,
+    "line_move_after_run_pts": 1.35,
+    "line_move_se": 0.327
+   },
+   "(0.2, 0.36]": {
+    "picks": 122,
+    "settled": 122,
+    "wins": 56,
+    "losses": 66,
+    "pushes": 0,
+    "hit_rate": 0.459,
+    "avg_price": 0.4423,
+    "breakeven_hit": 0.4494,
+    "roi": -0.0468,
+    "roi_se": 0.124,
+    "clv_entry_vs_close_pts": -0.939,
+    "clv_entry_se": 0.836,
+    "line_move_after_run_pts": 0.241,
+    "line_move_se": 0.83
+   }
+  }
+ },
+ "main_persistence": {
+  "train_roles": {
+   "thin": 1004,
+   "neutral": 786,
+   "excluded": 85,
+   "tail": 42,
+   "fade": 35,
+   "light_tail": 3
+  },
+  "tail": {
+   "wallets": 42,
+   "bet_in_test": 40,
+   "with_10plus_test_bets": 38,
+   "still_beat_close": 22,
+   "still_beat_close_beyond_luck": 7,
+   "now_below_close_beyond_luck": 3,
+   "test_bets": 5663,
+   "test_clv_pooled": 0.109,
+   "test_clv_pooled_se_clustered": 0.14,
+   "test_clv_median_wallet": 0.145,
+   "test_roi_pooled": -0.0085
+  },
+  "light_tail": {
+   "wallets": 3,
+   "bet_in_test": 3,
+   "with_10plus_test_bets": 3,
+   "still_beat_close": 3,
+   "still_beat_close_beyond_luck": 3,
+   "now_below_close_beyond_luck": 0,
+   "test_bets": 9529,
+   "test_clv_pooled": 0.587,
+   "test_clv_pooled_se_clustered": 0.181,
+   "test_clv_median_wallet": 1.002,
+   "test_roi_pooled": 0.0382
+  },
+  "fade": {
+   "wallets": 35,
+   "bet_in_test": 35,
+   "with_10plus_test_bets": 33,
+   "still_beat_close": 9,
+   "still_beat_close_beyond_luck": 0,
+   "now_below_close_beyond_luck": 8,
+   "test_bets": 9107,
+   "test_clv_pooled": -0.714,
+   "test_clv_pooled_se_clustered": 0.231,
+   "test_clv_median_wallet": -0.26,
+   "test_roi_pooled": -0.0999
+  },
+  "predictors": {
+   "clv_train": {
+    "wallets": 1035,
+    "spearman": 0.141,
+    "pearson": 0.177,
+    "top_fifth_test_clv": 0.161,
+    "bottom_fifth_test_clv": -0.284
+   },
+   "shrunk_edge": {
+    "wallets": 1035,
+    "spearman": 0.143,
+    "pearson": 0.153,
+    "top_fifth_test_clv": 0.324,
+    "bottom_fifth_test_clv": -0.246
+   },
+   "roi_train": {
+    "wallets": 1035,
+    "spearman": 0.01,
+    "pearson": 0.001,
+    "top_fifth_test_clv": -0.005,
+    "bottom_fifth_test_clv": 0.134
+   },
+   "per_share_train": {
+    "wallets": 1035,
+    "spearman": 0.008,
+    "pearson": 0.007,
+    "top_fifth_test_clv": 0.007,
+    "bottom_fifth_test_clv": 0.13
+   },
+   "results_edge": {
+    "wallets": 1035,
+    "spearman": 0.035,
+    "pearson": 0.043,
+    "top_fifth_test_clv": -0.008,
+    "bottom_fifth_test_clv": -0.074
+   },
+   "rating": {
+    "wallets": 1035,
+    "spearman": 0.122,
+    "pearson": 0.132,
+    "top_fifth_test_clv": 0.299,
+    "bottom_fifth_test_clv": -0.177
+   },
+   "life_pnl": {
+    "wallets": 71,
+    "spearman": 0.241,
+    "pearson": 0.011,
+    "top_fifth_test_clv": 0.034,
+    "bottom_fifth_test_clv": 0.31
+   },
+   "life_edge": {
+    "wallets": 1035,
+    "spearman": 0.038,
+    "pearson": 0.004,
+    "top_fifth_test_clv": 0.199,
+    "bottom_fifth_test_clv": -0.032
+   },
+   "pnl": {
+    "wallets": 1035,
+    "spearman": 0.033,
+    "pearson": 0.025,
+    "top_fifth_test_clv": 0.061,
+    "bottom_fifth_test_clv": 0.083
+   },
+   "raw_clv": {
+    "wallets": 1035,
+    "spearman": 0.083,
+    "pearson": 0.14,
+    "top_fifth_test_clv": 0.108,
+    "bottom_fifth_test_clv": -0.134
+   }
+  },
+  "predictor_wallets": 1035,
+  "blend_grid": {
+   "0.0": {
+    "spearman": 0.0374,
+    "top50_test_clv": 0.099
+   },
+   "0.1": {
+    "spearman": 0.0565,
+    "top50_test_clv": 0.092
+   },
+   "0.2": {
+    "spearman": 0.0732,
+    "top50_test_clv": 0.135
+   },
+   "0.3": {
+    "spearman": 0.0863,
+    "top50_test_clv": 0.162
+   },
+   "0.4": {
+    "spearman": 0.0979,
+    "top50_test_clv": 0.166
+   },
+   "0.5": {
+    "spearman": 0.1095,
+    "top50_test_clv": 0.198
+   },
+   "0.6": {
+    "spearman": 0.1215,
+    "top50_test_clv": 0.246
+   },
+   "0.7": {
+    "spearman": 0.1298,
+    "top50_test_clv": 0.247
+   },
+   "0.8": {
+    "spearman": 0.1349,
+    "top50_test_clv": 0.143
+   },
+   "0.9": {
+    "spearman": 0.1396,
+    "top50_test_clv": 0.152
+   },
+   "1.0": {
+    "spearman": 0.1407,
+    "top50_test_clv": 0.141
+   }
+  }
+ },
+ "no_lifetime": {
+  "all_bets": {
+   "picks": 57,
+   "settled": 57,
+   "wins": 22,
+   "losses": 35,
+   "pushes": 0,
+   "hit_rate": 0.386,
+   "avg_price": 0.4591,
+   "breakeven_hit": 0.4663,
+   "roi": -0.2108,
+   "roi_se": 0.1418,
+   "clv_entry_vs_close_pts": -1.693,
+   "clv_entry_se": 1.786,
+   "line_move_after_run_pts": -0.605,
+   "line_move_se": 1.785
+  },
+  "by_band": {
+   "50-59": {
+    "picks": 26,
+    "settled": 26,
+    "wins": 8,
+    "losses": 18,
+    "pushes": 0,
+    "hit_rate": 0.3077,
+    "avg_price": 0.4671,
+    "breakeven_hit": 0.475,
+    "roi": -0.4109,
+    "roi_se": 0.1836,
+    "clv_entry_vs_close_pts": -1.154,
+    "clv_entry_se": 2.647,
+    "line_move_after_run_pts": -0.038,
+    "line_move_se": 2.647
+   },
+   "60-69": {
+    "picks": 25,
+    "settled": 25,
+    "wins": 10,
+    "losses": 15,
+    "pushes": 0,
+    "hit_rate": 0.4,
+    "avg_price": 0.4342,
+    "breakeven_hit": 0.4401,
+    "roi": -0.1165,
+    "roi_se": 0.2382,
+    "clv_entry_vs_close_pts": -3.52,
+    "clv_entry_se": 2.898,
+    "line_move_after_run_pts": -2.52,
+    "line_move_se": 2.898
+   },
+   "70-79": {
+    "picks": 6,
+    "settled": 6,
+    "wins": 4,
+    "losses": 2,
+    "pushes": 0,
+    "hit_rate": 0.6667,
+    "avg_price": 0.5283,
+    "breakeven_hit": 0.5381,
+    "roi": 0.2636,
+    "roi_se": 0.4327,
+    "clv_entry_vs_close_pts": 3.583,
+    "clv_entry_se": 3.308,
+    "line_move_after_run_pts": 4.917,
+    "line_move_se": 3.137
+   }
+  },
+  "by_sport": {
+   "atp": {
+    "picks": 2,
+    "settled": 2,
+    "wins": 0,
+    "losses": 2,
+    "pushes": 0,
+    "hit_rate": 0.0,
+    "avg_price": 0.25,
+    "breakeven_hit": 0.2592,
+    "roi": -1.0,
+    "roi_se": 0.0,
+    "clv_entry_vs_close_pts": -1.0,
+    "clv_entry_se": 0.0,
+    "line_move_after_run_pts": 0.0,
+    "line_move_se": 0.0
+   },
+   "cbb": {
+    "picks": 1,
+    "settled": 1,
+    "wins": 0,
+    "losses": 1,
+    "pushes": 0,
+    "hit_rate": 0.0,
+    "avg_price": 0.21,
+    "breakeven_hit": 0.2183,
+    "roi": -1.0,
+    "roi_se": null,
+    "clv_entry_vs_close_pts": -6.5,
+    "clv_entry_se": null,
+    "line_move_after_run_pts": -4.5,
+    "line_move_se": null
+   },
+   "cfb": {
+    "picks": 5,
+    "settled": 5,
+    "wins": 2,
+    "losses": 3,
+    "pushes": 0,
+    "hit_rate": 0.4,
+    "avg_price": 0.491,
+    "breakeven_hit": 0.4968,
+    "roi": -0.0674,
+    "roi_se": 0.5902,
+    "clv_entry_vs_close_pts": 6.0,
+    "clv_entry_se": 2.679,
+    "line_move_after_run_pts": 7.0,
+    "line_move_se": 2.679
+   },
+   "cs2": {
+    "picks": 12,
+    "settled": 12,
+    "wins": 5,
+    "losses": 7,
+    "pushes": 0,
+    "hit_rate": 0.4167,
+    "avg_price": 0.505,
+    "breakeven_hit": 0.5166,
+    "roi": -0.1405,
+    "roi_se": 0.3246,
+    "clv_entry_vs_close_pts": -2.833,
+    "clv_entry_se": 5.655,
+    "line_move_after_run_pts": -1.5,
+    "line_move_se": 5.66
+   },
+   "lal": {
+    "picks": 1,
+    "settled": 1,
+    "wins": 0,
+    "losses": 1,
+    "pushes": 0,
+    "hit_rate": 0.0,
+    "avg_price": 0.305,
+    "breakeven_hit": 0.3156,
+    "roi": -1.0,
+    "roi_se": null,
+    "clv_entry_vs_close_pts": -3.0,
+    "clv_entry_se": null,
+    "line_move_after_run_pts": -2.0,
+    "line_move_se": null
+   },
+   "nba": {
+    "picks": 11,
+    "settled": 11,
+    "wins": 4,
+    "losses": 7,
+    "pushes": 0,
+    "hit_rate": 0.3636,
+    "avg_price": 0.3395,
+    "breakeven_hit": 0.3471,
+    "roi": -0.0053,
+    "roi_se": 0.4308,
+    "clv_entry_vs_close_pts": 1.545,
+    "clv_entry_se": 2.246,
+    "line_move_after_run_pts": 2.545,
+    "line_move_se": 2.246
+   },
+   "nfl": {
+    "picks": 15,
+    "settled": 15,
+    "wins": 5,
+    "losses": 10,
+    "pushes": 0,
+    "hit_rate": 0.3333,
+    "avg_price": 0.4903,
+    "breakeven_hit": 0.4912,
+    "roi": -0.3848,
+    "roi_se": 0.233,
+    "clv_entry_vs_close_pts": -7.467,
+    "clv_entry_se": 4.436,
+    "line_move_after_run_pts": -6.467,
+    "line_move_se": 4.436
+   },
+   "nhl": {
+    "picks": 1,
+    "settled": 1,
+    "wins": 0,
+    "losses": 1,
+    "pushes": 0,
+    "hit_rate": 0.0,
+    "avg_price": 0.455,
+    "breakeven_hit": 0.4674,
+    "roi": -1.0,
+    "roi_se": null,
+    "clv_entry_vs_close_pts": 0.0,
+    "clv_entry_se": null,
+    "line_move_after_run_pts": 1.0,
+    "line_move_se": null
+   },
+   "other": {
+    "picks": 2,
+    "settled": 2,
+    "wins": 1,
+    "losses": 1,
+    "pushes": 0,
+    "hit_rate": 0.5,
+    "avg_price": 0.49,
+    "breakeven_hit": 0.5023,
+    "roi": -0.103,
+    "roi_se": 0.897,
+    "clv_entry_vs_close_pts": 4.5,
+    "clv_entry_se": 3.5,
+    "line_move_after_run_pts": 5.5,
+    "line_move_se": 3.5
+   },
+   "sea": {
+    "picks": 1,
+    "settled": 1,
+    "wins": 1,
+    "losses": 0,
+    "pushes": 0,
+    "hit_rate": 1.0,
+    "avg_price": 0.755,
+    "breakeven_hit": 0.7642,
+    "roi": 0.3085,
+    "roi_se": null,
+    "clv_entry_vs_close_pts": 1.0,
+    "clv_entry_se": null,
+    "line_move_after_run_pts": 2.0,
+    "line_move_se": null
+   },
+   "ucl": {
+    "picks": 4,
+    "settled": 4,
+    "wins": 2,
+    "losses": 2,
+    "pushes": 0,
+    "hit_rate": 0.5,
+    "avg_price": 0.6075,
+    "breakeven_hit": 0.6174,
+    "roi": -0.381,
+    "roi_se": 0.3575,
+    "clv_entry_vs_close_pts": 0.25,
+    "clv_entry_se": 0.479,
+    "line_move_after_run_pts": 1.25,
+    "line_move_se": 0.479
+   },
+   "ufc": {
+    "picks": 2,
+    "settled": 2,
+    "wins": 2,
+    "losses": 0,
+    "pushes": 0,
+    "hit_rate": 1.0,
+    "avg_price": 0.465,
+    "breakeven_hit": 0.4773,
+    "roi": 1.1292,
+    "roi_se": 0.2686,
+    "clv_entry_vs_close_pts": 1.5,
+    "clv_entry_se": 3.5,
+    "line_move_after_run_pts": 2.5,
+    "line_move_se": 3.5
+   }
+  },
+  "by_half": {
+   "False": {
+    "picks": 42,
+    "settled": 42,
+    "wins": 17,
+    "losses": 25,
+    "pushes": 0,
+    "hit_rate": 0.4048,
+    "avg_price": 0.4845,
+    "breakeven_hit": 0.4905,
+    "roi": -0.1678,
+    "roi_se": 0.1703,
+    "clv_entry_vs_close_pts": -3.024,
+    "clv_entry_se": 2.34,
+    "line_move_after_run_pts": -1.929,
+    "line_move_se": 2.341
+   },
+   "True": {
+    "picks": 15,
+    "settled": 15,
+    "wins": 5,
+    "losses": 10,
+    "pushes": 0,
+    "hit_rate": 0.3333,
+    "avg_price": 0.388,
+    "breakeven_hit": 0.3986,
+    "roi": -0.3312,
+    "roi_se": 0.2578,
+    "clv_entry_vs_close_pts": 2.033,
+    "clv_entry_se": 1.495,
+    "line_move_after_run_pts": 3.1,
+    "line_move_se": 1.469
+   }
+  },
+  "all_card_sides_by_model_shift": {
+   "(-0.36, -0.1]": {
+    "picks": 1544,
+    "settled": 1536,
+    "wins": 711,
+    "losses": 797,
+    "pushes": 28,
+    "hit_rate": 0.4715,
+    "avg_price": 0.5173,
+    "breakeven_hit": 0.525,
+    "roi": -0.202,
+    "roi_se": 0.0269,
+    "clv_entry_vs_close_pts": -2.476,
+    "clv_entry_se": 0.328,
+    "line_move_after_run_pts": -1.36,
+    "line_move_se": 0.328
+   },
+   "(-0.1, -0.02]": {
+    "picks": 5535,
+    "settled": 5496,
+    "wins": 2891,
+    "losses": 2546,
+    "pushes": 59,
+    "hit_rate": 0.5317,
+    "avg_price": 0.549,
+    "breakeven_hit": 0.559,
+    "roi": -0.0626,
+    "roi_se": 0.0141,
+    "clv_entry_vs_close_pts": -2.165,
+    "clv_entry_se": 0.16,
+    "line_move_after_run_pts": -1.013,
+    "line_move_se": 0.16
+   },
+   "(-0.02, 0.02]": {
+    "picks": 17562,
+    "settled": 17472,
+    "wins": 8497,
+    "losses": 8497,
+    "pushes": 478,
+    "hit_rate": 0.5,
+    "avg_price": 0.5114,
+    "breakeven_hit": 0.5214,
+    "roi": -0.0568,
+    "roi_se": 0.0084,
+    "clv_entry_vs_close_pts": -1.138,
+    "clv_entry_se": 0.08,
+    "line_move_after_run_pts": -0.0,
+    "line_move_se": 0.08
+   },
+   "(0.02, 0.1]": {
+    "picks": 5535,
+    "settled": 5496,
+    "wins": 2546,
+    "losses": 2891,
+    "pushes": 59,
+    "hit_rate": 0.4683,
+    "avg_price": 0.474,
+    "breakeven_hit": 0.4835,
+    "roi": -0.0429,
+    "roi_se": 0.0165,
+    "clv_entry_vs_close_pts": -0.138,
+    "clv_entry_se": 0.161,
+    "line_move_after_run_pts": 1.013,
+    "line_move_se": 0.16
+   },
+   "(0.1, 0.2]": {
+    "picks": 1442,
+    "settled": 1434,
+    "wins": 748,
+    "losses": 658,
+    "pushes": 28,
+    "hit_rate": 0.532,
+    "avg_price": 0.5082,
+    "breakeven_hit": 0.5162,
+    "roi": 0.0154,
+    "roi_se": 0.0427,
+    "clv_entry_vs_close_pts": 0.372,
+    "clv_entry_se": 0.346,
+    "line_move_after_run_pts": 1.48,
+    "line_move_se": 0.346
+   },
+   "(0.2, 0.36]": {
+    "picks": 102,
+    "settled": 102,
+    "wins": 49,
+    "losses": 53,
+    "pushes": 0,
+    "hit_rate": 0.4804,
+    "avg_price": 0.4593,
+    "breakeven_hit": 0.4668,
+    "roi": 0.033,
+    "roi_se": 0.1422,
+    "clv_entry_vs_close_pts": -1.533,
+    "clv_entry_se": 0.861,
+    "line_move_after_run_pts": -0.327,
+    "line_move_se": 0.855
+   }
+  }
+ },
+ "no_lifetime_persistence": {
+  "train_roles": {
+   "thin": 1004,
+   "neutral": 789,
+   "excluded": 85,
+   "tail": 42,
+   "fade": 35
+  },
+  "tail": {
+   "wallets": 42,
+   "bet_in_test": 40,
+   "with_10plus_test_bets": 38,
+   "still_beat_close": 22,
+   "still_beat_close_beyond_luck": 7,
+   "now_below_close_beyond_luck": 3,
+   "test_bets": 5663,
+   "test_clv_pooled": 0.109,
+   "test_clv_pooled_se_clustered": 0.14,
+   "test_clv_median_wallet": 0.145,
+   "test_roi_pooled": -0.0085
+  },
+  "light_tail": {
+   "wallets": 0,
+   "bet_in_test": 0,
+   "with_10plus_test_bets": 0,
+   "still_beat_close": 0,
+   "still_beat_close_beyond_luck": 0,
+   "now_below_close_beyond_luck": 0,
+   "test_bets": 0,
+   "test_clv_pooled": null,
+   "test_clv_pooled_se_clustered": null,
+   "test_clv_median_wallet": null,
+   "test_roi_pooled": 0.0
+  },
+  "fade": {
+   "wallets": 35,
+   "bet_in_test": 35,
+   "with_10plus_test_bets": 33,
+   "still_beat_close": 9,
+   "still_beat_close_beyond_luck": 0,
+   "now_below_close_beyond_luck": 8,
+   "test_bets": 9107,
+   "test_clv_pooled": -0.714,
+   "test_clv_pooled_se_clustered": 0.231,
+   "test_clv_median_wallet": -0.26,
+   "test_roi_pooled": -0.0999
+  },
+  "predictors": {
+   "clv_train": {
+    "wallets": 1035,
+    "spearman": 0.141,
+    "pearson": 0.177,
+    "top_fifth_test_clv": 0.161,
+    "bottom_fifth_test_clv": -0.284
+   },
+   "shrunk_edge": {
+    "wallets": 1035,
+    "spearman": 0.143,
+    "pearson": 0.153,
+    "top_fifth_test_clv": 0.324,
+    "bottom_fifth_test_clv": -0.246
+   },
+   "roi_train": {
+    "wallets": 1035,
+    "spearman": 0.01,
+    "pearson": 0.001,
+    "top_fifth_test_clv": -0.005,
+    "bottom_fifth_test_clv": 0.134
+   },
+   "per_share_train": {
+    "wallets": 1035,
+    "spearman": 0.008,
+    "pearson": 0.007,
+    "top_fifth_test_clv": 0.007,
+    "bottom_fifth_test_clv": 0.13
+   },
+   "results_edge": {
+    "wallets": 1035,
+    "spearman": 0.035,
+    "pearson": 0.043,
+    "top_fifth_test_clv": -0.008,
+    "bottom_fifth_test_clv": -0.074
+   },
+   "rating": {
+    "wallets": 1035,
+    "spearman": 0.125,
+    "pearson": 0.139,
+    "top_fifth_test_clv": 0.169,
+    "bottom_fifth_test_clv": -0.187
+   },
+   "life_pnl": {
+    "wallets": 71,
+    "spearman": 0.241,
+    "pearson": 0.011,
+    "top_fifth_test_clv": 0.034,
+    "bottom_fifth_test_clv": 0.31
+   },
+   "life_edge": {
+    "wallets": 1035,
+    "spearman": NaN,
+    "pearson": NaN,
+    "top_fifth_test_clv": 0.177,
+    "bottom_fifth_test_clv": 0.191
+   },
+   "pnl": {
+    "wallets": 1035,
+    "spearman": 0.033,
+    "pearson": 0.025,
+    "top_fifth_test_clv": 0.061,
+    "bottom_fifth_test_clv": 0.083
+   },
+   "raw_clv": {
+    "wallets": 1035,
+    "spearman": 0.083,
+    "pearson": 0.14,
+    "top_fifth_test_clv": 0.108,
+    "bottom_fifth_test_clv": -0.134
+   }
+  },
+  "predictor_wallets": 1035,
+  "blend_grid": {
+   "0.0": {
+    "spearman": 0.0352,
+    "top50_test_clv": -0.004
+   },
+   "0.1": {
+    "spearman": 0.0546,
+    "top50_test_clv": 0.178
+   },
+   "0.2": {
+    "spearman": 0.0717,
+    "top50_test_clv": 0.17
+   },
+   "0.3": {
+    "spearman": 0.0853,
+    "top50_test_clv": 0.186
+   },
+   "0.4": {
+    "spearman": 0.0986,
+    "top50_test_clv": 0.208
+   },
+   "0.5": {
+    "spearman": 0.1121,
+    "top50_test_clv": 0.193
+   },
+   "0.6": {
+    "spearman": 0.1252,
+    "top50_test_clv": 0.19
+   },
+   "0.7": {
+    "spearman": 0.1335,
+    "top50_test_clv": 0.2
+   },
+   "0.8": {
+    "spearman": 0.1379,
+    "top50_test_clv": -0.023
+   },
+   "0.9": {
+    "spearman": 0.142,
+    "top50_test_clv": 0.278
+   },
+   "1.0": {
+    "spearman": 0.1435,
+    "top50_test_clv": 0.293
+   }
+  }
+ },
+ "lifetime_as_live": {
+  "all_bets": {
+   "picks": 62,
+   "settled": 62,
+   "wins": 25,
+   "losses": 37,
+   "pushes": 0,
+   "hit_rate": 0.4032,
+   "avg_price": 0.46,
+   "breakeven_hit": 0.4669,
+   "roi": -0.1335,
+   "roi_se": 0.1487,
+   "clv_entry_vs_close_pts": -1.315,
+   "clv_entry_se": 1.641,
+   "line_move_after_run_pts": -0.282,
+   "line_move_se": 1.642
+  },
+  "by_band": {
+   "50-59": {
+    "picks": 29,
+    "settled": 29,
+    "wins": 11,
+    "losses": 18,
+    "pushes": 0,
+    "hit_rate": 0.3793,
+    "avg_price": 0.4695,
+    "breakeven_hit": 0.4767,
+    "roi": -0.1411,
+    "roi_se": 0.2344,
+    "clv_entry_vs_close_pts": -2.483,
+    "clv_entry_se": 1.814,
+    "line_move_after_run_pts": -1.414,
+    "line_move_se": 1.819
+   },
+   "60-69": {
+    "picks": 28,
+    "settled": 28,
+    "wins": 11,
+    "losses": 17,
+    "pushes": 0,
+    "hit_rate": 0.3929,
+    "avg_price": 0.4325,
+    "breakeven_hit": 0.4386,
+    "roi": -0.1493,
+    "roi_se": 0.2163,
+    "clv_entry_vs_close_pts": -1.304,
+    "clv_entry_se": 3.047,
+    "line_move_after_run_pts": -0.304,
+    "line_move_se": 3.047
+   },
+   "70-79": {
+    "picks": 5,
+    "settled": 5,
+    "wins": 3,
+    "losses": 2,
+    "pushes": 0,
+    "hit_rate": 0.6,
+    "avg_price": 0.559,
+    "breakeven_hit": 0.5683,
+    "roi": -0.0009,
+    "roi_se": 0.4195,
+    "clv_entry_vs_close_pts": 5.4,
+    "clv_entry_se": 3.385,
+    "line_move_after_run_pts": 6.4,
+    "line_move_se": 3.385
+   }
+  },
+  "by_sport": {
+   "atp": {
+    "picks": 2,
+    "settled": 2,
+    "wins": 0,
+    "losses": 2,
+    "pushes": 0,
+    "hit_rate": 0.0,
+    "avg_price": 0.25,
+    "breakeven_hit": 0.2592,
+    "roi": -1.0,
+    "roi_se": 0.0,
+    "clv_entry_vs_close_pts": -1.0,
+    "clv_entry_se": 0.0,
+    "line_move_after_run_pts": 0.0,
+    "line_move_se": 0.0
+   },
+   "cfb": {
+    "picks": 7,
+    "settled": 7,
+    "wins": 3,
+    "losses": 4,
+    "pushes": 0,
+    "hit_rate": 0.4286,
+    "avg_price": 0.4921,
+    "breakeven_hit": 0.4984,
+    "roi": -0.0181,
+    "roi_se": 0.4744,
+    "clv_entry_vs_close_pts": 4.429,
+    "clv_entry_se": 2.134,
+    "line_move_after_run_pts": 5.429,
+    "line_move_se": 2.134
+   },
+   "cs2": {
+    "picks": 10,
+    "settled": 10,
+    "wins": 4,
+    "losses": 6,
+    "pushes": 0,
+    "hit_rate": 0.4,
+    "avg_price": 0.525,
+    "breakeven_hit": 0.5365,
+    "roi": -0.2271,
+    "roi_se": 0.3352,
+    "clv_entry_vs_close_pts": -2.75,
+    "clv_entry_se": 6.84,
+    "line_move_after_run_pts": -1.55,
+    "line_move_se": 6.851
+   },
+   "lal": {
+    "picks": 1,
+    "settled": 1,
+    "wins": 0,
+    "losses": 1,
+    "pushes": 0,
+    "hit_rate": 0.0,
+    "avg_price": 0.305,
+    "breakeven_hit": 0.3156,
+    "roi": -1.0,
+    "roi_se": null,
+    "clv_entry_vs_close_pts": -3.0,
+    "clv_entry_se": null,
+    "line_move_after_run_pts": -2.0,
+    "line_move_se": null
+   },
+   "nba": {
+    "picks": 14,
+    "settled": 14,
+    "wins": 5,
+    "losses": 9,
+    "pushes": 0,
+    "hit_rate": 0.3571,
+    "avg_price": 0.3336,
+    "breakeven_hit": 0.3399,
+    "roi": 0.1402,
+    "roi_se": 0.4507,
+    "clv_entry_vs_close_pts": 1.429,
+    "clv_entry_se": 1.756,
+    "line_move_after_run_pts": 2.429,
+    "line_move_se": 1.756
+   },
+   "nfl": {
+    "picks": 18,
+    "settled": 18,
+    "wins": 6,
+    "losses": 12,
+    "pushes": 0,
+    "hit_rate": 0.3333,
+    "avg_price": 0.4878,
+    "breakeven_hit": 0.49,
+    "roi": -0.3672,
+    "roi_se": 0.218,
+    "clv_entry_vs_close_pts": -6.111,
+    "clv_entry_se": 3.748,
+    "line_move_after_run_pts": -5.111,
+    "line_move_se": 3.748
+   },
+   "nhl": {
+    "picks": 1,
+    "settled": 1,
+    "wins": 0,
+    "losses": 1,
+    "pushes": 0,
+    "hit_rate": 0.0,
+    "avg_price": 0.455,
+    "breakeven_hit": 0.4674,
+    "roi": -1.0,
+    "roi_se": null,
+    "clv_entry_vs_close_pts": 0.0,
+    "clv_entry_se": null,
+    "line_move_after_run_pts": 1.0,
+    "line_move_se": null
+   },
+   "other": {
+    "picks": 2,
+    "settled": 2,
+    "wins": 1,
+    "losses": 1,
+    "pushes": 0,
+    "hit_rate": 0.5,
+    "avg_price": 0.49,
+    "breakeven_hit": 0.5023,
+    "roi": -0.103,
+    "roi_se": 0.897,
+    "clv_entry_vs_close_pts": 4.5,
+    "clv_entry_se": 3.5,
+    "line_move_after_run_pts": 5.5,
+    "line_move_se": 3.5
+   },
+   "sea": {
+    "picks": 1,
+    "settled": 1,
+    "wins": 1,
+    "losses": 0,
+    "pushes": 0,
+    "hit_rate": 1.0,
+    "avg_price": 0.755,
+    "breakeven_hit": 0.7642,
+    "roi": 0.3085,
+    "roi_se": null,
+    "clv_entry_vs_close_pts": 1.0,
+    "clv_entry_se": null,
+    "line_move_after_run_pts": 2.0,
+    "line_move_se": null
+   },
+   "ucl": {
+    "picks": 4,
+    "settled": 4,
+    "wins": 3,
+    "losses": 1,
+    "pushes": 0,
+    "hit_rate": 0.75,
+    "avg_price": 0.6125,
+    "breakeven_hit": 0.6224,
+    "roi": 0.1021,
+    "roi_se": 0.4023,
+    "clv_entry_vs_close_pts": -0.75,
+    "clv_entry_se": 0.854,
+    "line_move_after_run_pts": 0.25,
+    "line_move_se": 0.854
+   },
+   "ufc": {
+    "picks": 2,
+    "settled": 2,
+    "wins": 2,
+    "losses": 0,
+    "pushes": 0,
+    "hit_rate": 1.0,
+    "avg_price": 0.465,
+    "breakeven_hit": 0.4773,
+    "roi": 1.1292,
+    "roi_se": 0.2686,
+    "clv_entry_vs_close_pts": 1.5,
+    "clv_entry_se": 3.5,
+    "line_move_after_run_pts": 2.5,
+    "line_move_se": 3.5
+   }
+  },
+  "by_half": {
+   "False": {
+    "picks": 45,
+    "settled": 45,
+    "wins": 18,
+    "losses": 27,
+    "pushes": 0,
+    "hit_rate": 0.4,
+    "avg_price": 0.487,
+    "breakeven_hit": 0.4926,
+    "roi": -0.1653,
+    "roi_se": 0.1663,
+    "clv_entry_vs_close_pts": -2.544,
+    "clv_entry_se": 2.192,
+    "line_move_after_run_pts": -1.5,
+    "line_move_se": 2.193
+   },
+   "True": {
+    "picks": 17,
+    "settled": 17,
+    "wins": 7,
+    "losses": 10,
+    "pushes": 0,
+    "hit_rate": 0.4118,
+    "avg_price": 0.3885,
+    "breakeven_hit": 0.3989,
+    "roi": -0.0492,
+    "roi_se": 0.3246,
+    "clv_entry_vs_close_pts": 1.941,
+    "clv_entry_se": 1.253,
+    "line_move_after_run_pts": 2.941,
+    "line_move_se": 1.253
+   }
+  },
+  "all_card_sides_by_model_shift": {
+   "(-0.36, -0.1]": {
+    "picks": 1664,
+    "settled": 1656,
+    "wins": 760,
+    "losses": 865,
+    "pushes": 31,
+    "hit_rate": 0.4677,
+    "avg_price": 0.5163,
+    "breakeven_hit": 0.5239,
+    "roi": -0.2056,
+    "roi_se": 0.0264,
+    "clv_entry_vs_close_pts": -2.376,
+    "clv_entry_se": 0.307,
+    "line_move_after_run_pts": -1.269,
+    "line_move_se": 0.307
+   },
+   "(-0.1, -0.02]": {
+    "picks": 6076,
+    "settled": 6027,
+    "wins": 3191,
+    "losses": 2775,
+    "pushes": 61,
+    "hit_rate": 0.5349,
+    "avg_price": 0.5488,
+    "breakeven_hit": 0.5587,
+    "roi": -0.0614,
+    "roi_se": 0.0136,
+    "clv_entry_vs_close_pts": -2.152,
+    "clv_entry_se": 0.149,
+    "line_move_after_run_pts": -1.004,
+    "line_move_se": 0.149
+   },
+   "(-0.02, 0.02]": {
+    "picks": 21496,
+    "settled": 21378,
+    "wins": 10441,
+    "losses": 10441,
+    "pushes": 496,
+    "hit_rate": 0.5,
+    "avg_price": 0.5115,
+    "breakeven_hit": 0.5215,
+    "roi": -0.0549,
+    "roi_se": 0.0078,
+    "clv_entry_vs_close_pts": -1.145,
+    "clv_entry_se": 0.07,
+    "line_move_after_run_pts": -0.0,
+    "line_move_se": 0.07
+   },
+   "(0.02, 0.1]": {
+    "picks": 6076,
+    "settled": 6027,
+    "wins": 2775,
+    "losses": 3191,
+    "pushes": 61,
+    "hit_rate": 0.4651,
+    "avg_price": 0.4741,
+    "breakeven_hit": 0.4836,
+    "roi": -0.0583,
+    "roi_se": 0.0157,
+    "clv_entry_vs_close_pts": -0.145,
+    "clv_entry_se": 0.149,
+    "line_move_after_run_pts": 1.004,
+    "line_move_se": 0.149
+   },
+   "(0.1, 0.2]": {
+    "picks": 1542,
+    "settled": 1534,
+    "wins": 810,
+    "losses": 693,
+    "pushes": 31,
+    "hit_rate": 0.5389,
+    "avg_price": 0.5108,
+    "breakeven_hit": 0.5185,
+    "roi": 0.0439,
+    "roi_se": 0.0438,
+    "clv_entry_vs_close_pts": 0.249,
+    "clv_entry_se": 0.325,
+    "line_move_after_run_pts": 1.35,
+    "line_move_se": 0.324
+   },
+   "(0.2, 0.36]": {
+    "picks": 122,
+    "settled": 122,
+    "wins": 55,
+    "losses": 67,
+    "pushes": 0,
+    "hit_rate": 0.4508,
+    "avg_price": 0.444,
+    "breakeven_hit": 0.4512,
+    "roi": -0.0713,
+    "roi_se": 0.1231,
+    "clv_entry_vs_close_pts": -0.923,
+    "clv_entry_se": 0.836,
+    "line_move_after_run_pts": 0.257,
+    "line_move_se": 0.831
+   }
+  }
+ },
+ "lifetime_as_live_persistence": {
+  "train_roles": {
+   "thin": 1004,
+   "neutral": 786,
+   "excluded": 85,
+   "tail": 42,
+   "fade": 35,
+   "light_tail": 3
+  },
+  "tail": {
+   "wallets": 42,
+   "bet_in_test": 40,
+   "with_10plus_test_bets": 38,
+   "still_beat_close": 22,
+   "still_beat_close_beyond_luck": 7,
+   "now_below_close_beyond_luck": 3,
+   "test_bets": 5663,
+   "test_clv_pooled": 0.109,
+   "test_clv_pooled_se_clustered": 0.14,
+   "test_clv_median_wallet": 0.145,
+   "test_roi_pooled": -0.0085
+  },
+  "light_tail": {
+   "wallets": 3,
+   "bet_in_test": 3,
+   "with_10plus_test_bets": 3,
+   "still_beat_close": 3,
+   "still_beat_close_beyond_luck": 3,
+   "now_below_close_beyond_luck": 0,
+   "test_bets": 9529,
+   "test_clv_pooled": 0.587,
+   "test_clv_pooled_se_clustered": 0.181,
+   "test_clv_median_wallet": 1.002,
+   "test_roi_pooled": 0.0382
+  },
+  "fade": {
+   "wallets": 35,
+   "bet_in_test": 35,
+   "with_10plus_test_bets": 33,
+   "still_beat_close": 9,
+   "still_beat_close_beyond_luck": 0,
+   "now_below_close_beyond_luck": 8,
+   "test_bets": 9107,
+   "test_clv_pooled": -0.714,
+   "test_clv_pooled_se_clustered": 0.231,
+   "test_clv_median_wallet": -0.26,
+   "test_roi_pooled": -0.0999
+  },
+  "predictors": {
+   "clv_train": {
+    "wallets": 1035,
+    "spearman": 0.141,
+    "pearson": 0.177,
+    "top_fifth_test_clv": 0.161,
+    "bottom_fifth_test_clv": -0.284
+   },
+   "shrunk_edge": {
+    "wallets": 1035,
+    "spearman": 0.143,
+    "pearson": 0.153,
+    "top_fifth_test_clv": 0.324,
+    "bottom_fifth_test_clv": -0.246
+   },
+   "roi_train": {
+    "wallets": 1035,
+    "spearman": 0.01,
+    "pearson": 0.001,
+    "top_fifth_test_clv": -0.005,
+    "bottom_fifth_test_clv": 0.134
+   },
+   "per_share_train": {
+    "wallets": 1035,
+    "spearman": 0.008,
+    "pearson": 0.007,
+    "top_fifth_test_clv": 0.007,
+    "bottom_fifth_test_clv": 0.13
+   },
+   "results_edge": {
+    "wallets": 1035,
+    "spearman": 0.035,
+    "pearson": 0.043,
+    "top_fifth_test_clv": -0.008,
+    "bottom_fifth_test_clv": -0.074
+   },
+   "rating": {
+    "wallets": 1035,
+    "spearman": 0.12,
+    "pearson": 0.135,
+    "top_fifth_test_clv": 0.296,
+    "bottom_fifth_test_clv": -0.177
+   },
+   "life_pnl": {
+    "wallets": 71,
+    "spearman": 0.241,
+    "pearson": 0.011,
+    "top_fifth_test_clv": 0.034,
+    "bottom_fifth_test_clv": 0.31
+   },
+   "life_edge": {
+    "wallets": 1035,
+    "spearman": 0.038,
+    "pearson": 0.022,
+    "top_fifth_test_clv": 0.204,
+    "bottom_fifth_test_clv": -0.026
+   },
+   "pnl": {
+    "wallets": 1035,
+    "spearman": 0.033,
+    "pearson": 0.025,
+    "top_fifth_test_clv": 0.061,
+    "bottom_fifth_test_clv": 0.083
+   },
+   "raw_clv": {
+    "wallets": 1035,
+    "spearman": 0.083,
+    "pearson": 0.14,
+    "top_fifth_test_clv": 0.108,
+    "bottom_fifth_test_clv": -0.134
+   }
+  },
+  "predictor_wallets": 1035,
+  "blend_grid": {
+   "0.0": {
+    "spearman": 0.0357,
+    "top50_test_clv": 0.101
+   },
+   "0.1": {
+    "spearman": 0.0546,
+    "top50_test_clv": 0.098
+   },
+   "0.2": {
+    "spearman": 0.0712,
+    "top50_test_clv": 0.141
+   },
+   "0.3": {
+    "spearman": 0.0839,
+    "top50_test_clv": 0.143
+   },
+   "0.4": {
+    "spearman": 0.0957,
+    "top50_test_clv": 0.136
+   },
+   "0.5": {
+    "spearman": 0.1073,
+    "top50_test_clv": 0.198
+   },
+   "0.6": {
+    "spearman": 0.1192,
+    "top50_test_clv": 0.238
+   },
+   "0.7": {
+    "spearman": 0.1278,
+    "top50_test_clv": 0.249
+   },
+   "0.8": {
+    "spearman": 0.1333,
+    "top50_test_clv": 0.139
+   },
+   "0.9": {
+    "spearman": 0.1383,
+    "top50_test_clv": 0.157
+   },
+   "1.0": {
+    "spearman": 0.1398,
+    "top50_test_clv": 0.161
+   }
+  }
+ }
+}

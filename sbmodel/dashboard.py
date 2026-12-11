@@ -1,6 +1,7 @@
 """The Claude dashboard's snapshots (schema dash, built by init-db). The page reads small tables, so it loads
 quickly even when the database is slow; this takes them again from the live views, and reads the current
-Polymarket price and order book of both sides of every market on the card.
+Polymarket price and order book of both sides of every market on the card, then the full order book of each side
+the card shows with an edge (the fill check: what our whole stake would pay).
 
 Each table is replaced in one transaction: a reader keeps seeing the previous rows until it commits, and is
 never blocked.
@@ -19,6 +20,7 @@ from . import config
 log = logging.getLogger(__name__)
 
 PRICE_LOOKBACK_HOURS = 6
+MAX_FILL_GAP = 0.02      # a side is scored only if its best ask is within this of the midpoint (max_fill_gap_pts)
 GAMMA_IDS_PER_CALL = 40  # condition ids go in the URL
 
 
@@ -62,9 +64,16 @@ def refresh(conn, client=None, log_signals: bool = False, sources=None) -> dict:
     # books are swapped.
     gaps = [abs((r[5] + r[6]) / 2 - r[3]) for r in rows if r[3] is not None and r[5] is not None]
     out = {"leaderboard": wallets, "positions": positions, "sides": len(rows), "priced_now": len(fresh),
-           "with_book": len(book), "real_market": sum(1 for r in rows if is_real_market(r[5], r[6], r[8])),
+           "with_book": len(book), "real_market": sum(1 for r in rows if is_real_market(r[5], r[6])),
            "median_gap_to_history": round(statistics.median(gaps), 4) if gaps else None,
            "gaps_over_5c": sum(1 for g in gaps if g > 0.05)}
+    if client is not None:
+        try:
+            out["fills"] = fill_check(conn, client)
+        except Exception as e:  # without fills no side is bet, but the snapshot and the paper log go on
+            conn.rollback()
+            log.warning("fill check: %s", e)
+            out["fills"] = {"error": str(e)[:200]}
     if log_signals:
         from .grading import log_picks
         out["paper_log"] = log_picks(conn, sources)
@@ -91,10 +100,71 @@ def current_prices(client, token_ids: list[str]) -> dict:
         return {t: v for t, v in pool.map(one, token_ids) if v}
 
 
-def is_real_market(bid, ask, volume_24h) -> bool:
-    """As dash.best_bets has it: a bid and an ask at most 5 cents apart, and $100 or more traded in 24 hours."""
-    return (bid is not None and ask is not None and bid > 0 and ask < 1 and ask - bid <= 0.05
-            and (volume_24h or 0) >= 100)
+def is_real_market(bid, ask, max_gap: float = MAX_FILL_GAP) -> bool:
+    """As dash.best_bets has it: a bid and an ask, the best ask within max_gap of the midpoint (so the side could
+    fill near the midpoint at all; the fill check then asks it of our whole stake)."""
+    return (bid is not None and ask is not None and 0 < bid <= ask < 1
+            and ask - (bid + ask) / 2 <= max_gap + 1e-9)
+
+
+def fill(asks: list[dict], stake_usd: float) -> tuple[float | None, float | None, float]:
+    """Buy stake_usd from an order book's asks, best price first: (average price paid, worst price reached, dollars
+    filled). Dollars filled falls short of the stake when the book runs out."""
+    levels = []
+    for a in asks or []:
+        try:
+            p, size = float(a["price"]), float(a["size"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if 0 < p < 1 and size > 0:
+            levels.append((p, size))
+    spent = shares = 0.0
+    worst = None
+    for p, size in sorted(levels):
+        take = min(size, (stake_usd - spent) / p)
+        spent += take * p
+        shares += take
+        worst = p
+        if spent >= stake_usd - 1e-6:
+            break
+    if shares <= 0:
+        return None, None, 0.0
+    return spent / shares, worst, spent
+
+
+def fill_check(conn, client) -> dict:
+    """Ask 3's fill check, for each side dash.best_bets shows with an edge at the best ask: read the side's CLOB
+    order book and buy the card's full stake from it (the most it bets on one side: max_bet_pct of the bankroll).
+    The card then prices the side at the average fill plus the fee, and bets it only if the whole stake fills
+    with its worst price within max_fill_gap_pts of the midpoint."""
+    prm = {r["key"]: r["value"] for r in conn.execute("SELECT key, value FROM model_params")}
+    stake = prm.get("bankroll", 10_000.0) * prm.get("max_bet_pct", 0.01)
+    tokens = [r["token_id"] for r in conn.execute("SELECT DISTINCT token_id FROM dash.best_bets")]
+    conn.commit()
+    if not tokens:
+        return {"checked": 0}
+
+    def one(token_id):
+        try:
+            return token_id, fill(client.book(token_id).get("asks") or [], stake)
+        except Exception as e:  # a side whose book can't be read isn't bet
+            log.warning("book %s: %s", token_id, e)
+            return token_id, None
+
+    with ThreadPoolExecutor(max_workers=config.WORKERS) as pool:
+        got = dict(pool.map(one, tokens))
+    at = datetime.now(timezone.utc)
+    rows = [(f[0], f[1], f[2], at, t) for t, f in got.items() if f is not None]
+    try:
+        with conn.cursor() as cur:
+            cur.executemany("UPDATE dash.sides_snap SET fill_price = %s, fill_worst = %s, fill_usd = %s, fill_at = %s"
+                            " WHERE token_id = %s", rows)
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    return {"checked": len(tokens), "read": len(rows), "stake": stake,
+            "full_stake_fills": sum(1 for r in rows if r[2] >= stake - 0.01)}
 
 
 def books(client, condition_ids: list[str]) -> dict:
