@@ -18,3 +18,13 @@ def conn():
     catalogue._sport_codes = None
     yield c
     c.close()
+
+
+@pytest.fixture(autouse=True)
+def archived(monkeypatch, tmp_path):
+    """Trims write their archive to a temp folder, and the uploads are recorded instead of sent."""
+    from sbmodel import archive, config
+    sent = []
+    monkeypatch.setattr(config, "ARCHIVE_DIR", str(tmp_path / "archive"))
+    monkeypatch.setattr(archive, "upload", lambda paths: sent.extend(paths))
+    return sent

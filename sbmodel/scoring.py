@@ -220,7 +220,10 @@ def score_all(conn, day: date | None = None) -> dict:
                   p.payout, p.settled, p.raw_clv, p.lag_price, p.lag_clv, m.sport, m.market_type
            FROM picks p JOIN sources s ON s.id = p.wallet_id JOIN tokens t ON t.id = p.token
            JOIN markets m ON m.condition_id = t.condition_id
-           WHERE p.buy_usdc >= %s""", (config.MIN_PICK_USDC,)).fetchall()
+           WHERE p.buy_usdc >= %s
+             -- the last LOOKBACK_DAYS only: older picks stay in the table until the nightly's retention drops them
+             AND (m.game_start IS NULL OR m.game_start >= now() - make_interval(days => %s))""",
+        (config.MIN_PICK_USDC, config.LOOKBACK_DAYS)).fetchall()
     by_wallet = defaultdict(list)
     for p in picks:
         by_wallet[p["wallet"]].append(p)

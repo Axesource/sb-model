@@ -49,14 +49,34 @@ tail's push counts half and a fade's `fade_weight` (0: the backtest found fades 
 rule is the price check: our chance beats the cost of our whole stake (its average fill from the live CLOB
 order book, plus the taker fee) by `min_edge_pts` (2), and the whole stake fills with its worst price within
 `max_fill_gap_pts` (2¢) of the mid. `dash.card` sizes the bets and the paper log grades them
-(`sbmodel/grading.py`). The settings are in the `model_params` table; the walk-forward backtest that set
-them is in `research/` (see `research/README.md`).
+(`sbmodel/grading.py`). The stake is a quarter Kelly from our chance at a smaller push, `kelly_push_scale` (0.5):
+in the replay, the edges at push 1 ran 1 to 2.5 points above the CLV the bets got after the fee, and the ones at
+0.5 matched it (`research/ask5.py`). The settings are in the `model_params` table; the walk-forward backtest that
+set them is in `research/` (see `research/README.md`).
+
+The shadow log (`card_shadow`) keeps every side the card shows with an edge at every run, bet or not, with the
+taker's price for the whole stake and the bid a resting buy would join; it is graded like the paper log, plus
+whether that resting buy would have filled. `dash.shadow_margins` shows what each margin (0 to 3 points) would
+have got, taking the stake or resting at the bid, so the margin can be set from live data.
+
+The order-book recorder (`supabase/functions/book-recorder`, set up by `sbmodel/books.sql`) saves the top 5
+levels of every watched side's order book each minute until its game starts, and every trade in those markets,
+to the private Storage bucket `books` (outside the database), for modelling resting-order fills. Runs are logged
+in `book_runs`; `book_storage` shows the space used by day.
 
 Other commands: `init-db`, `discover`, `sync`, `picks`, `score`, `report`, `validate`
 (phase 0 test: our P&L vs Polymarket's own on the same markets, for 20 wallets, should be within 2%),
 `dbstats` (table sizes and where the space goes), `prune` (drop props and markets nobody picked, then
 `VACUUM FULL`; run it if the database nears 500 MB), `sheetrows` (the Sources tab rows as JSON),
-`inspect --wallet 0x…` and `apispec` (debugging).
+`inspect --wallet 0x…` and `apispec` (debugging). Near the free plan's 500 MB, run `prune` and `cleanup` with
+`--no-compact`: `VACUUM FULL` needs room for a second copy of each table, and the plain vacuum frees the deleted
+rows' space for new ones instead.
+
+Each nightly ends with a plain vacuum. Scoring reads only the last `LOOKBACK_DAYS` (90) of games; with
+`RETAIN_DAYS` set (0, off, by default), the nightly also deletes games older than that many days, with their
+picks and price histories, keeping any market in the paper log. Every row that `cleanup`, `prune` or the
+retention deletes is first kept as a gzipped CSV (research/extract.py's columns) on the repository's `archive`
+release; if that upload fails, nothing is deleted (`sbmodel/archive.py`).
 
 ## How fast a tail's edge fades, and the fast trigger (paper only)
 

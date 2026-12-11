@@ -42,6 +42,8 @@ def main(argv=None):
                                         "cleanup", "export", "probe", "grade", "pregame"])
     ap.add_argument("--limit", type=int, default=None, help="max wallets / tokens this run")
     ap.add_argument("--skip-discover", action="store_true")
+    ap.add_argument("--no-compact", action="store_true",
+                    help="prune and cleanup: free deleted rows' space for reuse instead of rewriting the tables")
     ap.add_argument("--if-stale", action="store_true",
                     help="nightly only if none finished in the last 12 hours (the workflow's backup slots)")
     ap.add_argument("--wallet", action="append", default=[], help="wallet(s) for inspect, or the only ones to sync")
@@ -75,15 +77,15 @@ def main(argv=None):
         from .dashboard import refresh
         log.info("dashboard snapshot: %s", refresh(conn, client))  # the schema starts it empty
     if "prune" in cmds:
-        from .prune import compact, prune
+        from .prune import compact, prune, vacuum
         log.info("pruned: %s", prune(conn))
-        log.info("database after compacting: %.0f MB", compact(conn))
+        log.info("database afterwards: %.0f MB", vacuum(conn) if args.no_compact else compact(conn))
     if "export" in cmds:
         from .export import print_csv
         log.info("exported %d wallets", print_csv(conn))
     if "cleanup" in cmds:
         from .cleanup import remove_wallets
-        log.info("removed: %s", remove_wallets(conn))
+        log.info("removed: %s", remove_wallets(conn, compact=not args.no_compact))
     if "discover" in cmds or ("nightly" in cmds and not args.skip_discover):
         log.info("wallet lists: %s", discover.from_lists(conn))
         log.info("leaderboards: %d rows", discover.from_leaderboards(conn, client))
@@ -118,8 +120,13 @@ def main(argv=None):
         from .grading import snapshot
         log.info("pre-game facts taken for %d logged sides", snapshot(conn, sources))
     if cmds & {"nightly", "pregame", "grade"}:
-        from .grading import grade
+        from .grading import grade, grade_shadow
         log.info("grading: %s", grade(conn, client, sources))
+        try:
+            log.info("shadow log graded: %s", grade_shadow(conn, client))
+        except Exception:
+            conn.rollback()
+            log.exception("shadow log not graded this run")
     if "nightly" in cmds:
         sheets.push(conn)
         size = conn.execute("SELECT pg_database_size(current_database()) AS b").fetchone()["b"]
@@ -127,6 +134,15 @@ def main(argv=None):
             """SELECT (SELECT count(*) FROM sources) AS wallets, (SELECT count(*) FROM picks) AS pick_rows,
                       (SELECT count(*) FROM markets) AS markets""").fetchone()
         log.info("database: %.0f MB, %s", size / 1e6, dict(counts))
+        from .prune import expire, vacuum
+        if config.RETAIN_DAYS > 0:
+            try:
+                log.info("games over %d days old removed: %s", config.RETAIN_DAYS, expire(conn, config.RETAIN_DAYS))
+            except Exception:  # the archive upload failed, so nothing was deleted; tomorrow's run tries again
+                log.exception("retention skipped this run")
+        # The run rewrote many rows; free the old versions for reuse now, while nothing holds them (autovacuum during
+        # the run can't), so tomorrow's rows fill that space instead of growing the database.
+        vacuum(conn)
     if cmds & {"report", "nightly"}:
         conv = lambda v: float(v) if hasattr(v, "is_finite") else v  # noqa: E731
         for key, val in scoring.summary(conn).items():

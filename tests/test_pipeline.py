@@ -592,9 +592,23 @@ def test_best_bets_follow_the_plan(conn):
     assert not conn.execute("SELECT eligible FROM dash.best_bets WHERE token_id = 'tA'").fetchone()["eligible"]
     conn.execute("UPDATE dash.sides_snap SET fill_worst = 0.50 WHERE token_id = 'tA'")
 
-    # The card sizes it: a quarter Kelly of 1.8% is capped at 1% of $10,000. The Bruins are a watch.
+    # The stake is sized from our chance at the smaller push, kelly_push_scale (0.5, ask 5): the bet rule keeps
+    # push_scale (1).
+    assert j["s_raw"] == pytest.approx(s, abs=1e-4) and j["push_scale"] == 1 and j["kelly_push_scale"] == 0.5
+    p_kelly = 1 / (1 + math.exp(-0.5 * s))
+    kelly = (p_kelly - cost) / (1 - cost)
+    assert j["p_kelly"] == pytest.approx(p_kelly, abs=1e-4) and j["kelly"] == pytest.approx(kelly, abs=1e-5)
+    assert j["best_bid"] == 0.5 and j["fill"] == 0.5 and j["fee_rate"] == 0.05
+
+    # The card sizes it: a quarter Kelly at push 1 would be 1.8%, capped at 1% of $10,000; at push 0.5 it is
+    # 0.58%, $58. The Bruins are a watch.
+    conn.execute("UPDATE model_params SET value = 1 WHERE key = 'kelly_push_scale'")
+    assert conn.execute("SELECT stake FROM dash.card WHERE token_id = 'tA'").fetchone()["stake"] == 100
+    conn.execute("UPDATE model_params SET value = 0.5 WHERE key = 'kelly_push_scale'")
     card = {r["token_id"]: r for r in conn.execute("SELECT * FROM dash.card").fetchall()}
-    assert card["tA"]["stake"] == 100 and card["tA"]["status"] == "bet" and card["tA"]["mode"] == "paper"
+    stake = round(10000 * 0.25 * round(kelly, 5))
+    assert stake == 58
+    assert card["tA"]["stake"] == stake and card["tA"]["status"] == "bet" and card["tA"]["mode"] == "paper"
     assert card["nA"]["stake"] == 0 and card["nA"]["status"] == "watch"
     assert card["tA"]["market_pct"] == 50 and card["tA"]["model_pct"] == j["model_pct"]
 
@@ -603,12 +617,32 @@ def test_best_bets_follow_the_plan(conn):
     assert grading.log_picks(conn) == {"new": 3, "new_picks": 1, "upgraded": 0}
     assert grading.log_picks(conn) == {"new": 0, "new_picks": 0, "upgraded": 0}
     logged = {r["token_id"]: r for r in conn.execute("SELECT * FROM paper_picks").fetchall()}
-    assert logged["tA"]["is_pick"] and logged["tA"]["stake"] == 100 and logged["tA"]["mode"] == "paper"
+    assert logged["tA"]["is_pick"] and logged["tA"]["stake"] == stake and logged["tA"]["mode"] == "paper"
     assert not logged["nA"]["is_pick"] and logged["nA"]["stake"] == 0
     assert [d["name"] for d in logged["tA"]["drivers"]] == ["one", "three", "two", "four"]
     assert [d["side"] for d in logged["tA"]["drivers"]] == ["for", "for", "for", "against"]
     again = {r["token_id"]: r for r in conn.execute("SELECT * FROM dash.card").fetchall()}
-    assert again["tA"]["status"] == "bet logged" and again["tA"]["stake"] == 100
+    assert again["tA"]["status"] == "bet logged" and again["tA"]["stake"] == stake
+
+    # The shadow log takes every side with an edge at every run, bet or not, with the taker's price and the bid.
+    assert grading.log_shadow(conn) == 3
+    shadow = {r["token_id"]: r for r in conn.execute("SELECT * FROM card_shadow").fetchall()}
+    assert set(shadow) == {"tA", "nA", "qA"}
+    t = shadow["tA"]
+    assert t["eligible"] and t["fill_ok"] and t["bid"] == 0.5 and t["ask"] == 0.5 and t["fill"] == 0.5
+    assert t["cost"] == pytest.approx(cost, abs=1e-4) and t["edge_pts"] == j["edge_pts"]
+    assert t["p_model"] == pytest.approx(model, abs=1e-4) and t["p_kelly"] == pytest.approx(p_kelly, abs=1e-4)
+    assert t["s_raw"] == pytest.approx(s, abs=1e-4) and t["push_scale"] == 1 and t["kelly_push_scale"] == 0.5
+    assert t["min_edge_pts"] == 2 and t["tails_for"] == 2 and t["condition_id"] == "m" and t["sport"] == "nhl"
+    assert t["game_start"] == soon and t["close_price"] is None and t["graded_at"] is None
+    assert not shadow["nA"]["eligible"] and shadow["nA"]["fill_ok"] and 0 < shadow["nA"]["edge_pts"] < 2
+    assert shadow["qA"]["fill"] == 0.53 and shadow["qA"]["bid"] == 0.50 and not shadow["qA"]["fill_ok"]
+    # A later run logs them again; a side whose game has started isn't logged.
+    conn.execute("UPDATE dash.positions_snap SET game_start_ts = now() - interval '1 minute'"
+                 " WHERE condition_id = 'n'")
+    conn.commit()
+    assert grading.log_shadow(conn) == 2
+    assert conn.execute("SELECT count(*) AS n FROM card_shadow").fetchone()["n"] == 5
 
     # With fades at the live weight, 0, the fade on the Kings no longer pushes the Jets.
     conn.execute("UPDATE model_params SET value = 0 WHERE key = 'fade_weight'")
@@ -768,9 +802,11 @@ def test_cleanup_removes_bots_hedgers_and_idle_wallets(conn):
     conn.commit()
 
     out = cleanup.remove_wallets(conn, compact=False)
+    assert out["database_mb"] > 0  # vacuumed in place, not rewritten
     left = {r["wallet"] for r in conn.execute("SELECT wallet FROM sources")}
     assert left == {"0xthinboard", "0xtail", "0xthin20", "0xnew"}
     assert out["removed"] == 4 and out["left"] == 4 and out["picks_deleted"] == 2
+    assert out["archived"]["picks"] == 2 and out["archived"]["sources"] == 4  # kept before they went
     assert out["by_reason"] == {"bot": 1, "bot or hedger": 1, "low activity": 1, "no bets that count": 1}
     reasons = {r["wallet"]: r["reason"] for r in conn.execute("SELECT wallet, reason FROM removed_wallets")}
     assert reasons["0xmm"] == "bot or hedger: market_maker"
@@ -931,3 +967,68 @@ def test_lighter_tails_count_half(conn):
     # Half of 2 points x conviction 2 = 2 points, 0.08 in log-odds; a full tail would hit the 0.15 cap.
     assert r["token_id"] == "lA" and r["model_pct"] == pytest.approx(100 / (1 + math.exp(-0.08)), abs=0.05)
     assert r["tails_for"] == 0 and r["backed_by"] == "seven (lighter)"
+
+
+def _game_with_a_pick(conn, wid, cid, age_days, settled=True):
+    conn.execute("""INSERT INTO markets (condition_id, sport, market_type, game_start, closed)
+                    VALUES (%s, 'nba', 'moneyline', now() - make_interval(days => %s), true)""", (cid, age_days))
+    tid = conn.execute("INSERT INTO tokens (token_id, condition_id, outcome_index) VALUES (%s, %s, 0) RETURNING id",
+                       (cid + "a", cid)).fetchone()["id"]
+    conn.execute("""INSERT INTO picks (wallet_id, token, first_at, last_at, buy_shares, buy_usdc, avg_price, close_price,
+                                       raw_clv, lag_price, lag_clv, payout, pnl, settled)
+                    VALUES (%s, %s, 1, 1, 200, 100, 0.5, 0.55, 5, 0.52, 3, 1, 100, %s)""", (wid, tid, settled))
+    conn.execute("INSERT INTO price_fetches (token, window_start, window_end, n_points) VALUES (%s, 0, 1, 5)", (tid,))
+    return tid
+
+
+def test_scoring_reads_only_the_last_90_days(conn, monkeypatch):
+    monkeypatch.setattr(config, "MIN_SETTLED", 1)
+    wid = conn.execute("INSERT INTO sources (wallet) VALUES ('0xw') RETURNING id").fetchone()["id"]
+    _game_with_a_pick(conn, wid, "0xold", 120)
+    _game_with_a_pick(conn, wid, "0xnew", 10)
+    conn.commit()
+    scoring.score_all(conn)
+    assert conn.execute("SELECT n_settled FROM scores WHERE wallet = '0xw'").fetchone()["n_settled"] == 1
+
+
+def _rows(path):
+    import csv
+    import gzip
+    with gzip.open(path, "rt") as f:
+        return list(csv.DictReader(f))
+
+
+def test_retention_drops_old_games_but_keeps_the_paper_log(conn, archived):
+    from sbmodel import prune
+    wid = conn.execute("INSERT INTO sources (wallet) VALUES ('0xw') RETURNING id").fetchone()["id"]
+    for cid, age in (("0xold", 120), ("0xlogged", 120), ("0xnew", 10)):
+        _game_with_a_pick(conn, wid, cid, age)
+    conn.execute("""INSERT INTO paper_picks (token_id, condition_id, game_start, is_pick, mode, price, cost, p_model)
+                    VALUES ('0xloggeda', '0xlogged', now() - interval '120 days', true, 'paper', 0.5, 0.51, 0.55)""")
+    conn.commit()
+    assert prune.expire(conn, 100) == {"picks": 1, "price_fetches": 1, "tokens": 1, "markets": 1}
+    assert {r["condition_id"] for r in conn.execute("SELECT condition_id FROM markets")} == {"0xlogged", "0xnew"}
+    assert conn.execute("SELECT count(*) AS n FROM picks").fetchone()["n"] == 2
+    # What went is in the archive, in the research extract's columns, and was uploaded before the delete.
+    files = {p.name.split("-retention-")[1]: p for p in archived}
+    assert sorted(files) == ["markets.csv.gz", "picks.csv.gz", "price_fetches.csv.gz", "tokens.csv.gz"]
+    assert [r["condition_id"] for r in _rows(files["markets.csv.gz"])] == ["0xold"]
+    pick = _rows(files["picks.csv.gz"])[0]
+    assert pick["wallet_id"] == str(wid) and pick["settled"] == "t" and float(pick["buy_usdc"]) == 100
+    assert prune.expire(conn, 100) == {"picks": 0, "price_fetches": 0, "tokens": 0, "markets": 0}
+    assert len(archived) == 4  # nothing to delete, nothing uploaded
+
+
+def test_nothing_is_deleted_when_the_archive_upload_fails(conn, monkeypatch):
+    from sbmodel import archive, prune
+
+    def down(paths):
+        raise RuntimeError("GitHub is down")
+    monkeypatch.setattr(archive, "upload", down)
+    wid = conn.execute("INSERT INTO sources (wallet) VALUES ('0xw') RETURNING id").fetchone()["id"]
+    _game_with_a_pick(conn, wid, "0xold", 120)
+    conn.commit()
+    with pytest.raises(RuntimeError):
+        prune.expire(conn, 100)
+    assert conn.execute("SELECT count(*) AS n FROM picks").fetchone()["n"] == 1
+    assert conn.execute("SELECT count(*) AS n FROM markets").fetchone()["n"] == 1
