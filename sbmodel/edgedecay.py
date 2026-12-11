@@ -1,5 +1,5 @@
 """How fast a tail's edge fades: for every pre-game buy by a tail or lighter tail in the last 90 days, the market
-price just before the trade, then +2, +5, +10 and +30 minutes, +2 hours, at our next nightly run (10:00 UTC, 5 AM
+price just before the trade, then +2, +5, +10 and +30 minutes, +2 hours, at our next nightly run (10:17 UTC, 5:17 AM
 Toronto), at the first run of the full schedule (the nightly and the pre-game runs) and at the pre-game close.
 Read-only: nothing is written to the database.
 
@@ -144,10 +144,11 @@ def probe2(conn, client: PolymarketClient) -> None:
 
 # ---- measurement ---------------------------------------------------------------------------------------------
 
-RUN_HOUR_UTC = 10          # the nightly's cron: 10:00 UTC, 5 AM in Toronto in winter
-# Every run that refreshes the card (nightly.yml since Dec 11): the nightly, then pre-game runs at 11 AM, 4 PM, 6:30 PM
-# and 8:30 PM Toronto. Seconds after midnight UTC.
-SCHED_UTC = (10 * 3600, 16 * 3600, 21 * 3600, 23 * 3600 + 1800, 1 * 3600 + 1800)
+RUN_UTC = 10 * 3600 + 17 * 60   # the nightly's cron: 10:17 UTC, 5:17 AM in Toronto in winter (seconds after midnight)
+# Every run that refreshes the card (nightly.yml since Dec 11): the nightly, then pre-game runs at about 11 AM, 4 PM,
+# 6:30 PM and 8:30 PM Toronto. Seconds after midnight UTC. The card goes out when a run finishes, a few minutes later
+# for a pre-game run and hours later for the nightly, so the prices "at the run" flatter the card.
+SCHED_UTC = (RUN_UTC, 16 * 3600 + 7 * 60, 21 * 3600 + 7 * 60, 23 * 3600 + 37 * 60, 1 * 3600 + 37 * 60)
 CARD_HOURS = 36            # the card lists games starting in the next 36 hours
 FINE_DAYS = 6.8            # Polymarket keeps 1-minute prices about 7 days,
 COARSE_DAYS = 60.0         # 5-minute prices about 61 days, and 30-minute prices before that
@@ -157,9 +158,9 @@ HOUR_BINS = ((0, 1, "<1h"), (1, 3, "1-3h"), (3, 12, "3-12h"), (12, 36, "12-36h")
 
 
 def next_run(ts: int) -> int:
-    """The first nightly run (10:00 UTC) strictly after ts."""
+    """The first nightly run (10:17 UTC) strictly after ts."""
     day = ts - ts % 86400
-    run = day + RUN_HOUR_UTC * 3600
+    run = day + RUN_UTC
     return run if run > ts else run + 86400
 
 

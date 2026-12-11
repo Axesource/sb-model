@@ -48,7 +48,7 @@ Other commands: `init-db`, `discover`, `sync`, `picks`, `score`, `report`, `vali
 
 `python -m sbmodel.edgedecay measure` (workflow `edge`, run by pushing to its branch) takes every pre-game buy by
 a tail or lighter tail in the last 90 days and records the market price just before the trade, then +2, +5, +10
-and +30 minutes, +2 hours, at the next nightly run (10:00 UTC), at the first nightly whose card lists the game (the
+and +30 minutes, +2 hours, at the next nightly run (10:17 UTC), at the first nightly whose card lists the game (the
 card holds games starting in the next 36 hours), at the first run of the full schedule (the nightly and the four
 pre-game runs) that lists it, and at the pre-game close. It writes nothing to the database; the rows go to
 `out/edge_trades.csv.gz` and the log. Polymarket keeps 1-minute prices for about 7 days, 5-minute prices for about
