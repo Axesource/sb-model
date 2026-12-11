@@ -619,3 +619,11 @@ def test_leaderboard_profit_is_kept(conn, monkeypatch):
     rows = {r["wallet"]: r for r in conn.execute("SELECT wallet, name, lb_pnl, lb_vol FROM sources")}
     assert rows["0xaaa"]["lb_pnl"] == 1500000.5 and rows["0xaaa"]["lb_vol"] == 9e7 and rows["0xaaa"]["name"] == "big"
     assert rows["0xbbb"]["lb_pnl"] == 600000 and rows["0xbbb"]["lb_vol"] is None
+
+
+def test_sync_only_named_wallets(conn):
+    conn.execute("INSERT INTO sources (wallet) VALUES ('0xone'), ('0xtwo'), ('0xthree')")
+    conn.commit()
+    assert sync.sync_all(conn, FakeClient(), only=["0xtwo"])["wallets"] == 1
+    synced = [r["wallet"] for r in conn.execute("SELECT wallet FROM sources WHERE last_sync_at IS NOT NULL")]
+    assert synced == ["0xtwo"]

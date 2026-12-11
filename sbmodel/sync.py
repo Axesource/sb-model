@@ -323,12 +323,15 @@ def store_wallet(conn, wallet: str, wallet_id: int, rows: list[dict], capped: bo
     return len(use)
 
 
-def sync_all(conn, client: PolymarketClient, limit: int | None = None, deadline: float | None = None) -> dict:
+def sync_all(conn, client: PolymarketClient, limit: int | None = None, deadline: float | None = None,
+             only: list[str] | None = None) -> dict:
+    """Read every active wallet's new trades, or only the wallets named in only."""
     floor = int(time.time()) - config.LOOKBACK_DAYS * 86400
     wallets = conn.execute(
         """SELECT wallet, id, heavy, GREATEST(last_synced_ts, %s) AS since, last_synced_ts = 0 AS first_read
-           FROM sources WHERE active
-           ORDER BY last_sync_at NULLS FIRST, wallet LIMIT %s""", (floor, limit or 1_000_000)).fetchall()
+           FROM sources WHERE active AND (%s::text[] IS NULL OR wallet = ANY(%s::text[]))
+           ORDER BY last_sync_at NULLS FIRST, wallet LIMIT %s""",
+        (floor, only, only, limit or 1_000_000)).fetchall()
     stats = {"wallets": 0, "fills": 0, "capped": 0, "heavy": 0, "held_back": 0}
     full = [database_mb(conn) >= config.DB_STOP_NEW_MB]
     claims = MarketClaims({r["condition_id"] for r in conn.execute("SELECT condition_id FROM markets")})

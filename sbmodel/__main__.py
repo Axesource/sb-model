@@ -33,7 +33,7 @@ def main(argv=None):
                                         "validate", "dbstats", "inspect", "apispec", "sheetrows", "prune", "dash"])
     ap.add_argument("--limit", type=int, default=None, help="max wallets / tokens this run")
     ap.add_argument("--skip-discover", action="store_true")
-    ap.add_argument("--wallet", action="append", default=[], help="wallet(s) for inspect")
+    ap.add_argument("--wallet", action="append", default=[], help="wallet(s) for inspect, or the only ones to sync")
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -55,7 +55,8 @@ def main(argv=None):
         log.info("leaderboards: %d rows", discover.from_leaderboards(conn, client))
         log.info("big games: %d wallets", discover.from_big_games(conn, client))
     if cmds & {"sync", "nightly"}:
-        log.info("sync: %s", sync.sync_all(conn, client, limit=args.limit, deadline=deadline))
+        only = [w.lower() for w in args.wallet] or None  # --wallet: read just these wallets
+        log.info("sync: %s", sync.sync_all(conn, client, limit=args.limit, deadline=deadline, only=only))
     if cmds & {"picks", "nightly"}:
         log.info("refreshed %d unsettled markets", catalogue.refresh_unsettled(conn, client))
         log.info("picks settled: %d", picks.settle_picks(conn))
