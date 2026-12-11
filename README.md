@@ -44,7 +44,8 @@ sport by its number of bets there), and the card uses the rating for the game's 
 ## The card and the bet rule (paper only)
 
 `dash.best_bets` scores both sides of every market the tails, lighter tails and fades hold in the next 36
-hours: our chance = the Polymarket mid moved in log-odds by their summed pushes (times `push_scale`). The bet
+hours: our chance = the Polymarket mid moved in log-odds by their summed pushes (times `push_scale`). A lighter
+tail's push counts half and a fade's `fade_weight` (0: the backtest found fades added nothing to the tails). The bet
 rule is the price check: our chance beats the cost of our whole stake (its average fill from the live CLOB
 order book, plus the taker fee) by `min_edge_pts` (2), and the whole stake fills with its worst price within
 `max_fill_gap_pts` (2¢) of the mid. `dash.card` sizes the bets and the paper log grades them

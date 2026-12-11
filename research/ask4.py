@@ -243,6 +243,12 @@ def main():
         "roi_all_sides": round(float(np.nanmean(s["profit"])), 4)}
     res["with_fades_vs_without"] = compare(w.get("no_fades" + suffix, {**base, "fade_weight": 0.0}), cur)
     log("fades", json.dumps(res["fades_on_their_own"]), json.dumps(res["with_fades_vs_without"]["all_90"]))
+    # The ask: if fades add nothing, their weight goes to 0. They add something only if the card with them beats the
+    # card without them by the same bar as the changes above.
+    fv = res["with_fades_vs_without"]["all_90"]["line_move"]
+    if not (fv["diff"] > 0 and fv["share_B_better"] >= 0.84):
+        base = {**base, "fade_weight": 0.0}
+    res["fade_weight"] = base.get("fade_weight", 0.5)
     res["final_params"] = {k: (bool(v) if k == "groups" else v) for k, v in base.items()}
     RES.mkdir(exist_ok=True)
     (RES / "ask4_paired.json").write_text(json.dumps(res, indent=1, default=str))

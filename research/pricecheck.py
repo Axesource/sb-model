@@ -80,10 +80,10 @@ def run_rule(cards: pd.DataFrame, margin_pts: float, max_fill_gap: float = 0.02,
 
 
 def main():
-    """The price check on the final model's walk-forward card (60/40, ratings per sport): the push size fitted at
-    each run on the results so far, the rule at several margins (all 90 days and each half), and calibration.
-    The first version of this ran on a 90/10 card; research/results/ask3_split60_one_rating.json is the 60/40 card
-    with one rating per wallet."""
+    """The price check on the final model's walk-forward card (60/40, ratings per sport, fades weighted 0): the push
+    size fitted at each run on the results so far, the rule at several margins (all 90 days and each half), and
+    calibration. research/results/ask3_with_fades.json is the same card with fades at half weight, and
+    ask3_split60_one_rating.json the 60/40 card with one rating per wallet."""
     import json
 
     from .card import first_bets
@@ -93,7 +93,7 @@ def main():
     from .wf import FINAL
 
     res = Path(__file__).resolve().parent / "results"
-    cards = Walks().get("w06_sport", FINAL)
+    cards = Walks().get("no_fades_w06_sport", FINAL)
     out = {}
     for target in ("outcome", "close"):
         c = walk_beta(cards, target)
@@ -123,6 +123,25 @@ def main():
                 out[f"outcome_edge{int(m)}_calibration"] = calibration(b).reset_index().astype(str).to_dict("records")
             b0 = run_rule(c, 0.0)
             out["outcome_edge0_by_sport"] = by(b0.assign(sport_g=b0["sport"].map(sport_group)), "sport_g")
+    # The rule as it runs live: the push size fixed at push_scale = 1 (the fits above are consistent with 1), on the
+    # same runs as the fitted rule (those with 200+ settled sides before them).
+    c = walk_beta(cards, "outcome")
+    c["p_fit"] = 1 / (1 + np.exp(-(logit(c["mid"]) + c["S"])))
+    rules = {}
+    for m in (0.0, 0.5, 1.0, 1.5, 2.0, 3.0):
+        b = run_rule(c, m)
+        rules[f"edge_{m}pt"] = summary(b)
+        rules[f"edge_{m}pt_days_1_60"] = summary(b[b["T"] < SPLIT])
+        rules[f"edge_{m}pt_days_61_90"] = summary(b[b["T"] >= SPLIT])
+    out["rules_live_scale_1"] = rules
+    allc = c[c["beta"].notna()].sort_values("T").drop_duplicates(["condition_id", "outcome_index"], keep="first")
+    out["live_scale_1_calibration_all_sides"] = calibration(allc[allc["p_fit"] >= 0.5]).reset_index().astype(
+        str).to_dict("records")
+    for m in (0.0, 2.0):
+        out[f"live_scale_1_edge{int(m)}_calibration"] = calibration(run_rule(c, m)).reset_index().astype(
+            str).to_dict("records")
+    b2 = run_rule(c, 2.0)
+    out["live_scale_1_edge2_by_sport"] = by(b2.assign(sport_g=b2["sport"].map(sport_group)), "sport_g")
     (res / "ask3.json").write_text(json.dumps(out, indent=1, default=str))
 
 

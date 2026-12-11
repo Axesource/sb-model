@@ -28,8 +28,8 @@ Read-only research behind the live model's settings (Dec 2026). Nothing here wri
 | `pricecheck.py` | Ask 3: the price check's push size and margin, and the calibration table | `results/ask3.json` |
 | `ask4.py` | Ask 4: five rating changes, one at a time | `results/ask4_paired.json` |
 
-`results/ask4_split90_days61_90.json` and `results/ask3_split60_one_rating.json` are earlier passes, kept for the
-record; the module docstrings say what superseded them.
+`results/ask4_split90_days61_90.json`, `results/ask3_split60_one_rating.json` and `results/ask3_with_fades.json`
+are earlier passes, kept for the record; the module docstrings say what superseded them.
 
 ## Run it
 

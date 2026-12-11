@@ -33,8 +33,9 @@ DEFAULT = dict(
     life="adjusted",          # none | live (current leaderboard numbers: look-ahead) | adjusted (future tracked P&L removed)
     clv_source="backfill",    # backfill (5-min / hourly history) | db (live table, ~29% coverage)
 )
-# The model the backtest left live: the 60/40 split kept (research/paired.py) and ratings per sport (ask 4.2).
-FINAL = {**DEFAULT, "per_sport": True}
+# The model the backtest left live: the 60/40 split kept (research/paired.py), ratings per sport (ask 4.2) and fades
+# weighted 0, since they added nothing to the tails (research/ask4.py).
+FINAL = {**DEFAULT, "per_sport": True, "fade_weight": 0.0}
 
 
 def _csv(name):

@@ -196,6 +196,7 @@ INSERT INTO model_params (key, value, note) VALUES
     ('push_scale', 1, 'multiplies the sharp money''s summed shift on the card; fitted by the backtest''s walk-forward'),
     ('min_edge_pts', 2, 'the bet rule''s margin: our chance beats the cost of the full stake (fill plus fee) by this, in points'),
     ('max_fill_gap_pts', 2, 'the fill check: the full stake must fill with its worst price this close to the midpoint, in points'),
+    ('fade_weight', 0, 'how much a fade''s push counts on the card (a tail''s counts 1, a lighter tail''s 0.5); 0 since the backtest found fades added nothing to the tails (ask 4.5)'),
     ('bankroll', 10000, 'dollars'),
     ('kelly_fraction', 0.25, 'share of full Kelly staked'),
     ('max_bet_pct', 0.01, 'most on one bet, as a share of the bankroll'),
@@ -205,7 +206,7 @@ INSERT INTO model_params (key, value, note) VALUES
     ('pause_picks', 100, 'live betting pauses while CLV over this many latest graded picks is below zero')
 ON CONFLICT (key) DO NOTHING;
 -- Ask 3, once: the bet rule moves from "confidence 50" to the price check, with the margin from the backtest's
--- walk-forward (90 days, research/results/ask3.json; the push scale it fitted, 0.92 ± 0.34, leaves 1 as it is).
+-- walk-forward (90 days, research/results/ask3.json; the push scale it fitted, 1.20 ± 0.44, leaves 1 as it is).
 -- Only the row made before then is changed, so a later review's value stays.
 UPDATE model_params SET note = 'multiplies the sharp money''s summed shift on the card; fitted by the backtest''s walk-forward'
 WHERE key = 'push_scale' AND updated_at < timestamptz '2026-12-11 08:00+00';
@@ -434,8 +435,9 @@ ORDER BY game_start, event_title, question, outcome;
 --   push      each wallet's rating in the game's sport, in points (a tail's blends its closing-line edge with its
 --             results, starting from its lifetime record, then moved toward its record in the sport; a fade's is its
 --             closing-line edge alone, negative), less any move the price has already made its way since the wallet
---             bought, times conviction (stake / its median, at most 3). Fades and lighter tails (lifetime winners
---             down over the 90 days) count half. A push on the other side of the market counts against this one.
+--             bought, times conviction (stake / its median, at most 3). Lighter tails (lifetime winners down over the
+--             90 days) count half; fades count fade_weight (model_params), 0 since the backtest found they added
+--             nothing to the tails (ask 4.5). A push on the other side of the market counts against this one.
 --   model     the fair price is the midpoint; logit(model) = logit(midpoint) + push_scale × the summed pushes in
 --             log-odds at the midpoint (each wallet within ±0.15; the scaled sum within ±0.35). push_scale
 --             (model_params) is the size of the adjustment, fitted on the walk-forward's results.
@@ -457,6 +459,7 @@ WITH prm AS (
     SELECT coalesce(max(value) FILTER (WHERE key = 'push_scale'), 1) AS push_scale,
            coalesce(max(value) FILTER (WHERE key = 'min_edge_pts'), 2) AS min_edge_pts,
            coalesce(max(value) FILTER (WHERE key = 'max_fill_gap_pts'), 2) AS max_fill_gap_pts,
+           coalesce(max(value) FILTER (WHERE key = 'fade_weight'), 0) AS fade_weight,
            coalesce(max(value) FILTER (WHERE key = 'bankroll'), 10000)
              * coalesce(max(value) FILTER (WHERE key = 'max_bet_pct'), 0.01) AS full_stake
     FROM model_params
@@ -478,7 +481,7 @@ pushed AS (
     SELECT pos.*,
            sign(rating)
              * greatest(0, abs(rating) - greatest(0, sign(rating) * 100 * (own_price - avg_price)))
-             * CASE WHEN role IN ('fade', 'light_tail') THEN 0.5 ELSE 1 END
+             * CASE role WHEN 'fade' THEN (SELECT fade_weight FROM prm) WHEN 'light_tail' THEN 0.5 ELSE 1 END
              * least(3, coalesce(stake / nullif(median_stake, 0), 1)) AS push
     FROM pos
 ),

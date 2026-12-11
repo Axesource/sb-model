@@ -506,6 +506,8 @@ def _card_positions(conn, rows):
 
 def test_best_bets_follow_the_plan(conn):
     import math
+    # The plan counted a fade at half weight; the live weight is 0 (the backtest's ask 4.5), checked at the end.
+    conn.execute("UPDATE model_params SET value = 0.5 WHERE key = 'fade_weight'")
     soon = conn.execute("SELECT now() + interval '10 hours' AS t").fetchone()["t"]
     game = {"game_start_ts": soon, "event_title": "Kings vs. Jets", "question": "Kings vs. Jets", "condition_id": "m"}
     other = {"game_start_ts": soon, "event_title": "Bruins vs. Leafs", "question": "Bruins vs. Leafs",
@@ -607,6 +609,12 @@ def test_best_bets_follow_the_plan(conn):
     assert [d["side"] for d in logged["tA"]["drivers"]] == ["for", "for", "for", "against"]
     again = {r["token_id"]: r for r in conn.execute("SELECT * FROM dash.card").fetchall()}
     assert again["tA"]["status"] == "bet logged" and again["tA"]["stake"] == 100
+
+    # With fades at the live weight, 0, the fade on the Kings no longer pushes the Jets.
+    conn.execute("UPDATE model_params SET value = 0 WHERE key = 'fade_weight'")
+    j0 = conn.execute("SELECT * FROM dash.best_bets WHERE token_id = 'tA'").fetchone()
+    assert j0["shift"] == pytest.approx(0.15 + 0.005 / 0.25, abs=1e-4)
+    assert j0["backed_by"] == "one, three" and j0["fades_other_side"] == 0 and j0["eligible"]
 
 
 def test_books_mirror_the_second_outcome():
