@@ -1,0 +1,2724 @@
+{
+ "main": {
+  "all": {
+   "markets": 14823,
+   "avg_push_pts": 0.773,
+   "avg_line_move_pts": 0.744,
+   "avg_line_move_se": 0.088,
+   "move_per_point_of_push": 0.587,
+   "move_per_point_se": 0.105,
+   "win_minus_mid_pts": 0.818,
+   "win_minus_mid_se": 0.374,
+   "outcome_beta": 1.038,
+   "outcome_beta_se": 0.345,
+   "avg_cost_over_mid_pts": 2.105,
+   "roi_all_at_ask_plus_fee": -0.0426,
+   "roi_se": 0.0105,
+   "by_push_quartile": {
+    "weakest": {
+     "markets": 3706,
+     "avg_push_pts": 0.06,
+     "line_move_pts": 0.18,
+     "line_move_se": 0.15,
+     "win_minus_mid_pts": -0.08,
+     "roi_at_ask_plus_fee": -0.0607,
+     "roi_se": 0.0198
+    },
+    "q2": {
+     "markets": 3706,
+     "avg_push_pts": 0.29,
+     "line_move_pts": 0.76,
+     "line_move_se": 0.16,
+     "win_minus_mid_pts": 1.23,
+     "roi_at_ask_plus_fee": -0.0348,
+     "roi_se": 0.0198
+    },
+    "q3": {
+     "markets": 3705,
+     "avg_push_pts": 0.77,
+     "line_move_pts": 1.17,
+     "line_move_se": 0.18,
+     "win_minus_mid_pts": 0.18,
+     "roi_at_ask_plus_fee": -0.0536,
+     "roi_se": 0.0201
+    },
+    "strongest": {
+     "markets": 3706,
+     "avg_push_pts": 1.97,
+     "line_move_pts": 0.87,
+     "line_move_se": 0.21,
+     "win_minus_mid_pts": 1.95,
+     "roi_at_ask_plus_fee": -0.0211,
+     "roi_se": 0.0239
+    }
+   }
+  },
+  "days_1_60": {
+   "markets": 7417,
+   "avg_push_pts": 0.869,
+   "avg_line_move_pts": 0.447,
+   "avg_line_move_se": 0.126,
+   "move_per_point_of_push": 0.385,
+   "move_per_point_se": 0.138,
+   "win_minus_mid_pts": 0.394,
+   "win_minus_mid_se": 0.528,
+   "outcome_beta": 0.693,
+   "outcome_beta_se": 0.447,
+   "avg_cost_over_mid_pts": 2.036,
+   "roi_all_at_ask_plus_fee": -0.0575,
+   "roi_se": 0.0146,
+   "by_push_quartile": {
+    "weakest": {
+     "markets": 1855,
+     "avg_push_pts": 0.08,
+     "line_move_pts": -0.22,
+     "line_move_se": 0.24,
+     "win_minus_mid_pts": 0.73,
+     "roi_at_ask_plus_fee": -0.0469,
+     "roi_se": 0.0254
+    },
+    "q2": {
+     "markets": 1854,
+     "avg_push_pts": 0.37,
+     "line_move_pts": 0.74,
+     "line_move_se": 0.26,
+     "win_minus_mid_pts": -0.74,
+     "roi_at_ask_plus_fee": -0.0699,
+     "roi_se": 0.027
+    },
+    "q3": {
+     "markets": 1854,
+     "avg_push_pts": 0.87,
+     "line_move_pts": 0.71,
+     "line_move_se": 0.24,
+     "win_minus_mid_pts": -0.25,
+     "roi_at_ask_plus_fee": -0.0712,
+     "roi_se": 0.0296
+    },
+    "strongest": {
+     "markets": 1854,
+     "avg_push_pts": 2.16,
+     "line_move_pts": 0.55,
+     "line_move_se": 0.27,
+     "win_minus_mid_pts": 1.95,
+     "roi_at_ask_plus_fee": -0.0422,
+     "roi_se": 0.0339
+    }
+   }
+  },
+  "days_61_90": {
+   "markets": 7406,
+   "avg_push_pts": 0.677,
+   "avg_line_move_pts": 1.042,
+   "avg_line_move_se": 0.123,
+   "move_per_point_of_push": 0.901,
+   "move_per_point_se": 0.158,
+   "win_minus_mid_pts": 1.249,
+   "win_minus_mid_se": 0.531,
+   "outcome_beta": 1.571,
+   "outcome_beta_se": 0.545,
+   "avg_cost_over_mid_pts": 2.173,
+   "roi_all_at_ask_plus_fee": -0.0275,
+   "roi_se": 0.0151,
+   "by_push_quartile": {
+    "weakest": {
+     "markets": 1852,
+     "avg_push_pts": 0.05,
+     "line_move_pts": 0.4,
+     "line_move_se": 0.19,
+     "win_minus_mid_pts": 0.15,
+     "roi_at_ask_plus_fee": -0.0579,
+     "roi_se": 0.0281
+    },
+    "q2": {
+     "markets": 1851,
+     "avg_push_pts": 0.23,
+     "line_move_pts": 1.01,
+     "line_move_se": 0.19,
+     "win_minus_mid_pts": 1.32,
+     "roi_at_ask_plus_fee": -0.0237,
+     "roi_se": 0.0317
+    },
+    "q3": {
+     "markets": 1851,
+     "avg_push_pts": 0.65,
+     "line_move_pts": 1.5,
+     "line_move_se": 0.25,
+     "win_minus_mid_pts": 1.1,
+     "roi_at_ask_plus_fee": -0.0381,
+     "roi_se": 0.0277
+    },
+    "strongest": {
+     "markets": 1852,
+     "avg_push_pts": 1.77,
+     "line_move_pts": 1.26,
+     "line_move_se": 0.33,
+     "win_minus_mid_pts": 2.29,
+     "roi_at_ask_plus_fee": 0.0096,
+     "roi_se": 0.033
+    }
+   }
+  },
+  "tails_for_1plus": {
+   "markets": 6687,
+   "avg_push_pts": 1.046,
+   "avg_line_move_pts": 1.017,
+   "avg_line_move_se": 0.142,
+   "move_per_point_of_push": 0.616,
+   "move_per_point_se": 0.121,
+   "win_minus_mid_pts": 1.7,
+   "win_minus_mid_se": 0.559,
+   "outcome_beta": 1.373,
+   "outcome_beta_se": 0.423,
+   "avg_cost_over_mid_pts": 2.068,
+   "roi_all_at_ask_plus_fee": -0.018,
+   "roi_se": 0.0152,
+   "by_push_quartile": {
+    "weakest": {
+     "markets": 1672,
+     "avg_push_pts": 0.11,
+     "line_move_pts": 0.58,
+     "line_move_se": 0.22,
+     "win_minus_mid_pts": 0.11,
+     "roi_at_ask_plus_fee": -0.0381,
+     "roi_se": 0.0315
+    },
+    "q2": {
+     "markets": 1672,
+     "avg_push_pts": 0.45,
+     "line_move_pts": 1.15,
+     "line_move_se": 0.28,
+     "win_minus_mid_pts": 2.39,
+     "roi_at_ask_plus_fee": -0.0277,
+     "roi_se": 0.0272
+    },
+    "q3": {
+     "markets": 1671,
+     "avg_push_pts": 1.25,
+     "line_move_pts": 0.98,
+     "line_move_se": 0.32,
+     "win_minus_mid_pts": 0.42,
+     "roi_at_ask_plus_fee": -0.0374,
+     "roi_se": 0.028
+    },
+    "strongest": {
+     "markets": 1672,
+     "avg_push_pts": 2.38,
+     "line_move_pts": 1.36,
+     "line_move_se": 0.31,
+     "win_minus_mid_pts": 3.69,
+     "roi_at_ask_plus_fee": 0.0312,
+     "roi_se": 0.0346
+    }
+   }
+  },
+  "by_sport": {
+   "atp": {
+    "markets": 1044,
+    "avg_push_pts": 1.126,
+    "avg_line_move_pts": 0.414,
+    "avg_line_move_se": 0.374,
+    "win_minus_mid_pts": 2.276,
+    "win_minus_mid_se": 1.412,
+    "roi_all_at_ask_plus_fee": -0.0235,
+    "roi_se": 0.0349
+   },
+   "bun": {
+    "markets": 211,
+    "avg_push_pts": 0.672,
+    "avg_line_move_pts": 0.083,
+    "avg_line_move_se": 0.151,
+    "win_minus_mid_pts": -2.256,
+    "win_minus_mid_se": 3.046,
+    "roi_all_at_ask_plus_fee": 0.0626,
+    "roi_se": 0.1593
+   },
+   "cbb": {
+    "markets": 379,
+    "avg_push_pts": 0.471,
+    "avg_line_move_pts": 1.473,
+    "avg_line_move_se": 0.465,
+    "win_minus_mid_pts": -2.782,
+    "win_minus_mid_se": 2.432,
+    "roi_all_at_ask_plus_fee": -0.1105,
+    "roi_se": 0.0645
+   },
+   "cfb": {
+    "markets": 843,
+    "avg_push_pts": 0.769,
+    "avg_line_move_pts": 0.73,
+    "avg_line_move_se": 0.245,
+    "win_minus_mid_pts": 0.667,
+    "win_minus_mid_se": 1.625,
+    "roi_all_at_ask_plus_fee": -0.0118,
+    "roi_se": 0.0415
+   },
+   "cs2": {
+    "markets": 741,
+    "avg_push_pts": 1.444,
+    "avg_line_move_pts": 0.086,
+    "avg_line_move_se": 0.517,
+    "win_minus_mid_pts": 0.852,
+    "win_minus_mid_se": 1.754,
+    "roi_all_at_ask_plus_fee": -0.0357,
+    "roi_se": 0.0391
+   },
+   "dota2": {
+    "markets": 352,
+    "avg_push_pts": 0.753,
+    "avg_line_move_pts": 1.268,
+    "avg_line_move_se": 0.572,
+    "win_minus_mid_pts": 2.49,
+    "win_minus_mid_se": 2.458,
+    "roi_all_at_ask_plus_fee": -0.0194,
+    "roi_se": 0.0735
+   },
+   "elc": {
+    "markets": 152,
+    "avg_push_pts": 0.411,
+    "avg_line_move_pts": 0.561,
+    "avg_line_move_se": 0.177,
+    "win_minus_mid_pts": 1.02,
+    "win_minus_mid_se": 3.687,
+    "roi_all_at_ask_plus_fee": 0.0043,
+    "roi_se": 0.1229
+   },
+   "epl": {
+    "markets": 335,
+    "avg_push_pts": 0.735,
+    "avg_line_move_pts": 0.271,
+    "avg_line_move_se": 0.124,
+    "win_minus_mid_pts": -0.356,
+    "win_minus_mid_se": 2.361,
+    "roi_all_at_ask_plus_fee": -0.0707,
+    "roi_se": 0.0735
+   },
+   "ere": {
+    "markets": 184,
+    "avg_push_pts": 0.594,
+    "avg_line_move_pts": 0.507,
+    "avg_line_move_se": 0.303,
+    "win_minus_mid_pts": 0.533,
+    "win_minus_mid_se": 3.273,
+    "roi_all_at_ask_plus_fee": -0.075,
+    "roi_se": 0.0937
+   },
+   "fl1": {
+    "markets": 151,
+    "avg_push_pts": 0.652,
+    "avg_line_move_pts": 0.88,
+    "avg_line_move_se": 0.694,
+    "win_minus_mid_pts": 2.9,
+    "win_minus_mid_se": 3.487,
+    "roi_all_at_ask_plus_fee": -0.0656,
+    "roi_se": 0.0816
+   },
+   "itf": {
+    "markets": 597,
+    "avg_push_pts": 1.207,
+    "avg_line_move_pts": 4.625,
+    "avg_line_move_se": 1.224,
+    "win_minus_mid_pts": 9.708,
+    "win_minus_mid_se": 1.766,
+    "roi_all_at_ask_plus_fee": 0.1599,
+    "roi_se": 0.0468
+   },
+   "lal": {
+    "markets": 297,
+    "avg_push_pts": 0.862,
+    "avg_line_move_pts": 0.165,
+    "avg_line_move_se": 0.383,
+    "win_minus_mid_pts": 0.282,
+    "win_minus_mid_se": 2.46,
+    "roi_all_at_ask_plus_fee": -0.1133,
+    "roi_se": 0.0628
+   },
+   "lol": {
+    "markets": 320,
+    "avg_push_pts": 0.927,
+    "avg_line_move_pts": -0.307,
+    "avg_line_move_se": 0.532,
+    "win_minus_mid_pts": -3.55,
+    "win_minus_mid_se": 2.516,
+    "roi_all_at_ask_plus_fee": -0.1557,
+    "roi_se": 0.0672
+   },
+   "nba": {
+    "markets": 1797,
+    "avg_push_pts": 0.845,
+    "avg_line_move_pts": 1.034,
+    "avg_line_move_se": 0.099,
+    "win_minus_mid_pts": 1.827,
+    "win_minus_mid_se": 1.121,
+    "roi_all_at_ask_plus_fee": -0.0205,
+    "roi_se": 0.0244
+   },
+   "nfl": {
+    "markets": 881,
+    "avg_push_pts": 0.985,
+    "avg_line_move_pts": 0.252,
+    "avg_line_move_se": 0.572,
+    "win_minus_mid_pts": -2.494,
+    "win_minus_mid_se": 1.525,
+    "roi_all_at_ask_plus_fee": -0.1329,
+    "roi_se": 0.0427
+   },
+   "nhl": {
+    "markets": 480,
+    "avg_push_pts": 0.704,
+    "avg_line_move_pts": 0.049,
+    "avg_line_move_se": 0.219,
+    "win_minus_mid_pts": -2.846,
+    "win_minus_mid_se": 2.152,
+    "roi_all_at_ask_plus_fee": -0.1077,
+    "roi_se": 0.0497
+   },
+   "sea": {
+    "markets": 269,
+    "avg_push_pts": 0.737,
+    "avg_line_move_pts": 0.246,
+    "avg_line_move_se": 0.133,
+    "win_minus_mid_pts": -0.504,
+    "win_minus_mid_se": 2.546,
+    "roi_all_at_ask_plus_fee": -0.1013,
+    "roi_se": 0.0949
+   },
+   "ucl": {
+    "markets": 410,
+    "avg_push_pts": 0.778,
+    "avg_line_move_pts": 0.459,
+    "avg_line_move_se": 0.146,
+    "win_minus_mid_pts": -1.434,
+    "win_minus_mid_se": 2.13,
+    "roi_all_at_ask_plus_fee": -0.0763,
+    "roi_se": 0.0868
+   },
+   "uel": {
+    "markets": 225,
+    "avg_push_pts": 0.666,
+    "avg_line_move_pts": 0.592,
+    "avg_line_move_se": 0.254,
+    "win_minus_mid_pts": 0.874,
+    "win_minus_mid_se": 2.916,
+    "roi_all_at_ask_plus_fee": 0.0393,
+    "roi_se": 0.1362
+   },
+   "ufc": {
+    "markets": 175,
+    "avg_push_pts": 1.109,
+    "avg_line_move_pts": 0.043,
+    "avg_line_move_se": 1.103,
+    "win_minus_mid_pts": 1.482,
+    "win_minus_mid_se": 3.768,
+    "roi_all_at_ask_plus_fee": 0.0382,
+    "roi_se": 0.0978
+   },
+   "unl": {
+    "markets": 344,
+    "avg_push_pts": 0.868,
+    "avg_line_move_pts": 0.35,
+    "avg_line_move_se": 0.158,
+    "win_minus_mid_pts": 1.865,
+    "win_minus_mid_se": 2.252,
+    "roi_all_at_ask_plus_fee": -0.0837,
+    "roi_se": 0.0603
+   },
+   "wta": {
+    "markets": 209,
+    "avg_push_pts": 0.816,
+    "avg_line_move_pts": 0.072,
+    "avg_line_move_se": 1.024,
+    "win_minus_mid_pts": -5.96,
+    "win_minus_mid_se": 3.149,
+    "roi_all_at_ask_plus_fee": -0.1515,
+    "roi_se": 0.1064
+   }
+  }
+ },
+ "strict_positions": {
+  "all": {
+   "markets": 11423,
+   "avg_push_pts": 0.704,
+   "avg_line_move_pts": 0.573,
+   "avg_line_move_se": 0.101,
+   "move_per_point_of_push": 0.525,
+   "move_per_point_se": 0.135,
+   "win_minus_mid_pts": 0.728,
+   "win_minus_mid_se": 0.426,
+   "outcome_beta": 1.089,
+   "outcome_beta_se": 0.412,
+   "avg_cost_over_mid_pts": 2.082,
+   "roi_all_at_ask_plus_fee": -0.0473,
+   "roi_se": 0.0115,
+   "by_push_quartile": {
+    "weakest": {
+     "markets": 2856,
+     "avg_push_pts": 0.05,
+     "line_move_pts": 0.14,
+     "line_move_se": 0.18,
+     "win_minus_mid_pts": 0.18,
+     "roi_at_ask_plus_fee": -0.0635,
+     "roi_se": 0.0214
+    },
+    "q2": {
+     "markets": 2856,
+     "avg_push_pts": 0.22,
+     "line_move_pts": 0.57,
+     "line_move_se": 0.17,
+     "win_minus_mid_pts": 1.38,
+     "roi_at_ask_plus_fee": -0.027,
+     "roi_se": 0.0234
+    },
+    "q3": {
+     "markets": 2855,
+     "avg_push_pts": 0.67,
+     "line_move_pts": 0.76,
+     "line_move_se": 0.2,
+     "win_minus_mid_pts": -0.58,
+     "roi_at_ask_plus_fee": -0.0823,
+     "roi_se": 0.0218
+    },
+    "strongest": {
+     "markets": 2856,
+     "avg_push_pts": 1.88,
+     "line_move_pts": 0.83,
+     "line_move_se": 0.25,
+     "win_minus_mid_pts": 1.89,
+     "roi_at_ask_plus_fee": -0.0162,
+     "roi_se": 0.0252
+    }
+   }
+  },
+  "days_1_60": {
+   "markets": 5661,
+   "avg_push_pts": 0.767,
+   "avg_line_move_pts": 0.345,
+   "avg_line_move_se": 0.144,
+   "move_per_point_of_push": 0.381,
+   "move_per_point_se": 0.182,
+   "win_minus_mid_pts": 0.291,
+   "win_minus_mid_se": 0.605,
+   "outcome_beta": 0.848,
+   "outcome_beta_se": 0.538,
+   "avg_cost_over_mid_pts": 2.008,
+   "roi_all_at_ask_plus_fee": -0.063,
+   "roi_se": 0.0158,
+   "by_push_quartile": {
+    "weakest": {
+     "markets": 1416,
+     "avg_push_pts": 0.06,
+     "line_move_pts": -0.06,
+     "line_move_se": 0.28,
+     "win_minus_mid_pts": -0.21,
+     "roi_at_ask_plus_fee": -0.0694,
+     "roi_se": 0.0282
+    },
+    "q2": {
+     "markets": 1415,
+     "avg_push_pts": 0.27,
+     "line_move_pts": 0.07,
+     "line_move_se": 0.26,
+     "win_minus_mid_pts": -0.13,
+     "roi_at_ask_plus_fee": -0.0618,
+     "roi_se": 0.0313
+    },
+    "q3": {
+     "markets": 1415,
+     "avg_push_pts": 0.75,
+     "line_move_pts": 0.9,
+     "line_move_se": 0.29,
+     "win_minus_mid_pts": 0.16,
+     "roi_at_ask_plus_fee": -0.0719,
+     "roi_se": 0.031
+    },
+    "strongest": {
+     "markets": 1415,
+     "avg_push_pts": 2.0,
+     "line_move_pts": 0.47,
+     "line_move_se": 0.32,
+     "win_minus_mid_pts": 1.39,
+     "roi_at_ask_plus_fee": -0.0487,
+     "roi_se": 0.0357
+    }
+   }
+  },
+  "days_61_90": {
+   "markets": 5762,
+   "avg_push_pts": 0.642,
+   "avg_line_move_pts": 0.798,
+   "avg_line_move_se": 0.142,
+   "move_per_point_of_push": 0.72,
+   "move_per_point_se": 0.2,
+   "win_minus_mid_pts": 1.161,
+   "win_minus_mid_se": 0.6,
+   "outcome_beta": 1.418,
+   "outcome_beta_se": 0.645,
+   "avg_cost_over_mid_pts": 2.154,
+   "roi_all_at_ask_plus_fee": -0.0318,
+   "roi_se": 0.0166,
+   "by_push_quartile": {
+    "weakest": {
+     "markets": 1441,
+     "avg_push_pts": 0.04,
+     "line_move_pts": 0.36,
+     "line_move_se": 0.21,
+     "win_minus_mid_pts": 0.15,
+     "roi_at_ask_plus_fee": -0.0648,
+     "roi_se": 0.0319
+    },
+    "q2": {
+     "markets": 1440,
+     "avg_push_pts": 0.18,
+     "line_move_pts": 0.72,
+     "line_move_se": 0.22,
+     "win_minus_mid_pts": 1.55,
+     "roi_at_ask_plus_fee": -0.0205,
+     "roi_se": 0.0348
+    },
+    "q3": {
+     "markets": 1440,
+     "avg_push_pts": 0.58,
+     "line_move_pts": 1.04,
+     "line_move_se": 0.29,
+     "win_minus_mid_pts": 0.87,
+     "roi_at_ask_plus_fee": -0.047,
+     "roi_se": 0.0312
+    },
+    "strongest": {
+     "markets": 1441,
+     "avg_push_pts": 1.76,
+     "line_move_pts": 1.08,
+     "line_move_se": 0.38,
+     "win_minus_mid_pts": 1.93,
+     "roi_at_ask_plus_fee": 0.0049,
+     "roi_se": 0.035
+    }
+   }
+  },
+  "tails_for_1plus": {
+   "markets": 5386,
+   "avg_push_pts": 0.961,
+   "avg_line_move_pts": 1.003,
+   "avg_line_move_se": 0.161,
+   "move_per_point_of_push": 0.707,
+   "move_per_point_se": 0.153,
+   "win_minus_mid_pts": 1.557,
+   "win_minus_mid_se": 0.62,
+   "outcome_beta": 1.791,
+   "outcome_beta_se": 0.507,
+   "avg_cost_over_mid_pts": 2.06,
+   "roi_all_at_ask_plus_fee": -0.0275,
+   "roi_se": 0.0159,
+   "by_push_quartile": {
+    "weakest": {
+     "markets": 1347,
+     "avg_push_pts": 0.09,
+     "line_move_pts": 0.5,
+     "line_move_se": 0.25,
+     "win_minus_mid_pts": 0.05,
+     "roi_at_ask_plus_fee": -0.0711,
+     "roi_se": 0.0293
+    },
+    "q2": {
+     "markets": 1346,
+     "avg_push_pts": 0.38,
+     "line_move_pts": 1.12,
+     "line_move_se": 0.31,
+     "win_minus_mid_pts": 2.34,
+     "roi_at_ask_plus_fee": -0.0155,
+     "roi_se": 0.0324
+    },
+    "q3": {
+     "markets": 1346,
+     "avg_push_pts": 1.13,
+     "line_move_pts": 0.74,
+     "line_move_se": 0.35,
+     "win_minus_mid_pts": -0.97,
+     "roi_at_ask_plus_fee": -0.0705,
+     "roi_se": 0.0309
+    },
+    "strongest": {
+     "markets": 1347,
+     "avg_push_pts": 2.24,
+     "line_move_pts": 1.65,
+     "line_move_se": 0.36,
+     "win_minus_mid_pts": 4.66,
+     "roi_at_ask_plus_fee": 0.0472,
+     "roi_se": 0.0346
+    }
+   }
+  },
+  "by_sport": {
+   "atp": {
+    "markets": 852,
+    "avg_push_pts": 1.106,
+    "avg_line_move_pts": 0.121,
+    "avg_line_move_se": 0.369,
+    "win_minus_mid_pts": 2.536,
+    "win_minus_mid_se": 1.57,
+    "roi_all_at_ask_plus_fee": -0.0096,
+    "roi_se": 0.0369
+   },
+   "bun": {
+    "markets": 167,
+    "avg_push_pts": 0.639,
+    "avg_line_move_pts": -0.223,
+    "avg_line_move_se": 0.159,
+    "win_minus_mid_pts": -3.422,
+    "win_minus_mid_se": 3.43,
+    "roi_all_at_ask_plus_fee": 0.0479,
+    "roi_se": 0.1786
+   },
+   "cbb": {
+    "markets": 266,
+    "avg_push_pts": 0.416,
+    "avg_line_move_pts": 0.49,
+    "avg_line_move_se": 0.356,
+    "win_minus_mid_pts": -3.371,
+    "win_minus_mid_se": 2.858,
+    "roi_all_at_ask_plus_fee": -0.1343,
+    "roi_se": 0.0775
+   },
+   "cfb": {
+    "markets": 688,
+    "avg_push_pts": 0.644,
+    "avg_line_move_pts": 0.559,
+    "avg_line_move_se": 0.272,
+    "win_minus_mid_pts": -0.002,
+    "win_minus_mid_se": 1.797,
+    "roi_all_at_ask_plus_fee": -0.0242,
+    "roi_se": 0.0463
+   },
+   "cs2": {
+    "markets": 578,
+    "avg_push_pts": 1.218,
+    "avg_line_move_pts": 0.336,
+    "avg_line_move_se": 0.608,
+    "win_minus_mid_pts": 1.215,
+    "win_minus_mid_se": 1.984,
+    "roi_all_at_ask_plus_fee": -0.0293,
+    "roi_se": 0.0452
+   },
+   "dota2": {
+    "markets": 190,
+    "avg_push_pts": 0.608,
+    "avg_line_move_pts": 1.674,
+    "avg_line_move_se": 0.869,
+    "win_minus_mid_pts": 1.543,
+    "win_minus_mid_se": 3.276,
+    "roi_all_at_ask_plus_fee": -0.0626,
+    "roi_se": 0.0875
+   },
+   "epl": {
+    "markets": 275,
+    "avg_push_pts": 0.735,
+    "avg_line_move_pts": 0.256,
+    "avg_line_move_se": 0.141,
+    "win_minus_mid_pts": -0.114,
+    "win_minus_mid_se": 2.543,
+    "roi_all_at_ask_plus_fee": -0.0834,
+    "roi_se": 0.0814
+   },
+   "itf": {
+    "markets": 500,
+    "avg_push_pts": 1.161,
+    "avg_line_move_pts": 6.202,
+    "avg_line_move_se": 1.334,
+    "win_minus_mid_pts": 9.824,
+    "win_minus_mid_se": 1.913,
+    "roi_all_at_ask_plus_fee": 0.1585,
+    "roi_se": 0.05
+   },
+   "lal": {
+    "markets": 240,
+    "avg_push_pts": 0.844,
+    "avg_line_move_pts": 0.126,
+    "avg_line_move_se": 0.471,
+    "win_minus_mid_pts": 0.094,
+    "win_minus_mid_se": 2.724,
+    "roi_all_at_ask_plus_fee": -0.1299,
+    "roi_se": 0.0677
+   },
+   "lol": {
+    "markets": 190,
+    "avg_push_pts": 0.776,
+    "avg_line_move_pts": -0.711,
+    "avg_line_move_se": 0.635,
+    "win_minus_mid_pts": -1.727,
+    "win_minus_mid_se": 3.232,
+    "roi_all_at_ask_plus_fee": -0.1408,
+    "roi_se": 0.0777
+   },
+   "nba": {
+    "markets": 1464,
+    "avg_push_pts": 0.728,
+    "avg_line_move_pts": 0.612,
+    "avg_line_move_se": 0.108,
+    "win_minus_mid_pts": 0.572,
+    "win_minus_mid_se": 1.241,
+    "roi_all_at_ask_plus_fee": -0.0501,
+    "roi_se": 0.0267
+   },
+   "nfl": {
+    "markets": 780,
+    "avg_push_pts": 0.884,
+    "avg_line_move_pts": 0.469,
+    "avg_line_move_se": 0.602,
+    "win_minus_mid_pts": -1.252,
+    "win_minus_mid_se": 1.625,
+    "roi_all_at_ask_plus_fee": -0.1072,
+    "roi_se": 0.0458
+   },
+   "nhl": {
+    "markets": 419,
+    "avg_push_pts": 0.625,
+    "avg_line_move_pts": 0.019,
+    "avg_line_move_se": 0.21,
+    "win_minus_mid_pts": -2.352,
+    "win_minus_mid_se": 2.294,
+    "roi_all_at_ask_plus_fee": -0.0973,
+    "roi_se": 0.0541
+   },
+   "sea": {
+    "markets": 213,
+    "avg_push_pts": 0.725,
+    "avg_line_move_pts": 0.152,
+    "avg_line_move_se": 0.155,
+    "win_minus_mid_pts": 4.965,
+    "win_minus_mid_se": 2.932,
+    "roi_all_at_ask_plus_fee": -0.0098,
+    "roi_se": 0.0737
+   },
+   "ucl": {
+    "markets": 326,
+    "avg_push_pts": 0.753,
+    "avg_line_move_pts": 0.295,
+    "avg_line_move_se": 0.167,
+    "win_minus_mid_pts": -2.341,
+    "win_minus_mid_se": 2.375,
+    "roi_all_at_ask_plus_fee": -0.1281,
+    "roi_se": 0.0765
+   },
+   "uel": {
+    "markets": 153,
+    "avg_push_pts": 0.63,
+    "avg_line_move_pts": 0.117,
+    "avg_line_move_se": 0.298,
+    "win_minus_mid_pts": -0.714,
+    "win_minus_mid_se": 3.644,
+    "roi_all_at_ask_plus_fee": -0.0549,
+    "roi_se": 0.0971
+   },
+   "ufc": {
+    "markets": 150,
+    "avg_push_pts": 1.01,
+    "avg_line_move_pts": -2.233,
+    "avg_line_move_se": 1.198,
+    "win_minus_mid_pts": -1.201,
+    "win_minus_mid_se": 4.11,
+    "roi_all_at_ask_plus_fee": -0.0013,
+    "roi_se": 0.1055
+   },
+   "unl": {
+    "markets": 260,
+    "avg_push_pts": 0.722,
+    "avg_line_move_pts": -0.046,
+    "avg_line_move_se": 0.184,
+    "win_minus_mid_pts": 1.25,
+    "win_minus_mid_se": 2.597,
+    "roi_all_at_ask_plus_fee": -0.1138,
+    "roi_se": 0.0646
+   },
+   "wta": {
+    "markets": 158,
+    "avg_push_pts": 0.72,
+    "avg_line_move_pts": 0.238,
+    "avg_line_move_se": 1.199,
+    "win_minus_mid_pts": -4.399,
+    "win_minus_mid_se": 3.846,
+    "roi_all_at_ask_plus_fee": -0.124,
+    "roi_se": 0.0988
+   }
+  }
+ },
+ "no_profit_board_wallets": {
+  "all": {
+   "markets": 11730,
+   "avg_push_pts": 0.723,
+   "avg_line_move_pts": 0.551,
+   "avg_line_move_se": 0.084,
+   "move_per_point_of_push": 0.44,
+   "move_per_point_se": 0.105,
+   "win_minus_mid_pts": -0.176,
+   "win_minus_mid_se": 0.422,
+   "outcome_beta": 0.428,
+   "outcome_beta_se": 0.414,
+   "avg_cost_over_mid_pts": 2.128,
+   "roi_all_at_ask_plus_fee": -0.0618,
+   "roi_se": 0.0119,
+   "by_push_quartile": {
+    "weakest": {
+     "markets": 2933,
+     "avg_push_pts": 0.06,
+     "line_move_pts": -0.0,
+     "line_move_se": 0.16,
+     "win_minus_mid_pts": -1.34,
+     "roi_at_ask_plus_fee": -0.0786,
+     "roi_se": 0.0227
+    },
+    "q2": {
+     "markets": 2932,
+     "avg_push_pts": 0.28,
+     "line_move_pts": 0.51,
+     "line_move_se": 0.15,
+     "win_minus_mid_pts": 1.01,
+     "roi_at_ask_plus_fee": -0.0372,
+     "roi_se": 0.0222
+    },
+    "q3": {
+     "markets": 2932,
+     "avg_push_pts": 0.71,
+     "line_move_pts": 0.96,
+     "line_move_se": 0.17,
+     "win_minus_mid_pts": -1.04,
+     "roi_at_ask_plus_fee": -0.0871,
+     "roi_se": 0.0218
+    },
+    "strongest": {
+     "markets": 2933,
+     "avg_push_pts": 1.85,
+     "line_move_pts": 0.74,
+     "line_move_se": 0.18,
+     "win_minus_mid_pts": 0.78,
+     "roi_at_ask_plus_fee": -0.0445,
+     "roi_se": 0.0278
+    }
+   }
+  },
+  "days_1_60": {
+   "markets": 5525,
+   "avg_push_pts": 0.876,
+   "avg_line_move_pts": 0.371,
+   "avg_line_move_se": 0.146,
+   "move_per_point_of_push": 0.344,
+   "move_per_point_se": 0.155,
+   "win_minus_mid_pts": -0.551,
+   "win_minus_mid_se": 0.61,
+   "outcome_beta": 0.457,
+   "outcome_beta_se": 0.516,
+   "avg_cost_over_mid_pts": 2.058,
+   "roi_all_at_ask_plus_fee": -0.0801,
+   "roi_se": 0.0166,
+   "by_push_quartile": {
+    "weakest": {
+     "markets": 1382,
+     "avg_push_pts": 0.09,
+     "line_move_pts": -0.58,
+     "line_move_se": 0.29,
+     "win_minus_mid_pts": -1.11,
+     "roi_at_ask_plus_fee": -0.0785,
+     "roi_se": 0.0304
+    },
+    "q2": {
+     "markets": 1381,
+     "avg_push_pts": 0.4,
+     "line_move_pts": 0.9,
+     "line_move_se": 0.29,
+     "win_minus_mid_pts": -1.54,
+     "roi_at_ask_plus_fee": -0.0945,
+     "roi_se": 0.0289
+    },
+    "q3": {
+     "markets": 1381,
+     "avg_push_pts": 0.87,
+     "line_move_pts": 0.43,
+     "line_move_se": 0.28,
+     "win_minus_mid_pts": -0.87,
+     "roi_at_ask_plus_fee": -0.0856,
+     "roi_se": 0.034
+    },
+    "strongest": {
+     "markets": 1381,
+     "avg_push_pts": 2.14,
+     "line_move_pts": 0.74,
+     "line_move_se": 0.31,
+     "win_minus_mid_pts": 1.49,
+     "roi_at_ask_plus_fee": -0.0619,
+     "roi_se": 0.0387
+    }
+   }
+  },
+  "days_61_90": {
+   "markets": 6205,
+   "avg_push_pts": 0.587,
+   "avg_line_move_pts": 0.711,
+   "avg_line_move_se": 0.09,
+   "move_per_point_of_push": 0.608,
+   "move_per_point_se": 0.099,
+   "win_minus_mid_pts": 0.164,
+   "win_minus_mid_se": 0.585,
+   "outcome_beta": 0.381,
+   "outcome_beta_se": 0.693,
+   "avg_cost_over_mid_pts": 2.19,
+   "roi_all_at_ask_plus_fee": -0.0456,
+   "roi_se": 0.0169,
+   "by_push_quartile": {
+    "weakest": {
+     "markets": 1552,
+     "avg_push_pts": 0.04,
+     "line_move_pts": 0.36,
+     "line_move_se": 0.21,
+     "win_minus_mid_pts": -0.51,
+     "roi_at_ask_plus_fee": -0.068,
+     "roi_se": 0.0307
+    },
+    "q2": {
+     "markets": 1551,
+     "avg_push_pts": 0.2,
+     "line_move_pts": 0.52,
+     "line_move_se": 0.15,
+     "win_minus_mid_pts": 0.76,
+     "roi_at_ask_plus_fee": -0.0186,
+     "roi_se": 0.036
+    },
+    "q3": {
+     "markets": 1551,
+     "avg_push_pts": 0.56,
+     "line_move_pts": 1.07,
+     "line_move_se": 0.19,
+     "win_minus_mid_pts": 0.25,
+     "roi_at_ask_plus_fee": -0.065,
+     "roi_se": 0.0283
+    },
+    "strongest": {
+     "markets": 1551,
+     "avg_push_pts": 1.55,
+     "line_move_pts": 0.89,
+     "line_move_se": 0.17,
+     "win_minus_mid_pts": 0.22,
+     "roi_at_ask_plus_fee": -0.0307,
+     "roi_se": 0.0391
+    }
+   }
+  },
+  "tails_for_1plus": {
+   "markets": 5240,
+   "avg_push_pts": 0.951,
+   "avg_line_move_pts": 0.562,
+   "avg_line_move_se": 0.112,
+   "move_per_point_of_push": 0.344,
+   "move_per_point_se": 0.115,
+   "win_minus_mid_pts": 0.307,
+   "win_minus_mid_se": 0.635,
+   "outcome_beta": 0.563,
+   "outcome_beta_se": 0.526,
+   "avg_cost_over_mid_pts": 2.078,
+   "roi_all_at_ask_plus_fee": -0.0502,
+   "roi_se": 0.0172,
+   "by_push_quartile": {
+    "weakest": {
+     "markets": 1310,
+     "avg_push_pts": 0.08,
+     "line_move_pts": 0.24,
+     "line_move_se": 0.21,
+     "win_minus_mid_pts": -0.84,
+     "roi_at_ask_plus_fee": -0.0758,
+     "roi_se": 0.0305
+    },
+    "q2": {
+     "markets": 1310,
+     "avg_push_pts": 0.37,
+     "line_move_pts": 0.62,
+     "line_move_se": 0.2,
+     "win_minus_mid_pts": 1.21,
+     "roi_at_ask_plus_fee": -0.0379,
+     "roi_se": 0.0345
+    },
+    "q3": {
+     "markets": 1310,
+     "avg_push_pts": 1.03,
+     "line_move_pts": 0.85,
+     "line_move_se": 0.22,
+     "win_minus_mid_pts": -0.3,
+     "roi_at_ask_plus_fee": -0.0827,
+     "roi_se": 0.029
+    },
+    "strongest": {
+     "markets": 1310,
+     "avg_push_pts": 2.32,
+     "line_move_pts": 0.53,
+     "line_move_se": 0.26,
+     "win_minus_mid_pts": 1.14,
+     "roi_at_ask_plus_fee": -0.0043,
+     "roi_se": 0.0422
+    }
+   }
+  },
+  "by_sport": {
+   "atp": {
+    "markets": 670,
+    "avg_push_pts": 0.67,
+    "avg_line_move_pts": 0.082,
+    "avg_line_move_se": 0.52,
+    "win_minus_mid_pts": -0.873,
+    "win_minus_mid_se": 1.78,
+    "roi_all_at_ask_plus_fee": -0.1046,
+    "roi_se": 0.0456
+   },
+   "bun": {
+    "markets": 182,
+    "avg_push_pts": 0.658,
+    "avg_line_move_pts": 0.036,
+    "avg_line_move_se": 0.161,
+    "win_minus_mid_pts": 0.775,
+    "win_minus_mid_se": 3.212,
+    "roi_all_at_ask_plus_fee": 0.1495,
+    "roi_se": 0.1825
+   },
+   "cbb": {
+    "markets": 276,
+    "avg_push_pts": 0.49,
+    "avg_line_move_pts": 1.913,
+    "avg_line_move_se": 0.613,
+    "win_minus_mid_pts": -0.444,
+    "win_minus_mid_se": 2.865,
+    "roi_all_at_ask_plus_fee": -0.0701,
+    "roi_se": 0.0785
+   },
+   "cfb": {
+    "markets": 693,
+    "avg_push_pts": 0.769,
+    "avg_line_move_pts": 0.526,
+    "avg_line_move_se": 0.247,
+    "win_minus_mid_pts": 0.186,
+    "win_minus_mid_se": 1.803,
+    "roi_all_at_ask_plus_fee": -0.0303,
+    "roi_se": 0.0447
+   },
+   "cs2": {
+    "markets": 696,
+    "avg_push_pts": 1.522,
+    "avg_line_move_pts": 0.195,
+    "avg_line_move_se": 0.54,
+    "win_minus_mid_pts": 1.18,
+    "win_minus_mid_se": 1.817,
+    "roi_all_at_ask_plus_fee": -0.0202,
+    "roi_se": 0.0406
+   },
+   "dota2": {
+    "markets": 327,
+    "avg_push_pts": 0.764,
+    "avg_line_move_pts": 1.031,
+    "avg_line_move_se": 0.575,
+    "win_minus_mid_pts": 2.149,
+    "win_minus_mid_se": 2.542,
+    "roi_all_at_ask_plus_fee": -0.0356,
+    "roi_se": 0.0764
+   },
+   "epl": {
+    "markets": 297,
+    "avg_push_pts": 0.696,
+    "avg_line_move_pts": 0.207,
+    "avg_line_move_se": 0.132,
+    "win_minus_mid_pts": -2.614,
+    "win_minus_mid_se": 2.475,
+    "roi_all_at_ask_plus_fee": -0.1191,
+    "roi_se": 0.0797
+   },
+   "ere": {
+    "markets": 160,
+    "avg_push_pts": 0.597,
+    "avg_line_move_pts": 0.555,
+    "avg_line_move_se": 0.344,
+    "win_minus_mid_pts": -0.269,
+    "win_minus_mid_se": 3.48,
+    "roi_all_at_ask_plus_fee": -0.0951,
+    "roi_se": 0.1013
+   },
+   "lal": {
+    "markets": 259,
+    "avg_push_pts": 0.784,
+    "avg_line_move_pts": 0.253,
+    "avg_line_move_se": 0.373,
+    "win_minus_mid_pts": -1.021,
+    "win_minus_mid_se": 2.647,
+    "roi_all_at_ask_plus_fee": -0.1297,
+    "roi_se": 0.0685
+   },
+   "lol": {
+    "markets": 280,
+    "avg_push_pts": 0.997,
+    "avg_line_move_pts": -0.358,
+    "avg_line_move_se": 0.559,
+    "win_minus_mid_pts": -2.716,
+    "win_minus_mid_se": 2.652,
+    "roi_all_at_ask_plus_fee": -0.1438,
+    "roi_se": 0.0739
+   },
+   "nba": {
+    "markets": 1645,
+    "avg_push_pts": 0.831,
+    "avg_line_move_pts": 1.026,
+    "avg_line_move_se": 0.103,
+    "win_minus_mid_pts": 1.037,
+    "win_minus_mid_se": 1.17,
+    "roi_all_at_ask_plus_fee": -0.0392,
+    "roi_se": 0.0254
+   },
+   "nfl": {
+    "markets": 549,
+    "avg_push_pts": 1.067,
+    "avg_line_move_pts": 0.195,
+    "avg_line_move_se": 0.749,
+    "win_minus_mid_pts": -2.991,
+    "win_minus_mid_se": 1.966,
+    "roi_all_at_ask_plus_fee": -0.1464,
+    "roi_se": 0.0448
+   },
+   "nhl": {
+    "markets": 425,
+    "avg_push_pts": 0.688,
+    "avg_line_move_pts": 0.11,
+    "avg_line_move_se": 0.206,
+    "win_minus_mid_pts": -2.336,
+    "win_minus_mid_se": 2.291,
+    "roi_all_at_ask_plus_fee": -0.0915,
+    "roi_se": 0.0542
+   },
+   "sea": {
+    "markets": 235,
+    "avg_push_pts": 0.677,
+    "avg_line_move_pts": 0.292,
+    "avg_line_move_se": 0.146,
+    "win_minus_mid_pts": -1.509,
+    "win_minus_mid_se": 2.719,
+    "roi_all_at_ask_plus_fee": -0.1237,
+    "roi_se": 0.1026
+   },
+   "ucl": {
+    "markets": 400,
+    "avg_push_pts": 0.742,
+    "avg_line_move_pts": 0.419,
+    "avg_line_move_se": 0.144,
+    "win_minus_mid_pts": -1.543,
+    "win_minus_mid_se": 2.156,
+    "roi_all_at_ask_plus_fee": -0.0767,
+    "roi_se": 0.0879
+   },
+   "uel": {
+    "markets": 208,
+    "avg_push_pts": 0.678,
+    "avg_line_move_pts": 0.556,
+    "avg_line_move_se": 0.267,
+    "win_minus_mid_pts": -0.675,
+    "win_minus_mid_se": 3.012,
+    "roi_all_at_ask_plus_fee": 0.0057,
+    "roi_se": 0.145
+   },
+   "ufc": {
+    "markets": 163,
+    "avg_push_pts": 1.082,
+    "avg_line_move_pts": 0.089,
+    "avg_line_move_se": 1.183,
+    "win_minus_mid_pts": 2.21,
+    "win_minus_mid_se": 3.916,
+    "roi_all_at_ask_plus_fee": 0.0545,
+    "roi_se": 0.1015
+   },
+   "unl": {
+    "markets": 238,
+    "avg_push_pts": 0.878,
+    "avg_line_move_pts": 0.3,
+    "avg_line_move_se": 0.189,
+    "win_minus_mid_pts": 2.306,
+    "win_minus_mid_se": 2.623,
+    "roi_all_at_ask_plus_fee": -0.0959,
+    "roi_se": 0.0652
+   },
+   "wta": {
+    "markets": 198,
+    "avg_push_pts": 0.805,
+    "avg_line_move_pts": -0.27,
+    "avg_line_move_se": 1.048,
+    "win_minus_mid_pts": -6.172,
+    "win_minus_mid_se": 3.215,
+    "roi_all_at_ask_plus_fee": -0.1534,
+    "roi_se": 0.1117
+   }
+  }
+ },
+ "buy_2h_later": {
+  "all": {
+   "markets": 13043,
+   "avg_push_pts": 0.77,
+   "avg_line_move_pts": 0.759,
+   "avg_line_move_se": 0.089,
+   "move_per_point_of_push": 0.65,
+   "move_per_point_se": 0.113,
+   "win_minus_mid_pts": 0.856,
+   "win_minus_mid_se": 0.4,
+   "outcome_beta": 0.805,
+   "outcome_beta_se": 0.361,
+   "avg_cost_over_mid_pts": 2.085,
+   "roi_all_at_ask_plus_fee": -0.0415,
+   "roi_se": 0.0112,
+   "by_push_quartile": {
+    "weakest": {
+     "markets": 3261,
+     "avg_push_pts": 0.06,
+     "line_move_pts": 0.19,
+     "line_move_se": 0.16,
+     "win_minus_mid_pts": 0.18,
+     "roi_at_ask_plus_fee": -0.0604,
+     "roi_se": 0.0202
+    },
+    "q2": {
+     "markets": 3261,
+     "avg_push_pts": 0.29,
+     "line_move_pts": 0.73,
+     "line_move_se": 0.16,
+     "win_minus_mid_pts": 2.0,
+     "roi_at_ask_plus_fee": -0.0073,
+     "roi_se": 0.0223
+    },
+    "q3": {
+     "markets": 3260,
+     "avg_push_pts": 0.77,
+     "line_move_pts": 1.14,
+     "line_move_se": 0.17,
+     "win_minus_mid_pts": -0.51,
+     "roi_at_ask_plus_fee": -0.0695,
+     "roi_se": 0.0211
+    },
+    "strongest": {
+     "markets": 3261,
+     "avg_push_pts": 1.96,
+     "line_move_pts": 0.97,
+     "line_move_se": 0.21,
+     "win_minus_mid_pts": 1.73,
+     "roi_at_ask_plus_fee": -0.0289,
+     "roi_se": 0.0258
+    }
+   }
+  },
+  "days_1_60": {
+   "markets": 6566,
+   "avg_push_pts": 0.868,
+   "avg_line_move_pts": 0.454,
+   "avg_line_move_se": 0.129,
+   "move_per_point_of_push": 0.422,
+   "move_per_point_se": 0.15,
+   "win_minus_mid_pts": 0.646,
+   "win_minus_mid_se": 0.562,
+   "outcome_beta": 0.493,
+   "outcome_beta_se": 0.453,
+   "avg_cost_over_mid_pts": 2.006,
+   "roi_all_at_ask_plus_fee": -0.0543,
+   "roi_se": 0.0154,
+   "by_push_quartile": {
+    "weakest": {
+     "markets": 1642,
+     "avg_push_pts": 0.08,
+     "line_move_pts": -0.24,
+     "line_move_se": 0.25,
+     "win_minus_mid_pts": 0.58,
+     "roi_at_ask_plus_fee": -0.0543,
+     "roi_se": 0.0264
+    },
+    "q2": {
+     "markets": 1641,
+     "avg_push_pts": 0.36,
+     "line_move_pts": 0.67,
+     "line_move_se": 0.25,
+     "win_minus_mid_pts": 0.57,
+     "roi_at_ask_plus_fee": -0.0332,
+     "roi_se": 0.0297
+    },
+    "q3": {
+     "markets": 1641,
+     "avg_push_pts": 0.87,
+     "line_move_pts": 0.8,
+     "line_move_se": 0.25,
+     "win_minus_mid_pts": -0.21,
+     "roi_at_ask_plus_fee": -0.0798,
+     "roi_se": 0.0296
+    },
+    "strongest": {
+     "markets": 1642,
+     "avg_push_pts": 2.16,
+     "line_move_pts": 0.58,
+     "line_move_se": 0.28,
+     "win_minus_mid_pts": 1.73,
+     "roi_at_ask_plus_fee": -0.0499,
+     "roi_se": 0.0368
+    }
+   }
+  },
+  "days_61_90": {
+   "markets": 6477,
+   "avg_push_pts": 0.671,
+   "avg_line_move_pts": 1.067,
+   "avg_line_move_se": 0.123,
+   "move_per_point_of_push": 1.014,
+   "move_per_point_se": 0.166,
+   "win_minus_mid_pts": 1.073,
+   "win_minus_mid_se": 0.569,
+   "outcome_beta": 1.302,
+   "outcome_beta_se": 0.594,
+   "avg_cost_over_mid_pts": 2.166,
+   "roi_all_at_ask_plus_fee": -0.0286,
+   "roi_se": 0.0163,
+   "by_push_quartile": {
+    "weakest": {
+     "markets": 1620,
+     "avg_push_pts": 0.05,
+     "line_move_pts": 0.46,
+     "line_move_se": 0.19,
+     "win_minus_mid_pts": 0.17,
+     "roi_at_ask_plus_fee": -0.0543,
+     "roi_se": 0.03
+    },
+    "q2": {
+     "markets": 1619,
+     "avg_push_pts": 0.23,
+     "line_move_pts": 1.01,
+     "line_move_se": 0.21,
+     "win_minus_mid_pts": 1.84,
+     "roi_at_ask_plus_fee": -0.0063,
+     "roi_se": 0.0345
+    },
+    "q3": {
+     "markets": 1619,
+     "avg_push_pts": 0.65,
+     "line_move_pts": 1.31,
+     "line_move_se": 0.25,
+     "win_minus_mid_pts": 0.2,
+     "roi_at_ask_plus_fee": -0.0583,
+     "roi_se": 0.0294
+    },
+    "strongest": {
+     "markets": 1619,
+     "avg_push_pts": 1.75,
+     "line_move_pts": 1.49,
+     "line_move_se": 0.32,
+     "win_minus_mid_pts": 1.96,
+     "roi_at_ask_plus_fee": 0.0046,
+     "roi_se": 0.0359
+    }
+   }
+  },
+  "tails_for_1plus": {
+   "markets": 5784,
+   "avg_push_pts": 1.043,
+   "avg_line_move_pts": 1.065,
+   "avg_line_move_se": 0.144,
+   "move_per_point_of_push": 0.694,
+   "move_per_point_se": 0.127,
+   "win_minus_mid_pts": 1.429,
+   "win_minus_mid_se": 0.602,
+   "outcome_beta": 1.015,
+   "outcome_beta_se": 0.449,
+   "avg_cost_over_mid_pts": 2.044,
+   "roi_all_at_ask_plus_fee": -0.0253,
+   "roi_se": 0.0163,
+   "by_push_quartile": {
+    "weakest": {
+     "markets": 1446,
+     "avg_push_pts": 0.1,
+     "line_move_pts": 0.68,
+     "line_move_se": 0.24,
+     "win_minus_mid_pts": -0.17,
+     "roi_at_ask_plus_fee": -0.0452,
+     "roi_se": 0.0338
+    },
+    "q2": {
+     "markets": 1446,
+     "avg_push_pts": 0.45,
+     "line_move_pts": 1.0,
+     "line_move_se": 0.27,
+     "win_minus_mid_pts": 2.63,
+     "roi_at_ask_plus_fee": -0.0058,
+     "roi_se": 0.0296
+    },
+    "q3": {
+     "markets": 1446,
+     "avg_push_pts": 1.24,
+     "line_move_pts": 1.24,
+     "line_move_se": 0.31,
+     "win_minus_mid_pts": 0.14,
+     "roi_at_ask_plus_fee": -0.0529,
+     "roi_se": 0.0294
+    },
+    "strongest": {
+     "markets": 1446,
+     "avg_push_pts": 2.37,
+     "line_move_pts": 1.34,
+     "line_move_se": 0.32,
+     "win_minus_mid_pts": 3.01,
+     "roi_at_ask_plus_fee": 0.0028,
+     "roi_se": 0.0368
+    }
+   }
+  },
+  "by_sport": {
+   "atp": {
+    "markets": 821,
+    "avg_push_pts": 1.166,
+    "avg_line_move_pts": 0.136,
+    "avg_line_move_se": 0.377,
+    "win_minus_mid_pts": 2.649,
+    "win_minus_mid_se": 1.574,
+    "roi_all_at_ask_plus_fee": -0.0305,
+    "roi_se": 0.0383
+   },
+   "bun": {
+    "markets": 201,
+    "avg_push_pts": 0.698,
+    "avg_line_move_pts": 0.037,
+    "avg_line_move_se": 0.149,
+    "win_minus_mid_pts": -0.724,
+    "win_minus_mid_se": 3.139,
+    "roi_all_at_ask_plus_fee": 0.1078,
+    "roi_se": 0.1677
+   },
+   "cbb": {
+    "markets": 383,
+    "avg_push_pts": 0.459,
+    "avg_line_move_pts": 1.39,
+    "avg_line_move_se": 0.462,
+    "win_minus_mid_pts": -3.162,
+    "win_minus_mid_se": 2.409,
+    "roi_all_at_ask_plus_fee": -0.121,
+    "roi_se": 0.0642
+   },
+   "cfb": {
+    "markets": 834,
+    "avg_push_pts": 0.777,
+    "avg_line_move_pts": 0.771,
+    "avg_line_move_se": 0.246,
+    "win_minus_mid_pts": 0.512,
+    "win_minus_mid_se": 1.641,
+    "roi_all_at_ask_plus_fee": -0.013,
+    "roi_se": 0.042
+   },
+   "cs2": {
+    "markets": 480,
+    "avg_push_pts": 1.464,
+    "avg_line_move_pts": 1.218,
+    "avg_line_move_se": 0.665,
+    "win_minus_mid_pts": 1.784,
+    "win_minus_mid_se": 2.168,
+    "roi_all_at_ask_plus_fee": -0.0299,
+    "roi_se": 0.0466
+   },
+   "dota2": {
+    "markets": 284,
+    "avg_push_pts": 0.729,
+    "avg_line_move_pts": 1.558,
+    "avg_line_move_se": 0.659,
+    "win_minus_mid_pts": 0.446,
+    "win_minus_mid_se": 2.757,
+    "roi_all_at_ask_plus_fee": -0.0732,
+    "roi_se": 0.0779
+   },
+   "epl": {
+    "markets": 283,
+    "avg_push_pts": 0.763,
+    "avg_line_move_pts": 0.266,
+    "avg_line_move_se": 0.137,
+    "win_minus_mid_pts": -1.214,
+    "win_minus_mid_se": 2.604,
+    "roi_all_at_ask_plus_fee": -0.0792,
+    "roi_se": 0.0818
+   },
+   "ere": {
+    "markets": 156,
+    "avg_push_pts": 0.598,
+    "avg_line_move_pts": -0.086,
+    "avg_line_move_se": 0.206,
+    "win_minus_mid_pts": 1.093,
+    "win_minus_mid_se": 3.576,
+    "roi_all_at_ask_plus_fee": -0.0783,
+    "roi_se": 0.1035
+   },
+   "itf": {
+    "markets": 471,
+    "avg_push_pts": 1.229,
+    "avg_line_move_pts": 5.079,
+    "avg_line_move_se": 1.336,
+    "win_minus_mid_pts": 10.539,
+    "win_minus_mid_se": 1.99,
+    "roi_all_at_ask_plus_fee": 0.182,
+    "roi_se": 0.0543
+   },
+   "lal": {
+    "markets": 288,
+    "avg_push_pts": 0.838,
+    "avg_line_move_pts": 0.098,
+    "avg_line_move_se": 0.392,
+    "win_minus_mid_pts": 0.94,
+    "win_minus_mid_se": 2.5,
+    "roi_all_at_ask_plus_fee": -0.097,
+    "roi_se": 0.0648
+   },
+   "lol": {
+    "markets": 293,
+    "avg_push_pts": 0.983,
+    "avg_line_move_pts": 0.218,
+    "avg_line_move_se": 0.335,
+    "win_minus_mid_pts": -3.253,
+    "win_minus_mid_se": 2.633,
+    "roi_all_at_ask_plus_fee": -0.1519,
+    "roi_se": 0.07
+   },
+   "nba": {
+    "markets": 1726,
+    "avg_push_pts": 0.849,
+    "avg_line_move_pts": 1.051,
+    "avg_line_move_se": 0.099,
+    "win_minus_mid_pts": 1.737,
+    "win_minus_mid_se": 1.144,
+    "roi_all_at_ask_plus_fee": -0.0206,
+    "roi_se": 0.0251
+   },
+   "nfl": {
+    "markets": 881,
+    "avg_push_pts": 0.99,
+    "avg_line_move_pts": 0.116,
+    "avg_line_move_se": 0.566,
+    "win_minus_mid_pts": -2.862,
+    "win_minus_mid_se": 1.522,
+    "roi_all_at_ask_plus_fee": -0.1447,
+    "roi_se": 0.042
+   },
+   "nhl": {
+    "markets": 476,
+    "avg_push_pts": 0.689,
+    "avg_line_move_pts": -0.008,
+    "avg_line_move_se": 0.219,
+    "win_minus_mid_pts": -2.603,
+    "win_minus_mid_se": 2.157,
+    "roi_all_at_ask_plus_fee": -0.108,
+    "roi_se": 0.0495
+   },
+   "sea": {
+    "markets": 241,
+    "avg_push_pts": 0.742,
+    "avg_line_move_pts": 0.413,
+    "avg_line_move_se": 0.138,
+    "win_minus_mid_pts": 1.108,
+    "win_minus_mid_se": 2.715,
+    "roi_all_at_ask_plus_fee": -0.0528,
+    "roi_se": 0.1023
+   },
+   "ucl": {
+    "markets": 395,
+    "avg_push_pts": 0.787,
+    "avg_line_move_pts": 0.381,
+    "avg_line_move_se": 0.146,
+    "win_minus_mid_pts": -0.744,
+    "win_minus_mid_se": 2.161,
+    "roi_all_at_ask_plus_fee": -0.0727,
+    "roi_se": 0.088
+   },
+   "uel": {
+    "markets": 217,
+    "avg_push_pts": 0.659,
+    "avg_line_move_pts": 0.525,
+    "avg_line_move_se": 0.256,
+    "win_minus_mid_pts": 1.8,
+    "win_minus_mid_se": 2.97,
+    "roi_all_at_ask_plus_fee": 0.0645,
+    "roi_se": 0.1407
+   },
+   "ufc": {
+    "markets": 174,
+    "avg_push_pts": 1.123,
+    "avg_line_move_pts": 0.29,
+    "avg_line_move_se": 1.095,
+    "win_minus_mid_pts": 0.932,
+    "win_minus_mid_se": 3.772,
+    "roi_all_at_ask_plus_fee": 0.0254,
+    "roi_se": 0.0985
+   },
+   "unl": {
+    "markets": 335,
+    "avg_push_pts": 0.831,
+    "avg_line_move_pts": 0.391,
+    "avg_line_move_se": 0.165,
+    "win_minus_mid_pts": 0.131,
+    "win_minus_mid_se": 2.306,
+    "roi_all_at_ask_plus_fee": -0.1122,
+    "roi_se": 0.061
+   }
+  }
+ },
+ "tails_only": {
+  "all": {
+   "markets": 9515,
+   "avg_push_pts": 0.792,
+   "avg_line_move_pts": 0.911,
+   "avg_line_move_se": 0.109,
+   "move_per_point_of_push": 0.631,
+   "move_per_point_se": 0.128,
+   "win_minus_mid_pts": 1.188,
+   "win_minus_mid_se": 0.464,
+   "outcome_beta": 1.552,
+   "outcome_beta_se": 0.436,
+   "avg_cost_over_mid_pts": 2.077,
+   "roi_all_at_ask_plus_fee": -0.0343,
+   "roi_se": 0.0131,
+   "by_push_quartile": {
+    "weakest": {
+     "markets": 2379,
+     "avg_push_pts": 0.06,
+     "line_move_pts": 0.5,
+     "line_move_se": 0.18,
+     "win_minus_mid_pts": 0.17,
+     "roi_at_ask_plus_fee": -0.0563,
+     "roi_se": 0.0262
+    },
+    "q2": {
+     "markets": 2379,
+     "avg_push_pts": 0.27,
+     "line_move_pts": 1.05,
+     "line_move_se": 0.19,
+     "win_minus_mid_pts": 1.27,
+     "roi_at_ask_plus_fee": -0.0446,
+     "roi_se": 0.0258
+    },
+    "q3": {
+     "markets": 2378,
+     "avg_push_pts": 0.81,
+     "line_move_pts": 1.15,
+     "line_move_se": 0.22,
+     "win_minus_mid_pts": 0.5,
+     "roi_at_ask_plus_fee": -0.0441,
+     "roi_se": 0.0248
+    },
+    "strongest": {
+     "markets": 2379,
+     "avg_push_pts": 2.03,
+     "line_move_pts": 0.95,
+     "line_move_se": 0.28,
+     "win_minus_mid_pts": 2.69,
+     "roi_at_ask_plus_fee": 0.0079,
+     "roi_se": 0.0281
+    }
+   }
+  },
+  "days_1_60": {
+   "markets": 3573,
+   "avg_push_pts": 0.999,
+   "avg_line_move_pts": 0.766,
+   "avg_line_move_se": 0.164,
+   "move_per_point_of_push": 0.424,
+   "move_per_point_se": 0.159,
+   "win_minus_mid_pts": 0.816,
+   "win_minus_mid_se": 0.755,
+   "outcome_beta": 1.251,
+   "outcome_beta_se": 0.581,
+   "avg_cost_over_mid_pts": 1.98,
+   "roi_all_at_ask_plus_fee": -0.0486,
+   "roi_se": 0.0213,
+   "by_push_quartile": {
+    "weakest": {
+     "markets": 894,
+     "avg_push_pts": 0.09,
+     "line_move_pts": 0.34,
+     "line_move_se": 0.29,
+     "win_minus_mid_pts": 0.35,
+     "roi_at_ask_plus_fee": -0.0474,
+     "roi_se": 0.0413
+    },
+    "q2": {
+     "markets": 893,
+     "avg_push_pts": 0.4,
+     "line_move_pts": 1.04,
+     "line_move_se": 0.33,
+     "win_minus_mid_pts": 0.53,
+     "roi_at_ask_plus_fee": -0.0892,
+     "roi_se": 0.0359
+    },
+    "q3": {
+     "markets": 893,
+     "avg_push_pts": 1.09,
+     "line_move_pts": 1.29,
+     "line_move_se": 0.35,
+     "win_minus_mid_pts": -1.19,
+     "roi_at_ask_plus_fee": -0.079,
+     "roi_se": 0.0434
+    },
+    "strongest": {
+     "markets": 893,
+     "avg_push_pts": 2.42,
+     "line_move_pts": 0.39,
+     "line_move_se": 0.34,
+     "win_minus_mid_pts": 3.68,
+     "roi_at_ask_plus_fee": 0.0211,
+     "roi_se": 0.0486
+    }
+   }
+  },
+  "days_61_90": {
+   "markets": 5942,
+   "avg_push_pts": 0.668,
+   "avg_line_move_pts": 0.998,
+   "avg_line_move_se": 0.144,
+   "move_per_point_of_push": 0.887,
+   "move_per_point_se": 0.206,
+   "win_minus_mid_pts": 1.417,
+   "win_minus_mid_se": 0.589,
+   "outcome_beta": 1.923,
+   "outcome_beta_se": 0.662,
+   "avg_cost_over_mid_pts": 2.136,
+   "roi_all_at_ask_plus_fee": -0.0257,
+   "roi_se": 0.0167,
+   "by_push_quartile": {
+    "weakest": {
+     "markets": 1486,
+     "avg_push_pts": 0.05,
+     "line_move_pts": 0.46,
+     "line_move_se": 0.22,
+     "win_minus_mid_pts": 0.91,
+     "roi_at_ask_plus_fee": -0.0426,
+     "roi_se": 0.0322
+    },
+    "q2": {
+     "markets": 1485,
+     "avg_push_pts": 0.22,
+     "line_move_pts": 1.04,
+     "line_move_se": 0.22,
+     "win_minus_mid_pts": 0.83,
+     "roi_at_ask_plus_fee": -0.0343,
+     "roi_se": 0.0368
+    },
+    "q3": {
+     "markets": 1485,
+     "avg_push_pts": 0.65,
+     "line_move_pts": 1.43,
+     "line_move_se": 0.28,
+     "win_minus_mid_pts": 1.17,
+     "roi_at_ask_plus_fee": -0.0387,
+     "roi_se": 0.0302
+    },
+    "strongest": {
+     "markets": 1486,
+     "avg_push_pts": 1.75,
+     "line_move_pts": 1.05,
+     "line_move_se": 0.39,
+     "win_minus_mid_pts": 2.5,
+     "roi_at_ask_plus_fee": 0.0128,
+     "roi_se": 0.0337
+    }
+   }
+  },
+  "tails_for_1plus": {
+   "markets": 6951,
+   "avg_push_pts": 0.987,
+   "avg_line_move_pts": 0.94,
+   "avg_line_move_se": 0.139,
+   "move_per_point_of_push": 0.589,
+   "move_per_point_se": 0.131,
+   "win_minus_mid_pts": 1.736,
+   "win_minus_mid_se": 0.548,
+   "outcome_beta": 1.598,
+   "outcome_beta_se": 0.448,
+   "avg_cost_over_mid_pts": 2.064,
+   "roi_all_at_ask_plus_fee": -0.0179,
+   "roi_se": 0.0148,
+   "by_push_quartile": {
+    "weakest": {
+     "markets": 1738,
+     "avg_push_pts": 0.1,
+     "line_move_pts": 0.5,
+     "line_move_se": 0.22,
+     "win_minus_mid_pts": 0.84,
+     "roi_at_ask_plus_fee": -0.0325,
+     "roi_se": 0.0306
+    },
+    "q2": {
+     "markets": 1738,
+     "avg_push_pts": 0.43,
+     "line_move_pts": 1.22,
+     "line_move_se": 0.26,
+     "win_minus_mid_pts": 2.35,
+     "roi_at_ask_plus_fee": -0.0247,
+     "roi_se": 0.0264
+    },
+    "q3": {
+     "markets": 1737,
+     "avg_push_pts": 1.18,
+     "line_move_pts": 0.98,
+     "line_move_se": 0.31,
+     "win_minus_mid_pts": -0.51,
+     "roi_at_ask_plus_fee": -0.0525,
+     "roi_se": 0.0276
+    },
+    "strongest": {
+     "markets": 1738,
+     "avg_push_pts": 2.24,
+     "line_move_pts": 1.07,
+     "line_move_se": 0.31,
+     "win_minus_mid_pts": 4.08,
+     "roi_at_ask_plus_fee": 0.0382,
+     "roi_se": 0.0331
+    }
+   }
+  },
+  "by_sport": {
+   "atp": {
+    "markets": 748,
+    "avg_push_pts": 1.267,
+    "avg_line_move_pts": 0.545,
+    "avg_line_move_se": 0.364,
+    "win_minus_mid_pts": 4.552,
+    "win_minus_mid_se": 1.676,
+    "roi_all_at_ask_plus_fee": 0.0386,
+    "roi_se": 0.0397
+   },
+   "cbb": {
+    "markets": 194,
+    "avg_push_pts": 0.442,
+    "avg_line_move_pts": 0.873,
+    "avg_line_move_se": 0.466,
+    "win_minus_mid_pts": -4.398,
+    "win_minus_mid_se": 3.274,
+    "roi_all_at_ask_plus_fee": -0.1894,
+    "roi_se": 0.0847
+   },
+   "cfb": {
+    "markets": 624,
+    "avg_push_pts": 0.784,
+    "avg_line_move_pts": 0.881,
+    "avg_line_move_se": 0.325,
+    "win_minus_mid_pts": 1.488,
+    "win_minus_mid_se": 1.885,
+    "roi_all_at_ask_plus_fee": 0.0117,
+    "roi_se": 0.0507
+   },
+   "cs2": {
+    "markets": 522,
+    "avg_push_pts": 1.643,
+    "avg_line_move_pts": 0.204,
+    "avg_line_move_se": 0.525,
+    "win_minus_mid_pts": 1.024,
+    "win_minus_mid_se": 2.111,
+    "roi_all_at_ask_plus_fee": -0.0179,
+    "roi_se": 0.0481
+   },
+   "epl": {
+    "markets": 184,
+    "avg_push_pts": 0.653,
+    "avg_line_move_pts": 0.165,
+    "avg_line_move_se": 0.167,
+    "win_minus_mid_pts": 0.467,
+    "win_minus_mid_se": 3.22,
+    "roi_all_at_ask_plus_fee": -0.0497,
+    "roi_se": 0.1152
+   },
+   "itf": {
+    "markets": 577,
+    "avg_push_pts": 1.227,
+    "avg_line_move_pts": 4.672,
+    "avg_line_move_se": 1.25,
+    "win_minus_mid_pts": 9.346,
+    "win_minus_mid_se": 1.802,
+    "roi_all_at_ask_plus_fee": 0.1562,
+    "roi_se": 0.0481
+   },
+   "lal": {
+    "markets": 176,
+    "avg_push_pts": 0.663,
+    "avg_line_move_pts": 0.27,
+    "avg_line_move_se": 0.307,
+    "win_minus_mid_pts": 1.312,
+    "win_minus_mid_se": 3.007,
+    "roi_all_at_ask_plus_fee": -0.1464,
+    "roi_se": 0.0852
+   },
+   "nba": {
+    "markets": 1380,
+    "avg_push_pts": 0.802,
+    "avg_line_move_pts": 0.933,
+    "avg_line_move_se": 0.113,
+    "win_minus_mid_pts": 0.106,
+    "win_minus_mid_se": 1.271,
+    "roi_all_at_ask_plus_fee": -0.0586,
+    "roi_se": 0.0272
+   },
+   "nfl": {
+    "markets": 450,
+    "avg_push_pts": 1.159,
+    "avg_line_move_pts": 1.587,
+    "avg_line_move_se": 0.756,
+    "win_minus_mid_pts": -3.152,
+    "win_minus_mid_se": 2.16,
+    "roi_all_at_ask_plus_fee": -0.1526,
+    "roi_se": 0.0508
+   },
+   "nhl": {
+    "markets": 403,
+    "avg_push_pts": 0.684,
+    "avg_line_move_pts": 0.196,
+    "avg_line_move_se": 0.218,
+    "win_minus_mid_pts": -1.547,
+    "win_minus_mid_se": 2.347,
+    "roi_all_at_ask_plus_fee": -0.0797,
+    "roi_se": 0.0553
+   },
+   "sea": {
+    "markets": 170,
+    "avg_push_pts": 0.592,
+    "avg_line_move_pts": 0.309,
+    "avg_line_move_se": 0.176,
+    "win_minus_mid_pts": 0.756,
+    "win_minus_mid_se": 3.142,
+    "roi_all_at_ask_plus_fee": -0.082,
+    "roi_se": 0.132
+   },
+   "ucl": {
+    "markets": 297,
+    "avg_push_pts": 0.702,
+    "avg_line_move_pts": 0.415,
+    "avg_line_move_se": 0.177,
+    "win_minus_mid_pts": -1.694,
+    "win_minus_mid_se": 2.478,
+    "roi_all_at_ask_plus_fee": -0.0724,
+    "roi_se": 0.1139
+   },
+   "unl": {
+    "markets": 222,
+    "avg_push_pts": 0.807,
+    "avg_line_move_pts": 0.082,
+    "avg_line_move_se": 0.189,
+    "win_minus_mid_pts": 2.145,
+    "win_minus_mid_se": 2.762,
+    "roi_all_at_ask_plus_fee": -0.0763,
+    "roi_se": 0.0692
+   }
+  }
+ },
+ "fades_only": {
+  "all": {
+   "markets": 7093,
+   "avg_push_pts": 0.689,
+   "avg_line_move_pts": 0.488,
+   "avg_line_move_se": 0.124,
+   "move_per_point_of_push": 0.482,
+   "move_per_point_se": 0.17,
+   "win_minus_mid_pts": 0.555,
+   "win_minus_mid_se": 0.549,
+   "outcome_beta": 0.135,
+   "outcome_beta_se": 0.543,
+   "avg_cost_over_mid_pts": 2.126,
+   "roi_all_at_ask_plus_fee": -0.0467,
+   "roi_se": 0.0147,
+   "by_push_quartile": {
+    "weakest": {
+     "markets": 1774,
+     "avg_push_pts": 0.06,
+     "line_move_pts": -0.28,
+     "line_move_se": 0.23,
+     "win_minus_mid_pts": 0.22,
+     "roi_at_ask_plus_fee": -0.0484,
+     "roi_se": 0.0257
+    },
+    "q2": {
+     "markets": 1773,
+     "avg_push_pts": 0.31,
+     "line_move_pts": 0.34,
+     "line_move_se": 0.23,
+     "win_minus_mid_pts": 1.58,
+     "roi_at_ask_plus_fee": -0.0156,
+     "roi_se": 0.0264
+    },
+    "q3": {
+     "markets": 1773,
+     "avg_push_pts": 0.7,
+     "line_move_pts": 1.32,
+     "line_move_se": 0.25,
+     "win_minus_mid_pts": -0.15,
+     "roi_at_ask_plus_fee": -0.0587,
+     "roi_se": 0.0286
+    },
+    "strongest": {
+     "markets": 1773,
+     "avg_push_pts": 1.69,
+     "line_move_pts": 0.57,
+     "line_move_se": 0.27,
+     "win_minus_mid_pts": 0.71,
+     "roi_at_ask_plus_fee": -0.064,
+     "roi_se": 0.0362
+    }
+   }
+  },
+  "days_1_60": {
+   "markets": 4741,
+   "avg_push_pts": 0.729,
+   "avg_line_move_pts": 0.355,
+   "avg_line_move_se": 0.166,
+   "move_per_point_of_push": 0.329,
+   "move_per_point_se": 0.221,
+   "win_minus_mid_pts": 0.368,
+   "win_minus_mid_se": 0.666,
+   "outcome_beta": -0.065,
+   "outcome_beta_se": 0.637,
+   "avg_cost_over_mid_pts": 2.065,
+   "roi_all_at_ask_plus_fee": -0.058,
+   "roi_se": 0.0176,
+   "by_push_quartile": {
+    "weakest": {
+     "markets": 1186,
+     "avg_push_pts": 0.07,
+     "line_move_pts": -0.29,
+     "line_move_se": 0.32,
+     "win_minus_mid_pts": 2.06,
+     "roi_at_ask_plus_fee": -0.0167,
+     "roi_se": 0.0308
+    },
+    "q2": {
+     "markets": 1185,
+     "avg_push_pts": 0.34,
+     "line_move_pts": 0.5,
+     "line_move_se": 0.32,
+     "win_minus_mid_pts": 0.19,
+     "roi_at_ask_plus_fee": -0.0368,
+     "roi_se": 0.0329
+    },
+    "q3": {
+     "markets": 1185,
+     "avg_push_pts": 0.73,
+     "line_move_pts": 0.82,
+     "line_move_se": 0.32,
+     "win_minus_mid_pts": -1.3,
+     "roi_at_ask_plus_fee": -0.0871,
+     "roi_se": 0.0346
+    },
+    "strongest": {
+     "markets": 1185,
+     "avg_push_pts": 1.78,
+     "line_move_pts": 0.39,
+     "line_move_se": 0.37,
+     "win_minus_mid_pts": 0.65,
+     "roi_at_ask_plus_fee": -0.0914,
+     "roi_se": 0.0419
+    }
+   }
+  },
+  "days_61_90": {
+   "markets": 2352,
+   "avg_push_pts": 0.608,
+   "avg_line_move_pts": 0.754,
+   "avg_line_move_se": 0.163,
+   "move_per_point_of_push": 0.916,
+   "move_per_point_se": 0.17,
+   "win_minus_mid_pts": 0.933,
+   "win_minus_mid_se": 0.966,
+   "outcome_beta": 0.677,
+   "outcome_beta_se": 1.035,
+   "avg_cost_over_mid_pts": 2.249,
+   "roi_all_at_ask_plus_fee": -0.0239,
+   "roi_se": 0.0267,
+   "by_push_quartile": {
+    "weakest": {
+     "markets": 588,
+     "avg_push_pts": 0.05,
+     "line_move_pts": -0.2,
+     "line_move_se": 0.31,
+     "win_minus_mid_pts": -1.23,
+     "roi_at_ask_plus_fee": -0.0755,
+     "roi_se": 0.0457
+    },
+    "q2": {
+     "markets": 588,
+     "avg_push_pts": 0.26,
+     "line_move_pts": 0.4,
+     "line_move_se": 0.28,
+     "win_minus_mid_pts": 2.49,
+     "roi_at_ask_plus_fee": 0.0093,
+     "roi_se": 0.0465
+    },
+    "q3": {
+     "markets": 588,
+     "avg_push_pts": 0.61,
+     "line_move_pts": 1.63,
+     "line_move_se": 0.4,
+     "win_minus_mid_pts": 0.77,
+     "roi_at_ask_plus_fee": -0.0391,
+     "roi_se": 0.0491
+    },
+    "strongest": {
+     "markets": 588,
+     "avg_push_pts": 1.51,
+     "line_move_pts": 1.19,
+     "line_move_se": 0.3,
+     "win_minus_mid_pts": 1.85,
+     "roi_at_ask_plus_fee": 0.0097,
+     "roi_se": 0.0689
+    }
+   }
+  },
+  "tails_for_1plus": {
+   "markets": 0
+  },
+  "by_sport": {
+   "atp": {
+    "markets": 487,
+    "avg_push_pts": 0.69,
+    "avg_line_move_pts": 0.345,
+    "avg_line_move_se": 0.657,
+    "win_minus_mid_pts": -0.858,
+    "win_minus_mid_se": 2.046,
+    "roi_all_at_ask_plus_fee": -0.1052,
+    "roi_se": 0.0567
+   },
+   "cbb": {
+    "markets": 210,
+    "avg_push_pts": 0.47,
+    "avg_line_move_pts": 2.05,
+    "avg_line_move_se": 0.723,
+    "win_minus_mid_pts": 0.57,
+    "win_minus_mid_se": 3.444,
+    "roi_all_at_ask_plus_fee": 0.0314,
+    "roi_se": 0.0964
+   },
+   "cfb": {
+    "markets": 271,
+    "avg_push_pts": 0.665,
+    "avg_line_move_pts": 0.795,
+    "avg_line_move_se": 0.33,
+    "win_minus_mid_pts": -2.092,
+    "win_minus_mid_se": 2.897,
+    "roi_all_at_ask_plus_fee": -0.0876,
+    "roi_se": 0.061
+   },
+   "cs2": {
+    "markets": 372,
+    "avg_push_pts": 0.837,
+    "avg_line_move_pts": 0.176,
+    "avg_line_move_se": 0.786,
+    "win_minus_mid_pts": 2.053,
+    "win_minus_mid_se": 2.439,
+    "roi_all_at_ask_plus_fee": -0.02,
+    "roi_se": 0.0534
+   },
+   "dota2": {
+    "markets": 315,
+    "avg_push_pts": 0.747,
+    "avg_line_move_pts": 0.87,
+    "avg_line_move_se": 0.523,
+    "win_minus_mid_pts": 3.717,
+    "win_minus_mid_se": 2.604,
+    "roi_all_at_ask_plus_fee": 0.0154,
+    "roi_se": 0.0795
+   },
+   "epl": {
+    "markets": 210,
+    "avg_push_pts": 0.822,
+    "avg_line_move_pts": 0.403,
+    "avg_line_move_se": 0.167,
+    "win_minus_mid_pts": -2.57,
+    "win_minus_mid_se": 3.055,
+    "roi_all_at_ask_plus_fee": -0.1152,
+    "roi_se": 0.0701
+   },
+   "lal": {
+    "markets": 181,
+    "avg_push_pts": 0.997,
+    "avg_line_move_pts": -0.054,
+    "avg_line_move_se": 0.561,
+    "win_minus_mid_pts": 3.051,
+    "win_minus_mid_se": 3.423,
+    "roi_all_at_ask_plus_fee": 0.0454,
+    "roi_se": 0.0826
+   },
+   "lol": {
+    "markets": 270,
+    "avg_push_pts": 0.842,
+    "avg_line_move_pts": -0.495,
+    "avg_line_move_se": 0.621,
+    "win_minus_mid_pts": -1.976,
+    "win_minus_mid_se": 2.781,
+    "roi_all_at_ask_plus_fee": -0.1179,
+    "roi_se": 0.071
+   },
+   "nba": {
+    "markets": 731,
+    "avg_push_pts": 0.759,
+    "avg_line_move_pts": 0.965,
+    "avg_line_move_se": 0.155,
+    "win_minus_mid_pts": 6.094,
+    "win_minus_mid_se": 1.763,
+    "roi_all_at_ask_plus_fee": 0.0756,
+    "roi_se": 0.0413
+   },
+   "nfl": {
+    "markets": 574,
+    "avg_push_pts": 0.74,
+    "avg_line_move_pts": -0.438,
+    "avg_line_move_se": 0.712,
+    "win_minus_mid_pts": -2.067,
+    "win_minus_mid_se": 1.882,
+    "roi_all_at_ask_plus_fee": -0.1212,
+    "roi_se": 0.0565
+   },
+   "ucl": {
+    "markets": 203,
+    "avg_push_pts": 0.934,
+    "avg_line_move_pts": 0.381,
+    "avg_line_move_se": 0.188,
+    "win_minus_mid_pts": -0.529,
+    "win_minus_mid_se": 3.133,
+    "roi_all_at_ask_plus_fee": -0.0792,
+    "roi_se": 0.0746
+   },
+   "ufc": {
+    "markets": 150,
+    "avg_push_pts": 0.84,
+    "avg_line_move_pts": 0.637,
+    "avg_line_move_se": 1.114,
+    "win_minus_mid_pts": 4.837,
+    "win_minus_mid_se": 3.993,
+    "roi_all_at_ask_plus_fee": 0.1087,
+    "roi_se": 0.1077
+   },
+   "unl": {
+    "markets": 183,
+    "avg_push_pts": 1.008,
+    "avg_line_move_pts": 0.519,
+    "avg_line_move_se": 0.235,
+    "win_minus_mid_pts": -0.097,
+    "win_minus_mid_se": 3.269,
+    "roi_all_at_ask_plus_fee": -0.1087,
+    "roi_se": 0.0865
+   },
+   "wta": {
+    "markets": 161,
+    "avg_push_pts": 0.818,
+    "avg_line_move_pts": -0.96,
+    "avg_line_move_se": 1.142,
+    "win_minus_mid_pts": -8.913,
+    "win_minus_mid_se": 3.512,
+    "roi_all_at_ask_plus_fee": -0.1859,
+    "roi_se": 0.1305
+   }
+  }
+ },
+ "no_lifetime": {
+  "all": {
+   "markets": 12687,
+   "avg_push_pts": 0.842,
+   "avg_line_move_pts": 0.731,
+   "avg_line_move_se": 0.099,
+   "move_per_point_of_push": 0.573,
+   "move_per_point_se": 0.109,
+   "win_minus_mid_pts": 1.079,
+   "win_minus_mid_se": 0.407,
+   "outcome_beta": 1.065,
+   "outcome_beta_se": 0.358,
+   "avg_cost_over_mid_pts": 2.103,
+   "roi_all_at_ask_plus_fee": -0.0344,
+   "roi_se": 0.0111,
+   "by_push_quartile": {
+    "weakest": {
+     "markets": 3172,
+     "avg_push_pts": 0.08,
+     "line_move_pts": 0.07,
+     "line_move_se": 0.17,
+     "win_minus_mid_pts": 0.25,
+     "roi_at_ask_plus_fee": -0.0451,
+     "roi_se": 0.0214
+    },
+    "q2": {
+     "markets": 3172,
+     "avg_push_pts": 0.35,
+     "line_move_pts": 0.86,
+     "line_move_se": 0.19,
+     "win_minus_mid_pts": 1.36,
+     "roi_at_ask_plus_fee": -0.032,
+     "roi_se": 0.0199
+    },
+    "q3": {
+     "markets": 3171,
+     "avg_push_pts": 0.88,
+     "line_move_pts": 1.06,
+     "line_move_se": 0.19,
+     "win_minus_mid_pts": 0.17,
+     "roi_at_ask_plus_fee": -0.0484,
+     "roi_se": 0.0217
+    },
+    "strongest": {
+     "markets": 3172,
+     "avg_push_pts": 2.06,
+     "line_move_pts": 0.93,
+     "line_move_se": 0.23,
+     "win_minus_mid_pts": 2.55,
+     "roi_at_ask_plus_fee": -0.012,
+     "roi_se": 0.0255
+    }
+   }
+  },
+  "days_1_60": {
+   "markets": 6910,
+   "avg_push_pts": 0.892,
+   "avg_line_move_pts": 0.419,
+   "avg_line_move_se": 0.133,
+   "move_per_point_of_push": 0.367,
+   "move_per_point_se": 0.14,
+   "win_minus_mid_pts": 0.408,
+   "win_minus_mid_se": 0.551,
+   "outcome_beta": 0.64,
+   "outcome_beta_se": 0.461,
+   "avg_cost_over_mid_pts": 2.041,
+   "roi_all_at_ask_plus_fee": -0.0506,
+   "roi_se": 0.0151,
+   "by_push_quartile": {
+    "weakest": {
+     "markets": 1728,
+     "avg_push_pts": 0.08,
+     "line_move_pts": -0.29,
+     "line_move_se": 0.26,
+     "win_minus_mid_pts": 1.35,
+     "roi_at_ask_plus_fee": -0.0091,
+     "roi_se": 0.0281
+    },
+    "q2": {
+     "markets": 1727,
+     "avg_push_pts": 0.38,
+     "line_move_pts": 0.8,
+     "line_move_se": 0.27,
+     "win_minus_mid_pts": -1.08,
+     "roi_at_ask_plus_fee": -0.0826,
+     "roi_se": 0.0265
+    },
+    "q3": {
+     "markets": 1727,
+     "avg_push_pts": 0.91,
+     "line_move_pts": 0.59,
+     "line_move_se": 0.26,
+     "win_minus_mid_pts": -0.59,
+     "roi_at_ask_plus_fee": -0.0765,
+     "roi_se": 0.0298
+    },
+    "strongest": {
+     "markets": 1728,
+     "avg_push_pts": 2.2,
+     "line_move_pts": 0.57,
+     "line_move_se": 0.28,
+     "win_minus_mid_pts": 2.09,
+     "roi_at_ask_plus_fee": -0.0342,
+     "roi_se": 0.0354
+    }
+   }
+  },
+  "days_61_90": {
+   "markets": 5777,
+   "avg_push_pts": 0.781,
+   "avg_line_move_pts": 1.104,
+   "avg_line_move_se": 0.148,
+   "move_per_point_of_push": 0.904,
+   "move_per_point_se": 0.17,
+   "win_minus_mid_pts": 1.901,
+   "win_minus_mid_se": 0.605,
+   "outcome_beta": 1.744,
+   "outcome_beta_se": 0.57,
+   "avg_cost_over_mid_pts": 2.177,
+   "roi_all_at_ask_plus_fee": -0.015,
+   "roi_se": 0.0164,
+   "by_push_quartile": {
+    "weakest": {
+     "markets": 1445,
+     "avg_push_pts": 0.07,
+     "line_move_pts": 0.44,
+     "line_move_se": 0.21,
+     "win_minus_mid_pts": -1.04,
+     "roi_at_ask_plus_fee": -0.0901,
+     "roi_se": 0.0294
+    },
+    "q2": {
+     "markets": 1444,
+     "avg_push_pts": 0.31,
+     "line_move_pts": 0.93,
+     "line_move_se": 0.25,
+     "win_minus_mid_pts": 3.92,
+     "roi_at_ask_plus_fee": 0.0219,
+     "roi_se": 0.0327
+    },
+    "q3": {
+     "markets": 1444,
+     "avg_push_pts": 0.84,
+     "line_move_pts": 1.6,
+     "line_move_se": 0.3,
+     "win_minus_mid_pts": 1.79,
+     "roi_at_ask_plus_fee": 0.0027,
+     "roi_se": 0.0323
+    },
+    "strongest": {
+     "markets": 1444,
+     "avg_push_pts": 1.9,
+     "line_move_pts": 1.45,
+     "line_move_se": 0.39,
+     "win_minus_mid_pts": 2.71,
+     "roi_at_ask_plus_fee": 0.0056,
+     "roi_se": 0.0364
+    }
+   }
+  },
+  "tails_for_1plus": {
+   "markets": 6708,
+   "avg_push_pts": 1.008,
+   "avg_line_move_pts": 1.018,
+   "avg_line_move_se": 0.142,
+   "move_per_point_of_push": 0.636,
+   "move_per_point_se": 0.124,
+   "win_minus_mid_pts": 1.748,
+   "win_minus_mid_se": 0.558,
+   "outcome_beta": 1.386,
+   "outcome_beta_se": 0.434,
+   "avg_cost_over_mid_pts": 2.07,
+   "roi_all_at_ask_plus_fee": -0.0177,
+   "roi_se": 0.0152,
+   "by_push_quartile": {
+    "weakest": {
+     "markets": 1677,
+     "avg_push_pts": 0.1,
+     "line_move_pts": 0.55,
+     "line_move_se": 0.22,
+     "win_minus_mid_pts": 0.93,
+     "roi_at_ask_plus_fee": -0.0239,
+     "roi_se": 0.0316
+    },
+    "q2": {
+     "markets": 1677,
+     "avg_push_pts": 0.42,
+     "line_move_pts": 1.23,
+     "line_move_se": 0.27,
+     "win_minus_mid_pts": 2.51,
+     "roi_at_ask_plus_fee": -0.0201,
+     "roi_se": 0.0274
+    },
+    "q3": {
+     "markets": 1677,
+     "avg_push_pts": 1.17,
+     "line_move_pts": 0.94,
+     "line_move_se": 0.32,
+     "win_minus_mid_pts": -0.4,
+     "roi_at_ask_plus_fee": -0.0667,
+     "roi_se": 0.0275
+    },
+    "strongest": {
+     "markets": 1677,
+     "avg_push_pts": 2.34,
+     "line_move_pts": 1.35,
+     "line_move_se": 0.32,
+     "win_minus_mid_pts": 3.76,
+     "roi_at_ask_plus_fee": 0.0401,
+     "roi_se": 0.0344
+    }
+   }
+  },
+  "by_sport": {
+   "atp": {
+    "markets": 1006,
+    "avg_push_pts": 1.149,
+    "avg_line_move_pts": 0.43,
+    "avg_line_move_se": 0.377,
+    "win_minus_mid_pts": 2.145,
+    "win_minus_mid_se": 1.437,
+    "roi_all_at_ask_plus_fee": -0.0231,
+    "roi_se": 0.0357
+   },
+   "bun": {
+    "markets": 177,
+    "avg_push_pts": 0.781,
+    "avg_line_move_pts": 0.177,
+    "avg_line_move_se": 0.164,
+    "win_minus_mid_pts": -0.817,
+    "win_minus_mid_se": 3.374,
+    "roi_all_at_ask_plus_fee": 0.0885,
+    "roi_se": 0.1663
+   },
+   "cbb": {
+    "markets": 268,
+    "avg_push_pts": 0.528,
+    "avg_line_move_pts": 1.527,
+    "avg_line_move_se": 0.59,
+    "win_minus_mid_pts": -2.073,
+    "win_minus_mid_se": 2.953,
+    "roi_all_at_ask_plus_fee": -0.05,
+    "roi_se": 0.0795
+   },
+   "cfb": {
+    "markets": 732,
+    "avg_push_pts": 0.797,
+    "avg_line_move_pts": 0.227,
+    "avg_line_move_se": 0.181,
+    "win_minus_mid_pts": -1.346,
+    "win_minus_mid_se": 1.76,
+    "roi_all_at_ask_plus_fee": -0.0468,
+    "roi_se": 0.0447
+   },
+   "cs2": {
+    "markets": 718,
+    "avg_push_pts": 1.475,
+    "avg_line_move_pts": 0.034,
+    "avg_line_move_se": 0.532,
+    "win_minus_mid_pts": 0.234,
+    "win_minus_mid_se": 1.776,
+    "roi_all_at_ask_plus_fee": -0.0538,
+    "roi_se": 0.0386
+   },
+   "dota2": {
+    "markets": 338,
+    "avg_push_pts": 0.774,
+    "avg_line_move_pts": 1.302,
+    "avg_line_move_se": 0.595,
+    "win_minus_mid_pts": 2.944,
+    "win_minus_mid_se": 2.525,
+    "roi_all_at_ask_plus_fee": 0.0004,
+    "roi_se": 0.0756
+   },
+   "epl": {
+    "markets": 289,
+    "avg_push_pts": 0.805,
+    "avg_line_move_pts": 0.25,
+    "avg_line_move_se": 0.135,
+    "win_minus_mid_pts": -1.009,
+    "win_minus_mid_se": 2.543,
+    "roi_all_at_ask_plus_fee": -0.0624,
+    "roi_se": 0.0798
+   },
+   "ere": {
+    "markets": 157,
+    "avg_push_pts": 0.638,
+    "avg_line_move_pts": 0.684,
+    "avg_line_move_se": 0.348,
+    "win_minus_mid_pts": -0.531,
+    "win_minus_mid_se": 3.512,
+    "roi_all_at_ask_plus_fee": -0.1077,
+    "roi_se": 0.1019
+   },
+   "itf": {
+    "markets": 572,
+    "avg_push_pts": 1.251,
+    "avg_line_move_pts": 5.031,
+    "avg_line_move_se": 1.235,
+    "win_minus_mid_pts": 10.804,
+    "win_minus_mid_se": 1.775,
+    "roi_all_at_ask_plus_fee": 0.1782,
+    "roi_se": 0.0477
+   },
+   "lal": {
+    "markets": 255,
+    "avg_push_pts": 0.961,
+    "avg_line_move_pts": 0.266,
+    "avg_line_move_se": 0.443,
+    "win_minus_mid_pts": 0.561,
+    "win_minus_mid_se": 2.711,
+    "roi_all_at_ask_plus_fee": -0.0887,
+    "roi_se": 0.067
+   },
+   "lol": {
+    "markets": 317,
+    "avg_push_pts": 0.918,
+    "avg_line_move_pts": -0.304,
+    "avg_line_move_se": 0.537,
+    "win_minus_mid_pts": -3.516,
+    "win_minus_mid_se": 2.534,
+    "roi_all_at_ask_plus_fee": -0.1525,
+    "roi_se": 0.0677
+   },
+   "nba": {
+    "markets": 1612,
+    "avg_push_pts": 0.883,
+    "avg_line_move_pts": 1.036,
+    "avg_line_move_se": 0.104,
+    "win_minus_mid_pts": 2.947,
+    "win_minus_mid_se": 1.185,
+    "roi_all_at_ask_plus_fee": 0.0046,
+    "roi_se": 0.0253
+   },
+   "nfl": {
+    "markets": 828,
+    "avg_push_pts": 1.011,
+    "avg_line_move_pts": 0.302,
+    "avg_line_move_se": 0.604,
+    "win_minus_mid_pts": -2.163,
+    "win_minus_mid_se": 1.573,
+    "roi_all_at_ask_plus_fee": -0.125,
+    "roi_se": 0.0441
+   },
+   "nhl": {
+    "markets": 316,
+    "avg_push_pts": 0.838,
+    "avg_line_move_pts": -0.322,
+    "avg_line_move_se": 0.319,
+    "win_minus_mid_pts": -3.018,
+    "win_minus_mid_se": 2.647,
+    "roi_all_at_ask_plus_fee": -0.1176,
+    "roi_se": 0.0572
+   },
+   "sea": {
+    "markets": 221,
+    "avg_push_pts": 0.821,
+    "avg_line_move_pts": 0.238,
+    "avg_line_move_se": 0.14,
+    "win_minus_mid_pts": -0.584,
+    "win_minus_mid_se": 2.838,
+    "roi_all_at_ask_plus_fee": -0.1408,
+    "roi_se": 0.0716
+   },
+   "ucl": {
+    "markets": 336,
+    "avg_push_pts": 0.849,
+    "avg_line_move_pts": 0.451,
+    "avg_line_move_se": 0.151,
+    "win_minus_mid_pts": 0.641,
+    "win_minus_mid_se": 2.398,
+    "roi_all_at_ask_plus_fee": 0.0342,
+    "roi_se": 0.1022
+   },
+   "uel": {
+    "markets": 179,
+    "avg_push_pts": 0.762,
+    "avg_line_move_pts": 0.435,
+    "avg_line_move_se": 0.277,
+    "win_minus_mid_pts": 2.916,
+    "win_minus_mid_se": 3.225,
+    "roi_all_at_ask_plus_fee": 0.0819,
+    "roi_se": 0.1606
+   },
+   "ufc": {
+    "markets": 175,
+    "avg_push_pts": 1.082,
+    "avg_line_move_pts": 0.043,
+    "avg_line_move_se": 1.103,
+    "win_minus_mid_pts": 1.482,
+    "win_minus_mid_se": 3.768,
+    "roi_all_at_ask_plus_fee": 0.0382,
+    "roi_se": 0.0978
+   },
+   "unl": {
+    "markets": 316,
+    "avg_push_pts": 0.895,
+    "avg_line_move_pts": 0.364,
+    "avg_line_move_se": 0.159,
+    "win_minus_mid_pts": 3.019,
+    "win_minus_mid_se": 2.36,
+    "roi_all_at_ask_plus_fee": -0.063,
+    "roi_se": 0.0622
+   },
+   "wta": {
+    "markets": 179,
+    "avg_push_pts": 0.865,
+    "avg_line_move_pts": -0.698,
+    "avg_line_move_se": 1.034,
+    "win_minus_mid_pts": -6.884,
+    "win_minus_mid_se": 3.389,
+    "roi_all_at_ask_plus_fee": -0.1524,
+    "roi_se": 0.1196
+   }
+  }
+ }
+}
