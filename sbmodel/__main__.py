@@ -42,6 +42,8 @@ def main(argv=None):
                                         "cleanup", "export", "probe", "grade", "pregame"])
     ap.add_argument("--limit", type=int, default=None, help="max wallets / tokens this run")
     ap.add_argument("--skip-discover", action="store_true")
+    ap.add_argument("--if-stale", action="store_true",
+                    help="nightly only if none finished in the last 12 hours (the workflow's backup slots)")
     ap.add_argument("--wallet", action="append", default=[], help="wallet(s) for inspect, or the only ones to sync")
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -52,8 +54,14 @@ def main(argv=None):
         return
     conn = db.connect()
     client = PolymarketClient()
-    deadline = time.time() + config.RUN_BUDGET_MINUTES * 60
+    started = time.time()
+    deadline = started + config.RUN_BUDGET_MINUTES * 60
     cmds = set(args.commands)
+    if args.if_stale and "nightly" in cmds:
+        last = db.recent_nightly(conn)
+        if last is not None:
+            log.info("a nightly already finished at %s; this backup slot has nothing to do", last)
+            return
 
     if cmds & {"init-db", "nightly"}:
         try:
@@ -147,6 +155,8 @@ def main(argv=None):
             print(json.dumps(r))
         passed = sum(r["pass"] for r in res)
         print(f"{passed}/{len(res)} wallets within 2%")
+    if "nightly" in cmds:
+        db.record_run(conn, "nightly", started)
     log.info("API calls: %d", client.calls)
 
 
