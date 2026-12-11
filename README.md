@@ -44,6 +44,46 @@ Other commands: `init-db`, `discover`, `sync`, `picks`, `score`, `report`, `vali
 `VACUUM FULL`; run it if the database nears 500 MB), `sheetrows` (the Sources tab rows as JSON),
 `inspect --wallet 0x…` and `apispec` (debugging).
 
+## How fast a tail's edge fades, and the fast trigger (paper only)
+
+`python -m sbmodel.edgedecay measure` (workflow `edge`, run by pushing to its branch) takes every pre-game buy by
+a tail or lighter tail in the last 90 days and records the market price just before the trade, then +2, +5, +10
+and +30 minutes, +2 hours, at the next nightly run (10:00 UTC), at the first nightly whose card lists the game (the
+card holds games starting in the next 36 hours), at the first run of the full schedule (the nightly and the four
+pre-game runs) that lists it, and at the pre-game close. It writes nothing to the database; the rows go to
+`out/edge_trades.csv.gz` and the log. Polymarket keeps 1-minute prices for about 7 days, 5-minute prices for about
+60 days and 30-minute prices after that, so a step counts only when its price was sampled within 5 minutes of its
+time. `python -m sbmodel.edgedecay oos 30` is the out-of-sample check: it names tails from the bets on games before
+the last 30 days only (as the scoring would have then, without the lifetime record) and measures their trades in
+those 30 days.
+
+The fast trigger is a Supabase Edge Function, `supabase/functions/tail-watch`, that pg_cron calls every minute
+(tables in `sbmodel/fastwatch.sql`). It reads every tail's and lighter tail's newest trades from the Data API and,
+the first time one of them buys a side or total before the game (at least $20 on that side, priced 3-97c, in a
+market with a bid and ask at most 5c apart), paper-bets that market once at the best ask on the exchange's book
+right then: $100, or $50 for a lighter tail. Later tails on the same side are listed as backers, on the other side
+as against. Once the game starts it records the closing price and CLV (`clv`: close minus our ask; `clv_mid`: close
+minus the midpoint when we saw it; `clv_net`: after the taker fee; `clv_maker`: had we rested a buy at the bid
+instead, counted only if the price later traded down to it), and once the market settles the result and P&L. The
+view `fast_report` lists the bets, with how many seconds after the tail's buy we saw it. It never places an order.
+Its tables grow by well under 1 MB a day: `fast_runs` keeps 7 days and `fast_trades` 30.
+
+Deploy: apply `sbmodel/fastwatch.sql`, enable `pg_net` and `pg_cron`, keep a random key in Vault as
+`tail_watch_key`, deploy the function with JWT verification off (it checks that key itself), and schedule:
+
+```sql
+select cron.schedule('tail-watch', '* * * * *', $$
+  select net.http_post(
+    url := 'https://<project-ref>.supabase.co/functions/v1/tail-watch',
+    headers := jsonb_build_object('Content-Type', 'application/json',
+      'x-watch-key', (select decrypted_secret from vault.decrypted_secrets where name = 'tail_watch_key')),
+    body := '{}'::jsonb, timeout_milliseconds := 60000)
+$$);
+```
+
+Stop it with `select cron.unschedule('tail-watch');`. pg_cron logs every run in `cron.job_run_details`; a daily job
+(`tail-watch-cleanup`) keeps 3 days of it.
+
 ## Setup
 
 - Secret `DATABASE_URL`: Supabase Session pooler connection string (Settings → Secrets and variables → Actions).

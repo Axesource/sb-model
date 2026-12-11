@@ -1,7 +1,8 @@
 name: edge
 
 # How fast a tail's edge fades (sbmodel/edgedecay.py). Read-only: reads the database and Polymarket, writes nothing
-# back. Re-run by pushing a change to this file or the module; EDGE_MODE picks what runs.
+# back. Re-run by pushing a change to this file or the module, or by dispatching it; the matrix picks what runs:
+# the measurement on today's tails, and the out-of-sample check (tails named from older bets only).
 on:
   push:
     branches: [claude/project-thread-6awmya]
@@ -19,10 +20,14 @@ jobs:
   edge:
     runs-on: ubuntu-latest
     timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [measure, oos]
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       PYTHONUNBUFFERED: "1"
-      EDGE_MODE: measure
+      EDGE_MODE: ${{ matrix.mode }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -34,7 +39,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: edge-out
+          name: edge-out-${{ matrix.mode }}
           path: out/
           if-no-files-found: ignore
           retention-days: 30

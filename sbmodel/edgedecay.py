@@ -1,9 +1,13 @@
 """How fast a tail's edge fades: for every pre-game buy by a tail or lighter tail in the last 90 days, the market
-price just before the trade, then +5 minutes, +30 minutes, +2 hours, at our next nightly run (10:00 UTC, 5 AM
-Toronto) and at the pre-game close. Read-only: nothing is written to the database.
+price just before the trade, then +2, +5, +10 and +30 minutes, +2 hours, at our next nightly run (10:00 UTC, 5 AM
+Toronto), at the first run of the full schedule (the nightly and the pre-game runs) and at the pre-game close.
+Read-only: nothing is written to the database.
 
-    python -m sbmodel.edgedecay probe     # what the price-history endpoints return (debugging)
-    python -m sbmodel.edgedecay measure   # the measurement; writes out/edge_trades.csv.gz and out/edge_summary.json
+    python -m sbmodel.edgedecay probe        # what the price-history endpoints return (debugging)
+    python -m sbmodel.edgedecay probe2       # how long each price grain is kept (debugging)
+    python -m sbmodel.edgedecay measure [D]  # the last D days (90); writes out/edge_trades.csv.gz, out/edge_summary.json
+    python -m sbmodel.edgedecay oos [D]      # out of sample: tails named from the bets before the last D days (30),
+                                             # measured on their trades in those days
 """
 from __future__ import annotations
 
@@ -141,6 +145,9 @@ def probe2(conn, client: PolymarketClient) -> None:
 # ---- measurement ---------------------------------------------------------------------------------------------
 
 RUN_HOUR_UTC = 10          # the nightly's cron: 10:00 UTC, 5 AM in Toronto in winter
+# Every run that refreshes the card (nightly.yml since Dec 11): the nightly, then pre-game runs at 11 AM, 4 PM, 6:30 PM
+# and 8:30 PM Toronto. Seconds after midnight UTC.
+SCHED_UTC = (10 * 3600, 16 * 3600, 21 * 3600, 23 * 3600 + 1800, 1 * 3600 + 1800)
 CARD_HOURS = 36            # the card lists games starting in the next 36 hours
 FINE_DAYS = 6.8            # Polymarket keeps 1-minute prices about 7 days,
 COARSE_DAYS = 60.0         # 5-minute prices about 61 days, and 30-minute prices before that
@@ -164,7 +171,21 @@ def bet_run(ts: int, gs: int) -> int | None:
     return run if run < gs else None
 
 
-def load_picks(conn, since: int) -> list[dict]:
+def sched_run(ts: int, gs: int) -> int | None:
+    """bet_run for the full schedule: the first nightly or pre-game run after ts whose card can hold the game."""
+    lo = max(ts + 1, gs - CARD_HOURS * 3600)
+    day = lo - lo % 86400
+    for run in sorted(day + k * 86400 + d for k in (0, 1) for d in SCHED_UTC):
+        if run >= lo:
+            return run if run < gs else None
+    return None
+
+
+def load_picks(conn, since: int, wallets: dict[str, dict] | None = None) -> list[dict]:
+    """Picks on sides and totals of started games, first bought since `since`, by today's tails and lighter tails
+    (or by the wallets given: wallet -> {role, rating, median_stake})."""
+    if wallets is not None:
+        return _load_picks_for(conn, since, wallets)
     rows = conn.execute(
         """WITH tw AS (SELECT src.id, src.wallet, coalesce(nullif(src.name, ''), left(src.wallet, 10)) AS name,
                               s.role, s.rating::float8 AS rating, s.median_stake::float8 AS median_stake
@@ -185,6 +206,60 @@ def load_picks(conn, since: int) -> list[dict]:
         r["gs"] = int(r["gs"])
         r["status"] = classify(r) or "counted"
         out.append(r)
+    return out
+
+
+def _load_picks_for(conn, since: int, wallets: dict[str, dict]) -> list[dict]:
+    rows = conn.execute(
+        """SELECT src.wallet, coalesce(nullif(src.name, ''), left(src.wallet, 10)) AS name, t.token_id, t.outcome,
+                  m.condition_id, m.sport, m.market_type, m.event_title, extract(epoch FROM m.game_start)::bigint AS gs,
+                  p.first_at, p.buy_usdc, p.buy_shares, p.sell_shares, p.avg_price, p.lag_price, p.close_price
+           FROM sources src JOIN picks p ON p.wallet_id = src.id JOIN tokens t ON t.id = p.token
+           JOIN markets m ON m.condition_id = t.condition_id
+           WHERE src.wallet = ANY(%s) AND m.market_type = ANY(%s) AND m.game_start < now() AND p.first_at >= %s
+             AND p.buy_usdc >= %s""",
+        (list(wallets), list(config.MAIN_LINES), since, config.MIN_PICK_USDC)).fetchall()
+    conn.commit()
+    from .scoring import classify
+    out = []
+    for r in rows:
+        r = dict(r)
+        r.update(wallets[r["wallet"]])
+        r["gs"] = int(r["gs"])
+        r["status"] = classify(r) or "counted"
+        out.append(r)
+    return out
+
+
+def oos_tails(conn, cutoff: int, days: int = 90) -> dict[str, dict]:
+    """Tails as the scoring would have named them at `cutoff`, from the bets on games that started in the `days`
+    before it (no lifetime record: the all-time board includes what came after). An out-of-sample check: their
+    trades after the cutoff were not used to pick them."""
+    from .scoring import score_wallet
+    picks = conn.execute(
+        """SELECT s.wallet, t.condition_id, p.avg_price, p.buy_usdc, p.buy_shares, p.sell_shares, p.pnl, p.payout,
+                  p.settled, p.raw_clv, p.lag_price, p.lag_clv, m.sport, m.market_type
+           FROM picks p JOIN sources s ON s.id = p.wallet_id JOIN tokens t ON t.id = p.token
+           JOIN markets m ON m.condition_id = t.condition_id
+           WHERE p.buy_usdc >= %s AND m.game_start < to_timestamp(%s) AND m.game_start >= to_timestamp(%s)""",
+        (config.MIN_PICK_USDC, cutoff, cutoff - days * 86400)).fetchall()
+    fills = {r["wallet"]: r for r in conn.execute(
+        """SELECT s.wallet, sum(p.n_fills + p.inplay_fills) AS n, sum(p.inplay_fills) AS inplay
+           FROM picks p JOIN sources s ON s.id = p.wallet_id GROUP BY s.wallet""")}
+    src = {r["wallet"]: r for r in conn.execute("SELECT wallet, sync_capped, heavy FROM sources")}
+    conn.commit()
+    by_wallet: dict[str, list] = defaultdict(list)
+    for p in picks:
+        by_wallet[p["wallet"]].append(p)
+    out = {}
+    for w, ps in by_wallet.items():
+        f = fills.get(w) or {"n": 0, "inplay": 0}
+        info = src.get(w) or {"sync_capped": False, "heavy": False}
+        s = score_wallet(ps, f["n"], f["inplay"], info["sync_capped"], info["heavy"], None)
+        if s["role"] == "tail":
+            out[w] = {"role": "tail", "rating": s["rating"], "median_stake": s["median_stake"]}
+    log.info("out-of-sample tails as of %s: %d (from %d wallets' bets)",
+             time.strftime("%Y-%m-%d", time.gmtime(cutoff)), len(out), len(by_wallet))
     return out
 
 
@@ -277,6 +352,10 @@ def trade_row(tr: dict, p: dict, ts_list, series) -> dict:
     row["bet_run_ts"] = br
     s = _after(ts_list, series, br) if br else None
     row["p_bet_run"] = s[1] if s else None
+    sr = sched_run(t, gs)
+    row["sched_ts"] = sr
+    s = _after(ts_list, series, sr) if sr else None
+    row["p_sched"] = s[1] if s else None
     row["step_gap"] = worst
     row["good"] = int(base is not None and close is not None and row["base_gap"] <= GOOD_GAP
                       and row["close_gap"] <= GOOD_GAP and worst <= GOOD_GAP)
@@ -284,10 +363,10 @@ def trade_row(tr: dict, p: dict, ts_list, series) -> dict:
     return row
 
 
-def measure(conn, client: PolymarketClient, days: int = 90) -> list[dict]:
+def measure(conn, client: PolymarketClient, days: int = 90, wallets: dict[str, dict] | None = None) -> list[dict]:
     now = int(time.time())
     since = now - days * 86400
-    picks = load_picks(conn, since)
+    picks = load_picks(conn, since, wallets)
     log.info("picks: %d on %d tokens by %d wallets", len(picks), len({p["token_id"] for p in picks}),
              len({p["wallet"] for p in picks}))
     by_wallet: dict[str, dict[str, dict]] = defaultdict(dict)
@@ -372,9 +451,16 @@ def step_table(rows: list[dict], weight: str | None = None) -> dict:
     xs = [100 * ((r["close"] if r["missed"] or r["p_run"] is None else r["p_run"]) - r["base"]) for r in rows]
     out["run_all"] = _stats(xs) if not ws else {"mean": _wmean(xs, ws)}
     out["caught_share"] = round(len(caught) / len(rows), 3)
+    # The same for the full schedule (the nightly and the pre-game runs).
+    caught = [r for r in rows if r["p_sched"] is not None]
+    xs = [100 * (r["p_sched"] - r["base"]) for r in caught]
+    out["sched_caught"] = _stats(xs) if not ws else {"mean": _wmean(xs, [r[weight] for r in caught])}
+    xs = [100 * ((r["p_sched"] if r["p_sched"] is not None else r["close"]) - r["base"]) for r in rows]
+    out["sched_all"] = _stats(xs) if not ws else {"mean": _wmean(xs, ws)}
+    out["sched_caught_share"] = round(len(caught) / len(rows), 3)
     total = out["close"]["mean"]
     if total:
-        out["share_of_close_move"] = {c: round(out[c]["mean"] / total, 3) for c in cols + ["run_all"]
+        out["share_of_close_move"] = {c: round(out[c]["mean"] / total, 3) for c in cols + ["run_all", "sched_all"]
                                       if out.get(c) and out[c].get("mean") is not None}
     return out
 
@@ -404,6 +490,20 @@ def clv_compare(rows: list[dict]) -> dict:
     out["added_per_signal_p5m"] = {"clv_cents": _stats([
         100 * ((r["close"] - r["p5m"]) - ((r["close"] - r["p_bet_run"]) if r["p_bet_run"] is not None else 0.0))
         for r in rows])}
+    # Against the full schedule (the nightly and the pre-game runs), with the trigger in within 2 minutes.
+    bet = [r for r in rows if r["p_sched"] is not None]
+    out["sched_bets"] = len(bet)
+    out["sched_share"] = round(len(bet) / len(rows), 3)
+    out["sched_on_its_bets"] = {
+        "clv_cents": _stats([100 * (r["close"] - r["p_sched"]) for r in bet]),
+        "clv_pct": _stats([100 * (r["close"] - r["p_sched"]) / r["p_sched"] for r in bet if r["p_sched"]])}
+    out["trigger_p2m_on_sched_bets"] = {"clv_cents": _stats([100 * (r["close"] - r["p2m"]) for r in bet])}
+    out["sched_per_signal"] = {"clv_cents": _stats([100 * (r["close"] - r["p_sched"]) if r["p_sched"] is not None
+                                                    else 0.0 for r in rows])}
+    for name in ("p2m", "p5m"):
+        out[f"added_vs_sched_{name}"] = {"clv_cents": _stats([
+            100 * ((r["close"] - r[name]) - ((r["close"] - r["p_sched"]) if r["p_sched"] is not None else 0.0))
+            for r in rows])}
     return out
 
 
@@ -443,7 +543,8 @@ def summarize(rows: list[dict]) -> dict:
 CSV_COLS = ["wallet", "name", "role", "rating", "sport", "market_type", "event", "outcome", "condition_id",
             "token_id", "status", "game_start", "trade_ts", "hours_before", "shares", "usdc", "fill", "pick_usdc",
             "median_stake", "first_entry", "base", "base_gap", "base_res", "p2m", "p5m", "p10m", "p30m", "p2h",
-            "run_ts", "missed", "p_run", "bet_run_ts", "p_bet_run", "close", "close_gap", "step_gap", "good", "minute"]
+            "run_ts", "missed", "p_run", "bet_run_ts", "p_bet_run", "sched_ts", "p_sched", "close", "close_gap",
+            "step_gap", "good", "minute"]
 
 
 def write_csv(rows: list[dict], path: str) -> None:
@@ -452,7 +553,7 @@ def write_csv(rows: list[dict], path: str) -> None:
         w = csv.writer(f)
         w.writerow(CSV_COLS)
         for r in sorted(rows, key=lambda r: (r["trade_ts"], r["wallet"])):
-            w.writerow([iso(r[c]) if c in ("game_start", "trade_ts", "run_ts", "bet_run_ts") else
+            w.writerow([iso(r[c]) if c in ("game_start", "trade_ts", "run_ts", "bet_run_ts", "sched_ts") else
                         "" if r[c] is None else round(r[c], 4) if isinstance(r[c], float) else r[c]
                         for c in CSV_COLS])
 
@@ -477,9 +578,11 @@ def main(argv=None):
         probe(conn, client)
     if mode == "probe2":
         probe2(conn, client)
-    if mode == "measure":
-        days = int(argv[1]) if len(argv) > 1 else 90
-        rows = measure(conn, client, days)
+    if mode in ("measure", "oos"):
+        days = int(argv[1]) if len(argv) > 1 else (90 if mode == "measure" else 30)
+        # oos: tails named from the bets before the last `days` days, measured on their trades in those days.
+        wallets = oos_tails(conn, int(time.time()) - days * 86400) if mode == "oos" else None
+        rows = measure(conn, client, days, wallets)
         write_csv(rows, f"{OUT}/edge_trades.csv.gz")
         summary = summarize(rows)
         with open(f"{OUT}/edge_summary.json", "w") as f:
