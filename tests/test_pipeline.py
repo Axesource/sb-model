@@ -592,9 +592,23 @@ def test_best_bets_follow_the_plan(conn):
     assert not conn.execute("SELECT eligible FROM dash.best_bets WHERE token_id = 'tA'").fetchone()["eligible"]
     conn.execute("UPDATE dash.sides_snap SET fill_worst = 0.50 WHERE token_id = 'tA'")
 
-    # The card sizes it: a quarter Kelly of 1.8% is capped at 1% of $10,000. The Bruins are a watch.
+    # The stake is sized from our chance at the smaller push, kelly_push_scale (0.5, ask 5): the bet rule keeps
+    # push_scale (1).
+    assert j["s_raw"] == pytest.approx(s, abs=1e-4) and j["push_scale"] == 1 and j["kelly_push_scale"] == 0.5
+    p_kelly = 1 / (1 + math.exp(-0.5 * s))
+    kelly = (p_kelly - cost) / (1 - cost)
+    assert j["p_kelly"] == pytest.approx(p_kelly, abs=1e-4) and j["kelly"] == pytest.approx(kelly, abs=1e-5)
+    assert j["best_bid"] == 0.5 and j["fill"] == 0.5 and j["fee_rate"] == 0.05
+
+    # The card sizes it: a quarter Kelly at push 1 would be 1.8%, capped at 1% of $10,000; at push 0.5 it is
+    # 0.58%, $58. The Bruins are a watch.
+    conn.execute("UPDATE model_params SET value = 1 WHERE key = 'kelly_push_scale'")
+    assert conn.execute("SELECT stake FROM dash.card WHERE token_id = 'tA'").fetchone()["stake"] == 100
+    conn.execute("UPDATE model_params SET value = 0.5 WHERE key = 'kelly_push_scale'")
     card = {r["token_id"]: r for r in conn.execute("SELECT * FROM dash.card").fetchall()}
-    assert card["tA"]["stake"] == 100 and card["tA"]["status"] == "bet" and card["tA"]["mode"] == "paper"
+    stake = round(10000 * 0.25 * round(kelly, 5))
+    assert stake == 58
+    assert card["tA"]["stake"] == stake and card["tA"]["status"] == "bet" and card["tA"]["mode"] == "paper"
     assert card["nA"]["stake"] == 0 and card["nA"]["status"] == "watch"
     assert card["tA"]["market_pct"] == 50 and card["tA"]["model_pct"] == j["model_pct"]
 
@@ -603,12 +617,32 @@ def test_best_bets_follow_the_plan(conn):
     assert grading.log_picks(conn) == {"new": 3, "new_picks": 1, "upgraded": 0}
     assert grading.log_picks(conn) == {"new": 0, "new_picks": 0, "upgraded": 0}
     logged = {r["token_id"]: r for r in conn.execute("SELECT * FROM paper_picks").fetchall()}
-    assert logged["tA"]["is_pick"] and logged["tA"]["stake"] == 100 and logged["tA"]["mode"] == "paper"
+    assert logged["tA"]["is_pick"] and logged["tA"]["stake"] == stake and logged["tA"]["mode"] == "paper"
     assert not logged["nA"]["is_pick"] and logged["nA"]["stake"] == 0
     assert [d["name"] for d in logged["tA"]["drivers"]] == ["one", "three", "two", "four"]
     assert [d["side"] for d in logged["tA"]["drivers"]] == ["for", "for", "for", "against"]
     again = {r["token_id"]: r for r in conn.execute("SELECT * FROM dash.card").fetchall()}
-    assert again["tA"]["status"] == "bet logged" and again["tA"]["stake"] == 100
+    assert again["tA"]["status"] == "bet logged" and again["tA"]["stake"] == stake
+
+    # The shadow log takes every side with an edge at every run, bet or not, with the taker's price and the bid.
+    assert grading.log_shadow(conn) == 3
+    shadow = {r["token_id"]: r for r in conn.execute("SELECT * FROM card_shadow").fetchall()}
+    assert set(shadow) == {"tA", "nA", "qA"}
+    t = shadow["tA"]
+    assert t["eligible"] and t["fill_ok"] and t["bid"] == 0.5 and t["ask"] == 0.5 and t["fill"] == 0.5
+    assert t["cost"] == pytest.approx(cost, abs=1e-4) and t["edge_pts"] == j["edge_pts"]
+    assert t["p_model"] == pytest.approx(model, abs=1e-4) and t["p_kelly"] == pytest.approx(p_kelly, abs=1e-4)
+    assert t["s_raw"] == pytest.approx(s, abs=1e-4) and t["push_scale"] == 1 and t["kelly_push_scale"] == 0.5
+    assert t["min_edge_pts"] == 2 and t["tails_for"] == 2 and t["condition_id"] == "m" and t["sport"] == "nhl"
+    assert t["game_start"] == soon and t["close_price"] is None and t["graded_at"] is None
+    assert not shadow["nA"]["eligible"] and shadow["nA"]["fill_ok"] and 0 < shadow["nA"]["edge_pts"] < 2
+    assert shadow["qA"]["fill"] == 0.53 and shadow["qA"]["bid"] == 0.50 and not shadow["qA"]["fill_ok"]
+    # A later run logs them again; a side whose game has started isn't logged.
+    conn.execute("UPDATE dash.positions_snap SET game_start_ts = now() - interval '1 minute'"
+                 " WHERE condition_id = 'n'")
+    conn.commit()
+    assert grading.log_shadow(conn) == 2
+    assert conn.execute("SELECT count(*) AS n FROM card_shadow").fetchone()["n"] == 5
 
     # With fades at the live weight, 0, the fade on the Kings no longer pushes the Jets.
     conn.execute("UPDATE model_params SET value = 0 WHERE key = 'fade_weight'")
