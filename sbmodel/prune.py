@@ -59,3 +59,19 @@ def compact(conn, tables=("picks", "tokens", "markets", "price_fetches", "scores
     finally:
         conn.autocommit = False
     return conn.execute("SELECT pg_database_size(current_database()) / 1e6 AS mb").fetchone()["mb"]
+
+
+def vacuum(conn, tables=("picks", "tokens", "markets", "price_fetches", "scores")) -> float:
+    """Mark deleted rows' space free for new rows without rewriting the tables. The files don't shrink, so the
+    database size stays where it is, but it stops growing until that space is used again. Unlike compact, it
+    never needs room for a second copy of a table: near the free plan's 500 MB limit, compact's copy of picks
+    alone (about 200 MB) would take the database over it while it runs. Returns the database size in MB."""
+    conn.commit()
+    conn.autocommit = True
+    try:
+        for t in tables:
+            conn.execute(f"VACUUM (ANALYZE) {t}")
+            log.info("vacuumed %s", t)
+    finally:
+        conn.autocommit = False
+    return conn.execute("SELECT pg_database_size(current_database()) / 1e6 AS mb").fetchone()["mb"]

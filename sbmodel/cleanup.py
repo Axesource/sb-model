@@ -69,7 +69,6 @@ def remove_wallets(conn, compact: bool = True) -> dict:
     out = {"before": before, "removed": removed, "by_reason": by_reason, "picks_deleted": picks,
            "left": conn.execute("SELECT count(*) AS n FROM sources").fetchone()["n"]}
     out["pruned"] = prune.prune(conn)  # markets, tokens and price histories nobody holds a pick in any more
-    if compact:
-        out["database_mb"] = round(prune.compact(conn), 1)
+    out["database_mb"] = round(prune.compact(conn) if compact else prune.vacuum(conn), 1)
     log.info("cleanup: %s", out)
     return out

@@ -768,6 +768,7 @@ def test_cleanup_removes_bots_hedgers_and_idle_wallets(conn):
     conn.commit()
 
     out = cleanup.remove_wallets(conn, compact=False)
+    assert out["database_mb"] > 0  # vacuumed in place, not rewritten
     left = {r["wallet"] for r in conn.execute("SELECT wallet FROM sources")}
     assert left == {"0xthinboard", "0xtail", "0xthin20", "0xnew"}
     assert out["removed"] == 4 and out["left"] == 4 and out["picks_deleted"] == 2
