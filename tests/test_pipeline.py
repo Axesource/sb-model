@@ -489,6 +489,8 @@ def test_best_bets_follow_the_plan(conn):
     game = {"game_start_ts": soon, "event_title": "Kings vs. Jets", "question": "Kings vs. Jets", "condition_id": "m"}
     other = {"game_start_ts": soon, "event_title": "Bruins vs. Leafs", "question": "Bruins vs. Leafs",
              "condition_id": "n"}
+    thin = {"game_start_ts": soon, "event_title": "Ducks vs. Kraken", "question": "Ducks vs. Kraken: O/U 6.5",
+            "condition_id": "z"}
     _card_positions(conn, [
         # Jets: a tail at twice its usual stake, price unmoved since it bought.
         dict(game, outcome="Jets", token_id="tA", wallet="w1", name="one", role="tail", shrunk_edge=2.0, stake=200,
@@ -507,11 +509,18 @@ def test_best_bets_follow_the_plan(conn):
              stake=900, median_stake=100, avg_price=0.50, role_rank=30),
         dict(other, outcome="Leafs", token_id="nB", wallet="w6", name="six", role="tail", shrunk_edge=1.0, stake=100,
              median_stake=100, avg_price=0.50, role_rank=5),
+        # Third game: the same big tail, but on a line nobody trades (bid 3 cents, ask 97).
+        dict(thin, outcome="Over", token_id="zA", wallet="w5", name="five", role="tail", shrunk_edge=3.0,
+             stake=900, median_stake=100, avg_price=0.50, role_rank=30),
     ])
-    for token, cond, outcome in [("tA", "m", "Jets"), ("tB", "m", "Kings"), ("nA", "n", "Bruins"), ("nB", "n", "Leafs")]:
-        conn.execute("INSERT INTO dash.sides_snap VALUES (%s, %s, %s, 0.50, now())", (token, cond, outcome))
+    for token, cond, outcome, bid, ask in [("tA", "m", "Jets", 0.50, 0.50), ("tB", "m", "Kings", 0.50, 0.50),
+                                           ("nA", "n", "Bruins", 0.50, 0.50), ("nB", "n", "Leafs", 0.50, 0.50),
+                                           ("zA", "z", "Over", 0.03, 0.97), ("zB", "z", "Under", 0.03, 0.97)]:
+        conn.execute("INSERT INTO dash.sides_snap (token_id, condition_id, outcome, price, price_at, bid, ask, book_at)"
+                     " VALUES (%s, %s, %s, 0.50, now(), %s, %s, now())", (token, cond, outcome, bid, ask))
     bets = {r["token_id"]: r for r in conn.execute("SELECT * FROM dash.best_bets").fetchall()}
-    assert set(bets) == {"tA", "nA"}, bets  # the other sides have no edge
+    assert set(bets) == {"tA", "nA"}, bets  # the other sides have no edge, and the thin line isn't scored
+    assert dashboard.is_real_market(0.49, 0.52) and not dashboard.is_real_market(0.03, 0.97)
 
     # Jets: w1 pushes 2 × 2 = 4 points (0.16 in log-odds, capped at 0.15), w2 nothing, w3 1 × 0.5, w4 0.5 × 1.
     s = 0.15 + 0.005 / 0.25 + 0.005 / 0.25
@@ -539,3 +548,25 @@ def test_best_bets_follow_the_plan(conn):
     assert dashboard.log_card(conn) == 0
     sig = conn.execute("SELECT * FROM signals").fetchone()
     assert sig["token_id"] == "tA" and sig["strength"] == 5 and float(sig["stake"]) == 50
+
+
+def test_books_mirror_the_second_outcome():
+    class Gamma:
+        def __init__(self):
+            self.calls = []
+
+        def gamma(self, path, params):
+            self.calls.append(params)
+            return [
+                {"clobTokenIds": '["a1", "a2"]', "bestBid": 0.44, "bestAsk": "0.46", "liquidityNum": 5000,
+                 "volume24hr": 1200, "acceptingOrders": True},
+                {"clobTokenIds": ["b1", "b2"], "bestBid": None, "bestAsk": 0.5},  # no bid: no book
+                {"clobTokenIds": '["c1", "c2"]', "bestBid": 0.4, "bestAsk": 0.41, "acceptingOrders": False},
+            ]
+
+    g = Gamma()
+    out = dashboard.books(g, [f"0x{i}" for i in range(45)])
+    assert len(g.calls) == 2  # 40 condition ids a call
+    assert out["a1"] == (0.44, 0.46, 5000.0, 1200.0)
+    assert out["a2"] == (0.54, 0.56, 5000.0, 1200.0)
+    assert set(out) == {"a1", "a2"}

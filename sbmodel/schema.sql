@@ -235,13 +235,19 @@ JOIN markets m ON m.condition_id = t.condition_id;
 -- Filled by sbmodel.dashboard.refresh, which runs right after this script and after each scoring.
 CREATE TABLE dash.leaderboard_snap AS SELECT * FROM dash.leaderboard_live WITH NO DATA;
 CREATE TABLE dash.positions_snap AS SELECT * FROM dash.positions_live WITH NO DATA;
--- Both sides of every market in positions_snap, at the Polymarket price read when the snapshot was taken.
+-- Both sides of every market in positions_snap, as read when the snapshot was taken: the last point of the
+-- Polymarket price history, and the order book from Gamma (best bid and ask, liquidity, 24-hour volume).
 CREATE TABLE dash.sides_snap (
     token_id     text PRIMARY KEY,
     condition_id text NOT NULL,
     outcome      text,
     price        float8,
-    price_at     timestamptz
+    price_at     timestamptz,
+    bid          float8,
+    ask          float8,
+    liquidity    float8,
+    volume_24h   float8,
+    book_at      timestamptz
 );
 CREATE TABLE dash.snap_meta AS SELECT now() AS taken_at;
 
@@ -274,13 +280,15 @@ GROUP BY game_start, sport, event_title, question, market_type, line, outcome, t
 ORDER BY game_start, event_title, question, outcome;
 
 -- The card: each side of a market in the next 36 hours, scored as in the plan ("Scoring: confluence moves the
--- probability, and the edge sets the strength"), from the Polymarket price read with the snapshot.
+-- probability, and the edge sets the strength"), from the order book read with the snapshot.
+--   book      only sides with a real market: a bid and an ask at most 5 cents apart. An untraded line shows a
+--             placeholder price (an empty book's midpoint), so a side without one isn't scored.
 --   push      each wallet's shrunk edge in points (a fade's is negative and counts half), less any move the price
 --             has already made its way since the wallet bought, times conviction (stake / its median, at most 3).
 --             A push on the other side of the market counts against this one.
---   model     logit(model) = logit(price) + the pushes in log-odds at this price (each wallet within ±0.15, the
---             sum within ±0.35).
---   cost      price plus the taker fee, fee_rate × price × (1 − price); edge = model − cost; Kelly = edge / (1 − cost).
+--   model     logit(model) = logit(midpoint) + the pushes in log-odds at the midpoint (each wallet within ±0.15,
+--             the sum within ±0.35).
+--   cost      the ask plus the taker fee, fee_rate × ask × (1 − ask); edge = model − cost; Kelly = edge / (1 − cost).
 --   points    1 per 0.75 points of edge (at most 5), +1 for 3 or more tails on this side and +2 for 5 or more,
 --             +1 if fades hold the other side, −2 if a top-20 tail holds the other side; kept within 0 to 10.
 --             Strength is the whole points (at least 1); confidence is points × 10.
@@ -288,8 +296,13 @@ ORDER BY game_start, event_title, question, outcome;
 --             at 7-8 and 2% at 9-10, then at most 2.5% on one game and 6% on the whole card ($10,000 bankroll).
 -- Wallets that copy each other aren't merged yet, so each counts on its own.
 CREATE VIEW dash.best_bets AS
-WITH pos AS (
-    SELECT p.*, coalesce(own.price, p.avg_price) AS own_price
+WITH book AS (
+    SELECT token_id, condition_id, outcome, bid, ask, (bid + ask) / 2 AS mid, book_at
+    FROM dash.sides_snap
+    WHERE bid > 0 AND ask < 1 AND ask - bid <= 0.05 AND (bid + ask) / 2 > 0.02 AND (bid + ask) / 2 < 0.98
+),
+pos AS (
+    SELECT p.*, coalesce((own.bid + own.ask) / 2, own.price, p.avg_price) AS own_price
     FROM dash.positions_snap p
     LEFT JOIN dash.sides_snap own ON own.token_id = p.token_id
     WHERE p.game_start_ts > now() AND p.game_start_ts < now() + interval '36 hours'
@@ -305,25 +318,24 @@ pushed AS (
 per_wallet AS (
     SELECT c.token_id, w.wallet, min(w.role) AS role, min(w.role_rank) AS role_rank, min(w.name) AS name,
            greatest(-0.15, least(0.15, coalesce(sum(CASE WHEN w.token_id = c.token_id THEN w.push ELSE -w.push END), 0)
-                                       / 100 / (c.price * (1 - c.price)))) AS s,
+                                       / 100 / (c.mid * (1 - c.mid)))) AS s,
            bool_or(w.token_id = c.token_id) AS here,
            coalesce(sum(w.push) FILTER (WHERE w.token_id = c.token_id), 0) AS push_here,
            coalesce(sum(w.push) FILTER (WHERE w.token_id <> c.token_id), 0) AS push_there
-    FROM dash.sides_snap c
+    FROM book c
     JOIN pushed w ON w.condition_id = c.condition_id
-    WHERE c.price > 0.02 AND c.price < 0.98
-    GROUP BY c.token_id, w.wallet
+    GROUP BY c.token_id, c.mid, w.wallet
 ),
 side AS (
-    SELECT c.token_id, c.condition_id, c.outcome, c.price, c.price_at,
+    SELECT c.token_id, c.condition_id, c.outcome, c.mid, c.bid, c.ask, c.book_at,
            greatest(-0.35, least(0.35, coalesce(sum(pw.s), 0))) AS s,
            count(*) FILTER (WHERE pw.role = 'tail' AND pw.push_here > 0) AS tails_for,
            count(*) FILTER (WHERE pw.role = 'fade' AND pw.push_there < 0) AS fades_other_side,
            coalesce(bool_or(pw.role = 'tail' AND pw.push_there > 0 AND pw.role_rank <= 20), false) AS sharp_against,
            string_agg(pw.name, ', ' ORDER BY pw.s DESC, pw.name) FILTER (WHERE pw.s > 0) AS backed_by,
            string_agg(pw.name, ', ' ORDER BY pw.s, pw.name) FILTER (WHERE pw.s < 0) AS against
-    FROM dash.sides_snap c JOIN per_wallet pw USING (token_id)
-    GROUP BY c.token_id, c.condition_id, c.outcome, c.price, c.price_at
+    FROM book c JOIN per_wallet pw USING (token_id)
+    GROUP BY c.token_id, c.condition_id, c.outcome, c.mid, c.bid, c.ask, c.book_at
 ),
 game AS (
     SELECT DISTINCT ON (condition_id) condition_id, game_start_ts, game_start, sport, event_title, question,
@@ -334,8 +346,8 @@ game AS (
 model AS (
     SELECT side.*, g.game_start_ts, g.game_start, g.sport, g.event_title, g.question, g.market_type, g.line,
            g.fee_rate, g.game_key,
-           1 / (1 + exp(-(ln(side.price / (1 - side.price)) + side.s))) AS p_model,
-           side.price + g.fee_rate * side.price * (1 - side.price) AS cost
+           1 / (1 + exp(-(ln(side.mid / (1 - side.mid)) + side.s))) AS p_model,
+           side.ask + g.fee_rate * side.ask * (1 - side.ask) AS cost
     FROM side JOIN game g USING (condition_id)
 ),
 scored AS (
@@ -362,8 +374,9 @@ capped AS (
     FROM sized
 )
 SELECT game_start, sport, event_title, question, market_type, line, outcome, token_id, condition_id,
-       round(price::numeric, 3)::float8 AS price,
-       to_char(price_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS price_at,
+       round(ask::numeric, 3)::float8 AS price, round(mid::numeric, 4)::float8 AS mid,
+       round((ask - bid)::numeric, 3)::float8 AS spread,
+       to_char(book_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS price_at,
        round((CASE WHEN fee_rate > 0
                    THEN ((1 + fee_rate) - sqrt((1 + fee_rate) ^ 2 - 4 * fee_rate * p_model)) / (2 * fee_rate)
                    ELSE p_model END)::numeric, 3)::float8 AS max_price,
