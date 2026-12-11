@@ -13,6 +13,7 @@
   apispec     the Data API's own list of parameters and fields for the endpoints we use
   sheetrows   print the Sources tab rows (what the Sheets push writes), one JSON list per line
   prune       drop what scoring never uses (props, markets nobody picked) and give the space back
+  cleanup     remove bots, hedgers and wallets with too little activity (see sbmodel/cleanup.py)
 """
 from __future__ import annotations
 
@@ -30,7 +31,8 @@ log = logging.getLogger("sbmodel")
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="sbmodel")
     ap.add_argument("commands", nargs="+", choices=["init-db", "discover", "sync", "picks", "score", "nightly", "report",
-                                        "validate", "dbstats", "inspect", "apispec", "sheetrows", "prune", "dash"])
+                                        "validate", "dbstats", "inspect", "apispec", "sheetrows", "prune", "dash",
+                                        "cleanup"])
     ap.add_argument("--limit", type=int, default=None, help="max wallets / tokens this run")
     ap.add_argument("--skip-discover", action="store_true")
     ap.add_argument("--wallet", action="append", default=[], help="wallet(s) for inspect, or the only ones to sync")
@@ -50,6 +52,9 @@ def main(argv=None):
         from .prune import compact, prune
         log.info("pruned: %s", prune(conn))
         log.info("database after compacting: %.0f MB", compact(conn))
+    if "cleanup" in cmds:
+        from .cleanup import remove_wallets
+        log.info("removed: %s", remove_wallets(conn))
     if "discover" in cmds or ("nightly" in cmds and not args.skip_discover):
         log.info("wallet lists: %s", discover.from_lists(conn))
         log.info("leaderboards: %d rows", discover.from_leaderboards(conn, client))
@@ -63,7 +68,7 @@ def main(argv=None):
         log.info("price histories: %d", picks.fetch_prices(conn, client, limit=args.limit, deadline=deadline + 1800))
     if cmds & {"score", "nightly"}:
         log.info("roles: %s", scoring.score_all(conn))
-    if cmds & {"sync", "picks", "score", "nightly", "dash"}:
+    if cmds & {"sync", "picks", "score", "nightly", "dash", "cleanup"}:
         from .dashboard import refresh
         # After scoring, the card's bets go into the paper log.
         log.info("dashboard snapshot: %s", refresh(conn, client, log_signals=bool(cmds & {"score", "nightly"})))

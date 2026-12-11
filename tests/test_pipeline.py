@@ -627,3 +627,44 @@ def test_sync_only_named_wallets(conn):
     assert sync.sync_all(conn, FakeClient(), only=["0xtwo"])["wallets"] == 1
     synced = [r["wallet"] for r in conn.execute("SELECT wallet FROM sources WHERE last_sync_at IS NOT NULL")]
     assert synced == ["0xtwo"]
+
+
+def test_cleanup_removes_bots_hedgers_and_idle_wallets(conn):
+    from sbmodel import cleanup, discover
+    conn.execute("INSERT INTO markets (condition_id, question, market_type, game_start) VALUES ('0xc1', 'q', 'moneyline', now())")
+    tok = conn.execute("INSERT INTO tokens (token_id, condition_id, outcome_index) VALUES ('t1', '0xc1', 0) RETURNING id").fetchone()["id"]
+    wallets = {  # wallet: (discovered_via, active, last_synced_ts, role, n_clv, flags, has a pick)
+        "0xbot": ("trades:big-games", False, 0, None, None, [], False),
+        "0xmm": ("lb:all:pnl", True, 5, "excluded", 80, ["heavy", "market_maker"], True),
+        "0xthin": ("trades:big-games", True, 5, "thin", 3, [], True),
+        "0xthinboard": ("lb:all:pnl", True, 5, "thin", 3, [], True),
+        "0xnopicks": ("trades:big-games", True, 5, None, None, [], False),
+        "0xtail": ("trades:big-games", True, 5, "tail", 90, [], True),
+        "0xthin20": ("trades:big-games", True, 5, "thin", 20, [], True),
+        "0xnew": ("lb:all:pnl", True, 0, None, None, [], False),
+    }
+    for w, (via, active, ts, role, n, flags, pick) in wallets.items():
+        wid = conn.execute("""INSERT INTO sources (wallet, discovered_via, active, last_synced_ts)
+                              VALUES (%s, ARRAY[%s], %s, %s) RETURNING id""", (w, via, active, ts)).fetchone()["id"]
+        if role:
+            conn.execute("""INSERT INTO scores (wallet, day, n_picks, n_settled, n_clv, wins, losses, pushes, staked,
+                                                pnl, flags, eligible, role)
+                            VALUES (%s, current_date, 1, 1, %s, 0, 0, 0, 0, 0, %s, false, %s)""", (w, n, flags, role))
+        if pick:
+            conn.execute("INSERT INTO picks (wallet_id, token, buy_usdc) VALUES (%s, %s, 10)", (wid, tok))
+    conn.commit()
+
+    out = cleanup.remove_wallets(conn, compact=False)
+    left = {r["wallet"] for r in conn.execute("SELECT wallet FROM sources")}
+    assert left == {"0xthinboard", "0xtail", "0xthin20", "0xnew"}
+    assert out["removed"] == 4 and out["left"] == 4 and out["picks_deleted"] == 2
+    assert out["by_reason"] == {"bot": 1, "bot or hedger": 1, "low activity": 1, "no bets that count": 1}
+    reasons = {r["wallet"]: r["reason"] for r in conn.execute("SELECT wallet, reason FROM removed_wallets")}
+    assert reasons["0xmm"] == "bot or hedger: market_maker"
+    assert conn.execute("SELECT count(*) AS n FROM scores WHERE wallet = '0xmm'").fetchone()["n"] == 0
+    # Discovery doesn't bring a removed wallet back.
+    discover._add(conn, "0xMM", "mm", None, "lb:week:pnl")
+    discover._add(conn, "0xfresh", None, None, "lb:week:pnl")
+    conn.commit()
+    left = {r["wallet"] for r in conn.execute("SELECT wallet FROM sources")}
+    assert "0xmm" not in left and "0xfresh" in left

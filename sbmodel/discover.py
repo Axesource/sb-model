@@ -28,6 +28,11 @@ def _add(conn, wallet: str, name: str | None, x: str | None, via: str) -> None:
 
 
 def _add_many(conn, rows: list[tuple], via: str) -> None:
+    """Upsert wallets, leaving out the ones cleanup removed."""
+    if rows:
+        gone = {r["wallet"] for r in conn.execute("SELECT wallet FROM removed_wallets WHERE wallet = ANY(%s)",
+                                                  ([w.lower() for w, _, _ in rows],))}
+        rows = [r for r in rows if r[0].lower() not in gone]
     if rows:
         with conn.cursor() as cur:
             cur.executemany(UPSERT, [(w.lower(), n or None, x or None, via, via, via) for w, n, x in rows])
