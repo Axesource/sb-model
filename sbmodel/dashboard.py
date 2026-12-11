@@ -75,8 +75,9 @@ def refresh(conn, client=None, log_signals: bool = False, sources=None) -> dict:
             log.warning("fill check: %s", e)
             out["fills"] = {"error": str(e)[:200]}
     if log_signals:
-        from .grading import log_picks
+        from .grading import log_picks, log_shadow
         out["paper_log"] = log_picks(conn, sources)
+        out["shadow_log"] = log_shadow(conn)
     return out
 
 

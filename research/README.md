@@ -27,6 +27,7 @@ Read-only research behind the live model's settings (Dec 2026). Nothing here wri
 | `paired.py` | Each model change against the one before it, on the same games, over all 90 days | `results/paired_checks.json` |
 | `pricecheck.py` | Ask 3: the price check's push size and margin, and the calibration table | `results/ask3.json` |
 | `ask4.py` | Ask 4: five rating changes, one at a time | `results/ask4_paired.json` |
+| `ask5.py` | Is the push too big? The push re-fit walk-forward to the close and to the bets' CLV, the bet-rule table at each, and the Kelly sizing each supports | `results/ask5.json` |
 
 `results/ask4_split90_days61_90.json`, `results/ask3_split60_one_rating.json` and `results/ask3_with_fades.json`
 are earlier passes, kept for the record; the module docstrings say what superseded them.
@@ -40,6 +41,7 @@ python -m research.report1      # ~15 min
 python -m research.paired       # walks are cached in research/cache/ (~2 min each)
 python -m research.pricecheck
 python -m research.ask4
+python -m research.ask5         # reads the cached walk-forward cards
 ```
 
 ## Caveats
@@ -47,7 +49,9 @@ python -m research.ask4
 - Survivorship: wallets removed by cleanup lost their picks, so the 90 days only hold wallets still tracked.
 - A position's stake and average price are its final ones, so one still being built after a run is overstated
   (checked: counting only positions complete before the run keeps the line-move result).
-- There is no order-book history, so the spread is assumed; the live fill check reads the real book.
+- There is no order-book history, so the spread is assumed; the live fill check reads the real book. The book
+  recorder (supabase/functions/book-recorder) keeps it from 11 Dec on.
+- The replay's `clv_ask` is the close less the ask, before the taker fee; `ask5.py` reports both.
 - The fair price is the Polymarket mid: the project has no sportsbook feed for a no-vig line.
 - Polymarket's lifetime numbers are today's, so the lifetime starting rating can't be replayed without
   look-ahead; the "adjusted" mode removes the tracked bets settled after each run, not the untracked ones.

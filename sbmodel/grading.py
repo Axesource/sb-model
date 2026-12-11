@@ -107,6 +107,31 @@ def log_picks(conn, sources: Sources | None = None) -> dict:
     return out
 
 
+SHADOW_SQL = """
+INSERT INTO card_shadow (run_at, token_id, condition_id, game_start, sport, market_type, outcome, mid, bid, ask,
+                         fill, fill_worst, fill_usd, fill_ok, fee_rate, cost, s_raw, push_scale, p_model,
+                         kelly_push_scale, p_kelly, edge_pts, min_edge_pts, eligible, tails_for)
+SELECT now(), b.token_id, b.condition_id, b.game_start_ts, b.sport, b.market_type, b.outcome, b.mid, b.best_bid,
+       b.best_ask, b.fill, b.fill_worst, b.fill_usd, b.fill_ok, b.fee_rate, b.cost, b.s_raw, b.push_scale, b.p_model,
+       b.kelly_push_scale, b.p_kelly, b.edge_pts, b.min_edge_pts, b.eligible, b.tails_for
+FROM dash.best_bets b
+WHERE b.edge_pts >= 0 AND b.game_start_ts > now()
+ON CONFLICT (token_id, run_at) DO NOTHING
+"""
+
+
+def log_shadow(conn) -> int:
+    """The shadow log (ask 5): every side the card shows with an edge, at every run, whatever the bet rule, with
+    the taker's fill and the bid a resting buy would join. Nothing is staked; card_shadow in schema.sql."""
+    try:
+        n = conn.execute(SHADOW_SQL).rowcount
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    return n
+
+
 def snapshot(conn, sources: Sources, hours: int = SNAPSHOT_HOURS) -> int:
     """The last look before each game: the book's line now, injuries, Sigorum and our proven winners."""
     ids = [r["token_id"] for r in conn.execute(
@@ -316,6 +341,112 @@ def grade(conn, client, sources: Sources | None = None) -> dict:
         conn.commit()
         out["graded"] += done
     out["reviews"] = review(conn)
+    return out
+
+
+def bid_filled(points: list[tuple[int, float]], since: int, gs: int, bid: float | None) -> bool | None:
+    """A resting buy at bid, placed at since, counts as filled if the price traded at or below it before the start
+    (as the fast trigger grades its resting orders). Polymarket's price history is sampled (each minute for about
+    a week), so this is generous: the book recorder keeps every trade for a stricter test."""
+    if bid is None:
+        return None
+    seen = [p for t, p in points if since < t < gs]
+    return any(p <= bid + 1e-9 for p in seen) if seen else None
+
+
+SHADOW_DAYS = 10  # a shadow row with no close this long after its start is left ungraded
+
+
+def _history(client, token_id: str, start: int, end: int) -> list[tuple[int, float]]:
+    raw = client.price_history(token_id, start, end + 1, P._bucket(end + 1 - start, start))
+    return sorted((int(p["timestamp"]), float(p["price"])) for p in raw)
+
+
+def _close_of(points: list[tuple[int, float]], end: int) -> float | None:
+    """The last price before the start, from the six hours before it (as the paper log's close)."""
+    return P.price_at([p for p in points if p[0] >= end - 6 * 3600], end - 2)
+
+
+def _side_history(conn, client, token_id: str, condition_id: str, start: int, end: int) -> list[tuple[int, float]]:
+    """Our side's prices from start to the start of the game; if nothing traded on our side late, the other side's,
+    mirrored."""
+    pts = _history(client, token_id, start, end)
+    if _close_of(pts, end) is not None:
+        return pts
+    other = conn.execute("SELECT token_id FROM tokens WHERE condition_id = %s AND token_id <> %s",
+                         (condition_id, token_id)).fetchall()
+    conn.commit()
+    if len(other) == 1:
+        alt = [(t, round(1 - p, 4)) for t, p in _history(client, other[0]["token_id"], start, end)]
+        if _close_of(alt, end) is not None:
+            return alt
+    return pts
+
+
+def _payouts(conn, token_ids: list[str]) -> dict:
+    out = {r["token_id"]: r["payout"] for r in conn.execute(
+        """SELECT t.token_id, m.payouts[t.outcome_index + 1] AS payout FROM tokens t
+           JOIN markets m ON m.condition_id = t.condition_id
+           WHERE t.token_id = ANY(%s) AND m.closed AND m.payouts IS NOT NULL""", (token_ids,))}
+    conn.commit()
+    return out
+
+
+def grade_shadow(conn, client, limit: int = 2000) -> dict:
+    """Grade the shadow log: the close, CLV taking the full stake (fee paid) and resting at the bid, whether that
+    resting buy would have filled, then the result. Prices are read once a side, for all its runs."""
+    rows = conn.execute(
+        """SELECT id, token_id, condition_id, game_start, run_at, bid, cost, close_price, bid_filled
+           FROM card_shadow
+           WHERE graded_at IS NULL AND game_start < now() - interval '5 minutes'
+             AND game_start > now() - make_interval(days => %s)
+           ORDER BY game_start, token_id, run_at LIMIT %s""", (SHADOW_DAYS, limit)).fetchall()
+    conn.commit()
+    out = {"open": len(rows), "closes": 0, "graded": 0}
+    if not rows:
+        return out
+    tokens = sorted({r["token_id"] for r in rows})
+    payouts = _payouts(conn, tokens)
+    now = datetime.now(timezone.utc)
+    unsettled = {r["condition_id"] for r in rows
+                 if r["game_start"] < now - timedelta(hours=2) and payouts.get(r["token_id"]) is None}
+    if unsettled:  # the paper log's grading has usually refreshed these already
+        try:
+            catalogue.ensure_markets(conn, client, unsettled, refresh_unsettled=True)
+            payouts = _payouts(conn, tokens)
+        except Exception as e:
+            log.warning("shadow results: %s", e)
+            conn.rollback()
+    by_token: dict[str, list[dict]] = {}
+    for r in rows:
+        by_token.setdefault(r["token_id"], []).append(r)
+    for token, rs in by_token.items():
+        end = int(rs[0]["game_start"].timestamp())
+        pts = None
+        if any(r["close_price"] is None for r in rs):
+            try:
+                start = min(int(r["run_at"].timestamp()) for r in rs) - 60
+                pts = _side_history(conn, client, token, rs[0]["condition_id"], start, end)
+            except Exception as e:
+                log.warning("shadow prices for %s: %s", token, e)
+                conn.rollback()
+                continue
+        payout = payouts.get(token)
+        for r in rs:
+            close, filled, bid = r["close_price"], r["bid_filled"], r["bid"]
+            if close is None and pts:
+                close = _close_of(pts, end)
+                filled = bid_filled(pts, int(r["run_at"].timestamp()), end, bid)
+                out["closes"] += close is not None
+            done = close is not None and payout is not None
+            conn.execute(
+                """UPDATE card_shadow SET close_price = %s, clv_taker_pts = %s, clv_bid_pts = %s, bid_filled = %s,
+                          payout = %s, graded_at = CASE WHEN %s THEN now() END WHERE id = %s""",
+                (close, round(100 * (close - r["cost"]), 3) if close is not None else None,
+                 round(100 * (close - bid), 3) if close is not None and bid is not None else None,
+                 filled, payout, done, r["id"]))
+            out["graded"] += done
+        conn.commit()
     return out
 
 

@@ -285,6 +285,99 @@ def test_watch_becomes_a_pick_once(conn):
     assert grading.log_picks(conn) == {"new": 0, "new_picks": 0, "upgraded": 0}
 
 
+def test_shadow_log_grading(conn):
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    start, bet_at = now + timedelta(hours=10), now - timedelta(hours=3)
+    _spurs_game(conn, start, bet_at, tails=1)
+    # One tail, and our whole stake fills a cent up: an edge under the bet rule's margin, so no bet, but the shadow
+    # log takes it. A later run sees the bid at 0.48.
+    conn.execute("UPDATE dash.sides_snap SET fill_price = 0.51, fill_worst = 0.51 WHERE token_id = 'sA'")
+    conn.commit()
+    assert grading.log_shadow(conn) == 1
+    conn.execute("UPDATE dash.sides_snap SET bid = 0.48 WHERE token_id = 'sA'")
+    conn.commit()
+    assert grading.log_shadow(conn) == 1
+    rows = conn.execute("SELECT * FROM card_shadow ORDER BY run_at").fetchall()
+    assert [r["bid"] for r in rows] == [0.50, 0.48] and not any(r["eligible"] for r in rows)
+    assert all(0 < r["edge_pts"] < 2 and r["fill"] == 0.51 for r in rows)
+
+    # The game starts: runs 2 hours and 1 hour before it, the result is in.
+    conn.execute("UPDATE card_shadow SET game_start = date_trunc('second', now()) - interval '3 hours'")
+    conn.execute("UPDATE card_shadow SET run_at = game_start - CASE WHEN bid = 0.50 THEN interval '2 hours'"
+                 " ELSE interval '1 hour' END")
+    conn.execute("""INSERT INTO markets (condition_id, question, event_title, sport, market_type, game_start, closed)
+                    SELECT 'cS', 'Spurs vs. Celtics', 'Spurs vs. Celtics', 'nba', 'moneyline', max(game_start), false
+                    FROM card_shadow""")
+    conn.execute("INSERT INTO tokens (token_id, condition_id, outcome_index, outcome) VALUES"
+                 " ('sA', 'cS', 0, 'Spurs'), ('sB', 'cS', 1, 'Celtics')")
+    conn.commit()
+    gs = int(conn.execute("SELECT extract(epoch FROM max(game_start))::bigint AS t FROM card_shadow").fetchone()["t"])
+    calls = []
+
+    class Prices(FakeClient):
+        def gamma_markets(self, ids):
+            return []  # not settled yet
+
+        def price_history(self, token_id, start, end, bucket):
+            calls.append((token_id, start, end))
+            pts = [(gs - 7300, 0.50), (gs - 5000, 0.49), (gs - 1800, 0.52), (gs - 120, 0.57), (gs + 600, 0.80)]
+            return [{"timestamp": t, "price": p} for t, p in pts if token_id == "sA" and start <= t < end]
+
+    # Before the result: the close and the resting bids, but nothing graded. One read covers both runs.
+    assert grading.grade_shadow(conn, Prices()) == {"open": 2, "closes": 2, "graded": 0}
+    assert calls == [("sA", gs - 7200 - 60, gs + 1)]
+    first, second = conn.execute("SELECT * FROM card_shadow ORDER BY run_at").fetchall()
+    cost = 0.51 + 0.05 * 0.51 * 0.49
+    assert first["close_price"] == 0.57 and first["clv_taker_pts"] == pytest.approx(100 * (0.57 - cost), abs=1e-3)
+    # The first run's bid (0.50) was reached when the price dipped to 0.49; the second's (0.48) never was.
+    assert first["bid_filled"] and first["clv_bid_pts"] == pytest.approx(7.0, abs=1e-3)
+    assert second["bid_filled"] is False and second["clv_bid_pts"] == pytest.approx(9.0, abs=1e-3)
+    assert first["graded_at"] is None and first["payout"] is None
+
+    # The result: graded without reading the prices again.
+    conn.execute("UPDATE markets SET closed = true, payouts = '{1,0}' WHERE condition_id = 'cS'")
+    conn.commit()
+    assert grading.grade_shadow(conn, Prices()) == {"open": 2, "closes": 0, "graded": 2}
+    assert len(calls) == 1
+    assert conn.execute("SELECT count(*) AS n FROM card_shadow WHERE graded_at IS NOT NULL AND payout = 1"
+                        ).fetchone()["n"] == 2
+    assert grading.grade_shadow(conn, Prices())["open"] == 0
+    # By margin: at 0, the first run (the fill check passed at both).
+    m = {r["margin"]: r for r in conn.execute("SELECT * FROM dash.shadow_margins").fetchall()}
+    assert m[0]["sides"] == 1 and m[0]["bid_fill_pct"] == 100 and m[0]["clv_bid_filled"] == 7.0
+    assert m[0]["clv_taker"] == pytest.approx(100 * (0.57 - cost), abs=0.01)
+    assert m[0]["roi_taker_pct"] == pytest.approx(100 * (1 / cost - 1), abs=0.1)
+    assert m[0]["roi_bid_pct"] == pytest.approx(100.0, abs=0.1) and 2 not in m
+
+
+def test_shadow_close_mirrors_the_other_side(conn):
+    """Nothing traded on our side late: the close and the resting bid come from the other side, mirrored."""
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    gs_dt = now - timedelta(hours=3)
+    conn.execute("""INSERT INTO card_shadow (run_at, token_id, condition_id, game_start, mid, bid, ask, fill, cost,
+                                             p_model, edge_pts, fill_ok)
+                    VALUES (%s, 'sA', 'cS', %s, 0.5, 0.49, 0.51, 0.51, 0.5225, 0.53, 0.75, true)""",
+                 (gs_dt - timedelta(hours=1), gs_dt))
+    conn.execute("INSERT INTO markets (condition_id, question, game_start, closed) VALUES ('cS', 'x', %s, false)",
+                 (gs_dt,))
+    conn.execute("INSERT INTO tokens (token_id, condition_id, outcome_index, outcome) VALUES"
+                 " ('sA', 'cS', 0, 'Spurs'), ('sB', 'cS', 1, 'Celtics')")
+    conn.commit()
+    gs = int(gs_dt.timestamp())
+
+    class Prices(FakeClient):
+        def gamma_markets(self, ids):
+            return []
+
+        def price_history(self, token_id, start, end, bucket):
+            pts = {"sA": [(gs - 30000, 0.50)], "sB": [(gs - 3000, 0.50), (gs - 1200, 0.48), (gs - 60, 0.45)]}
+            return [{"timestamp": t, "price": p} for t, p in pts[token_id] if start <= t < end]
+
+    assert grading.grade_shadow(conn, Prices()) == {"open": 1, "closes": 1, "graded": 0}
+    r = conn.execute("SELECT * FROM card_shadow").fetchone()
+    assert r["close_price"] == pytest.approx(0.55) and r["bid_filled"] is False  # 0.50, 0.52, 0.55 on our side
+
+
 def test_card_caps_per_game_and_per_day(conn):
     now = datetime.now(timezone.utc).replace(microsecond=0)
     start = now + timedelta(hours=10)
