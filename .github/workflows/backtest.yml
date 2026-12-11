@@ -1,0 +1,47 @@
+name: backtest
+
+# Read-only research jobs for the walk-forward backtest (research/). The database session is READ ONLY.
+# research/job.txt names the modules to run, one per line; pushing a change to research/ runs them.
+on:
+  push:
+    branches: [claude/project-thread-ft0auc]
+    paths: [research/**, .github/workflows/backtest.yml]
+  workflow_dispatch:
+
+concurrency:
+  group: sbmodel-backtest
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      PYTHONUNBUFFERED: "1"
+      RESEARCH_OUT: out
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt pandas pyarrow
+      - name: run
+        run: |
+          set -e
+          grep -v '^\s*#' research/job.txt | while read -r mod; do
+            [ -z "$mod" ] && continue
+            echo "== research.$mod"
+            python -m "research.$mod"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: research-out
+          path: out/
+          retention-days: 5
+          if-no-files-found: ignore
