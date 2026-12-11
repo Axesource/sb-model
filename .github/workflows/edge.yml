@@ -2,12 +2,17 @@ name: edge
 
 # How fast a tail's edge fades (sbmodel/edgedecay.py). Read-only: reads the database and Polymarket, writes nothing
 # back. Re-run by pushing a change to this file or the module, or by dispatching it; the matrix picks what runs:
-# the measurement on today's tails, and the out-of-sample check (tails named from older bets only).
+# the measurement on today's tails, and the out-of-sample check (tails named from older bets only). A push runs the
+# measurement; a dispatch runs the modes it is given.
 on:
   push:
     branches: [claude/project-thread-6awmya]
     paths: [sbmodel/edgedecay.py, .github/workflows/edge.yml]
   workflow_dispatch:
+    inputs:
+      modes:
+        description: 'JSON list of modes to run, e.g. ["measure", "oos"]'
+        default: '["measure", "oos"]'
 
 concurrency:
   group: sbmodel-edge
@@ -23,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [measure, oos]
+        mode: ${{ fromJSON(github.event.inputs.modes || '["measure"]') }}
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       PYTHONUNBUFFERED: "1"
