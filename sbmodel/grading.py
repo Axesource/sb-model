@@ -341,10 +341,11 @@ def _logit(p: float) -> float:
     return math.log(p / (1 - p))
 
 
-def fit_scale(rows: list[dict]) -> dict | None:
-    """The push scale k that best fits the results, p = σ(logit(market) + k × shift), with a 95% interval
-    (likelihood ratio). k = 1 is the model as it is; below 1 it pushes too hard, above 1 not hard enough."""
-    pts = [(_logit(float(r["mid"])), float(r["shift"]), float(r["payout"])) for r in rows
+def fit_scale(rows: list[dict], current: float = 1.0) -> dict | None:
+    """The push scale k that best fits the results, p = σ(logit(market) + k × shift / current), with a 95%
+    interval (likelihood ratio). The logged shift already has the current push scale in it, so k = current is the
+    model as it is; below it the model pushes too hard, above it not hard enough."""
+    pts = [(_logit(float(r["mid"])), float(r["shift"]) / current, float(r["payout"])) for r in rows
            if r["mid"] is not None and r["shift"] is not None and r["payout"] is not None and 0 < float(r["mid"]) < 1]
     if len(pts) < 30 or all(abs(s) < 1e-9 for _, s, _ in pts):
         return None
@@ -403,8 +404,8 @@ def review(conn) -> int:
         block, before = rows[(k - 1) * BLOCK:k * BLOCK], rows[:(k - 1) * BLOCK]
         metrics = {"block": summarize(block), "before": summarize(before) if before else None,
                    "splits": splits(block), "splits_all": splits(before + block),
-                   "push_scale": {"current": current, "block_fit": fit_scale(block),
-                                  "all_fit": fit_scale(before + block)}}
+                   "push_scale": {"current": current, "block_fit": fit_scale(block, current),
+                                  "all_fit": fit_scale(before + block, current)}}
         decision = decide(metrics, current)
         conn.execute("""INSERT INTO pick_reviews (block, n, first_game, last_game, metrics, decision)
                         VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT (block) DO NOTHING""",

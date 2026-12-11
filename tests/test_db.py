@@ -28,3 +28,15 @@ def test_init_schema_gives_up_after_its_tries(conn):
     other.rollback()
     other.close()
     db.init_schema(conn)  # and the connection is still usable afterwards
+
+
+def test_backup_slots_skip_after_a_finished_nightly(conn):
+    assert db.recent_nightly(conn) is None
+    db.record_run(conn, "nightly", time.time() - 3 * 3600)
+    assert db.recent_nightly(conn) is not None
+    conn.execute("UPDATE pipeline_runs SET finished_at = now() - interval '13 hours'")
+    conn.commit()
+    assert db.recent_nightly(conn) is None  # yesterday's run doesn't count for today's slots
+    conn.execute("DROP TABLE pipeline_runs")
+    conn.commit()
+    assert db.recent_nightly(conn) is None  # before the schema has the table, the backup slot just runs

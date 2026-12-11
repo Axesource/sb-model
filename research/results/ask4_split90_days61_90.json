@@ -1,0 +1,378 @@
+{
+ "baseline": {
+  "followed": {
+   "followed": {
+    "bets": 15192,
+    "wallets": 43,
+    "clv": 0.166,
+    "se": 0.208,
+    "unweighted_clv": 0.409
+   },
+   "fades": {
+    "bets": 9107,
+    "wallets": 35,
+    "clv": -1.034,
+    "se": 0.228,
+    "unweighted_clv": -0.714
+   },
+   "rank_corr": 0.1196,
+   "rank_wallets": 1086,
+   "roles": {
+    "thin": 1004,
+    "neutral": 786,
+    "excluded": 85,
+    "tail": 42,
+    "fade": 35,
+    "light_tail": 3
+   }
+  },
+  "card": {
+   "markets": 7518,
+   "push_weighted_line_move": 1.301,
+   "push_weighted_se": 0.21,
+   "line_move": 1.041,
+   "win_minus_mid": 1.227,
+   "win_minus_mid_se": 0.527,
+   "roi_all_sides": -0.0286,
+   "conf50": {
+    "picks": 23,
+    "hit_rate": 0.3913,
+    "roi": -0.1254,
+    "clv_entry_vs_close_pts": 1.826
+   }
+  }
+ },
+ "4.1 per-bet starting ratings for all wallets": {
+  "followed": {
+   "followed": {
+    "bets": 15192,
+    "wallets": 43,
+    "clv": 0.042,
+    "se": 0.234,
+    "unweighted_clv": 0.409
+   },
+   "fades": {
+    "bets": 9107,
+    "wallets": 35,
+    "clv": -1.034,
+    "se": 0.228,
+    "unweighted_clv": -0.714
+   },
+   "rank_corr": 0.1055,
+   "rank_wallets": 1086,
+   "roles": {
+    "thin": 1004,
+    "neutral": 786,
+    "excluded": 85,
+    "tail": 42,
+    "fade": 35,
+    "light_tail": 3
+   },
+   "eb": {
+    "mu_clv": 0.016,
+    "k_clv": 340.462,
+    "mu_res": -1.248,
+    "k_res": 663.267
+   }
+  },
+  "card": {
+   "markets": 7265,
+   "push_weighted_line_move": 1.421,
+   "push_weighted_se": 0.234,
+   "line_move": 1.069,
+   "win_minus_mid": 1.202,
+   "win_minus_mid_se": 0.536,
+   "roi_all_sides": -0.0285,
+   "conf50": {
+    "picks": 12,
+    "hit_rate": 0.3333,
+    "roi": -0.0805,
+    "clv_entry_vs_close_pts": 2.667
+   }
+  },
+  "kept": true
+ },
+ "4.2 per-sport ratings shrunk toward overall": {
+  "followed": {
+   "followed": {
+    "bets": 15192,
+    "wallets": 43,
+    "clv": 0.115,
+    "se": 0.188,
+    "unweighted_clv": 0.409
+   },
+   "fades": {
+    "bets": 9107,
+    "wallets": 35,
+    "clv": -1.062,
+    "se": 0.263,
+    "unweighted_clv": -0.714
+   },
+   "rank_corr": 0.1055,
+   "rank_wallets": 1086,
+   "roles": {
+    "thin": 1004,
+    "neutral": 786,
+    "excluded": 85,
+    "tail": 42,
+    "fade": 35,
+    "light_tail": 3
+   },
+   "eb": {
+    "mu_clv": 0.016,
+    "k_clv": 340.462,
+    "mu_res": -1.248,
+    "k_res": 663.267
+   }
+  },
+  "card": {
+   "markets": 7188,
+   "push_weighted_line_move": 1.364,
+   "push_weighted_se": 0.228,
+   "line_move": 1.07,
+   "win_minus_mid": 1.264,
+   "win_minus_mid_se": 0.539,
+   "roi_all_sides": -0.0279,
+   "conf50": {
+    "picks": 32,
+    "hit_rate": 0.3125,
+    "roi": -0.3289,
+    "clv_entry_vs_close_pts": 0.578
+   }
+  },
+  "kept": false
+ },
+ "4.3 bets weighted by stake vs usual (cap 3x)": {
+  "followed": {
+   "followed": {
+    "bets": 12658,
+    "wallets": 32,
+    "clv": 0.458,
+    "se": 0.057,
+    "unweighted_clv": 0.415
+   },
+   "fades": {
+    "bets": 9597,
+    "wallets": 37,
+    "clv": -1.044,
+    "se": 0.218,
+    "unweighted_clv": -0.702
+   },
+   "rank_corr": 0.0652,
+   "rank_wallets": 1086,
+   "roles": {
+    "thin": 1004,
+    "neutral": 793,
+    "excluded": 85,
+    "fade": 37,
+    "tail": 33,
+    "light_tail": 3
+   },
+   "eb": {
+    "mu_clv": -0.035,
+    "k_clv": 2769.816,
+    "mu_res": -1.213,
+    "k_res": 778.568
+   }
+  },
+  "card": {
+   "markets": 5533,
+   "push_weighted_line_move": 1.012,
+   "push_weighted_se": 0.181,
+   "line_move": 0.621,
+   "win_minus_mid": 0.03,
+   "win_minus_mid_se": 0.619,
+   "roi_all_sides": -0.0451,
+   "conf50": {
+    "picks": 2,
+    "hit_rate": 0.0,
+    "roi": -1.0,
+    "clv_entry_vs_close_pts": -8.25
+   }
+  },
+  "kept": false
+ },
+ "4.4 copy groups count once": {
+  "followed": {
+   "followed": {
+    "bets": 15192,
+    "wallets": 43,
+    "clv": 0.074,
+    "se": 0.202,
+    "unweighted_clv": 0.409
+   },
+   "fades": {
+    "bets": 9107,
+    "wallets": 35,
+    "clv": -1.043,
+    "se": 0.227,
+    "unweighted_clv": -0.714
+   },
+   "rank_corr": 0.1055,
+   "rank_wallets": 1086,
+   "roles": {
+    "thin": 1004,
+    "neutral": 786,
+    "excluded": 85,
+    "tail": 42,
+    "fade": 35,
+    "light_tail": 3
+   },
+   "eb": {
+    "mu_clv": 0.016,
+    "k_clv": 340.462,
+    "mu_res": -1.248,
+    "k_res": 663.267
+   }
+  },
+  "card": {
+   "markets": 7265,
+   "push_weighted_line_move": 1.42,
+   "push_weighted_se": 0.233,
+   "line_move": 1.069,
+   "win_minus_mid": 1.214,
+   "win_minus_mid_se": 0.536,
+   "roi_all_sides": -0.0283,
+   "conf50": {
+    "picks": 12,
+    "hit_rate": 0.3333,
+    "roi": -0.0805,
+    "clv_entry_vs_close_pts": 2.667
+   }
+  },
+  "kept": false
+ },
+ "4.5 fade only below minus the full spread": {
+  "followed": {
+   "followed": {
+    "bets": 15192,
+    "wallets": 43,
+    "clv": 0.042,
+    "se": 0.234,
+    "unweighted_clv": 0.409
+   },
+   "fades": {
+    "bets": 2122,
+    "wallets": 19,
+    "clv": -0.559,
+    "se": 0.318,
+    "unweighted_clv": -0.275
+   },
+   "rank_corr": 0.1047,
+   "rank_wallets": 1086,
+   "roles": {
+    "thin": 1004,
+    "neutral": 802,
+    "excluded": 85,
+    "tail": 42,
+    "fade": 19,
+    "light_tail": 3
+   },
+   "eb": {
+    "mu_clv": 0.016,
+    "k_clv": 340.462,
+    "mu_res": -1.248,
+    "k_res": 663.267
+   }
+  },
+  "card": {
+   "markets": 5838,
+   "push_weighted_line_move": 1.369,
+   "push_weighted_se": 0.301,
+   "line_move": 1.026,
+   "win_minus_mid": 1.215,
+   "win_minus_mid_se": 0.595,
+   "roi_all_sides": -0.0292,
+   "conf50": {
+    "picks": 1,
+    "hit_rate": 0.0,
+    "roi": -1.0,
+    "clv_entry_vs_close_pts": -1.0
+   }
+  },
+  "kept": false
+ },
+ "fades_on_their_own": {
+  "card": {
+   "markets": 2358,
+   "push_weighted_line_move": 1.205,
+   "push_weighted_se": 0.216,
+   "line_move": 0.75,
+   "win_minus_mid": 0.869,
+   "win_minus_mid_se": 0.965,
+   "roi_all_sides": -0.0259,
+   "conf50": {
+    "picks": 2,
+    "hit_rate": 0.0,
+    "roi": -1.0,
+    "clv_entry_vs_close_pts": -1.25
+   }
+  },
+  "followed": {
+   "bets": 9107,
+   "wallets": 35,
+   "clv": -1.034,
+   "se": 0.228,
+   "unweighted_clv": -0.714
+  }
+ },
+ "final_params": {
+  "clv_weight": 0.9,
+  "shrink_k": 150,
+  "results_k": 1000,
+  "min_settled": 50,
+  "luck_z": 1.96,
+  "life": "perbet",
+  "clv_source": "backfill",
+  "groups": false
+ },
+ "final": {
+  "followed": {
+   "followed": {
+    "bets": 15192,
+    "wallets": 43,
+    "clv": 0.042,
+    "se": 0.234,
+    "unweighted_clv": 0.409
+   },
+   "fades": {
+    "bets": 9107,
+    "wallets": 35,
+    "clv": -1.034,
+    "se": 0.228,
+    "unweighted_clv": -0.714
+   },
+   "rank_corr": 0.1055,
+   "rank_wallets": 1086,
+   "roles": {
+    "thin": 1004,
+    "neutral": 786,
+    "excluded": 85,
+    "tail": 42,
+    "fade": 35,
+    "light_tail": 3
+   },
+   "eb": {
+    "mu_clv": 0.016,
+    "k_clv": 340.462,
+    "mu_res": -1.248,
+    "k_res": 663.267
+   }
+  },
+  "card": {
+   "markets": 7265,
+   "push_weighted_line_move": 1.421,
+   "push_weighted_se": 0.234,
+   "line_move": 1.069,
+   "win_minus_mid": 1.202,
+   "win_minus_mid_se": 0.536,
+   "roi_all_sides": -0.0285,
+   "conf50": {
+    "picks": 12,
+    "hit_rate": 0.3333,
+    "roi": -0.0805,
+    "clv_entry_vs_close_pts": 2.667
+   }
+  }
+ }
+}

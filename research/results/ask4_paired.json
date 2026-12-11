@@ -1,0 +1,438 @@
+{
+ "rule": "keep if the 90-day paired line move gains 1+ standard error and win-minus-mid loses under 2",
+ "base": "clv_weight 0.6, lifetime start (adjusted)",
+ "copy_groups": 27,
+ "copy_group_wallets": 81,
+ "4.1 per-bet starting ratings for all wallets": {
+  "all_90": {
+   "line_move": {
+    "A": 1.065,
+    "B": 1.021,
+    "diff": -0.044,
+    "diff_se": 0.068,
+    "share_B_better": 0.247,
+    "games": 6255
+   },
+   "win_minus_mid": {
+    "A": 1.726,
+    "B": 1.098,
+    "diff": -0.628,
+    "diff_se": 0.454,
+    "share_B_better": 0.083,
+    "games": 6255
+   },
+   "markets": [
+    14823,
+    13135
+   ]
+  },
+  "days_1_60": {
+   "line_move": {
+    "A": 0.756,
+    "B": 0.581,
+    "diff": -0.175,
+    "diff_se": 0.096,
+    "share_B_better": 0.035,
+    "games": 3161
+   },
+   "win_minus_mid": {
+    "A": 1.366,
+    "B": 0.828,
+    "diff": -0.538,
+    "diff_se": 0.44,
+    "share_B_better": 0.108,
+    "games": 3161
+   },
+   "markets": [
+    7417,
+    6960
+   ]
+  },
+  "days_61_90": {
+   "line_move": {
+    "A": 1.459,
+    "B": 1.499,
+    "diff": 0.04,
+    "diff_se": 0.1,
+    "share_B_better": 0.641,
+    "games": 3101
+   },
+   "win_minus_mid": {
+    "A": 2.195,
+    "B": 1.393,
+    "diff": -0.801,
+    "diff_se": 0.773,
+    "share_B_better": 0.147,
+    "games": 3101
+   },
+   "markets": [
+    7416,
+    6186
+   ]
+  },
+  "kept": false
+ },
+ "4.2 per-sport ratings shrunk toward overall": {
+  "all_90": {
+   "line_move": {
+    "A": 1.065,
+    "B": 1.157,
+    "diff": 0.093,
+    "diff_se": 0.054,
+    "share_B_better": 0.959,
+    "games": 6184
+   },
+   "win_minus_mid": {
+    "A": 1.726,
+    "B": 1.688,
+    "diff": -0.038,
+    "diff_se": 0.3,
+    "share_B_better": 0.453,
+    "games": 6184
+   },
+   "markets": [
+    14823,
+    14662
+   ]
+  },
+  "days_1_60": {
+   "line_move": {
+    "A": 0.756,
+    "B": 0.911,
+    "diff": 0.155,
+    "diff_se": 0.084,
+    "share_B_better": 0.969,
+    "games": 3184
+   },
+   "win_minus_mid": {
+    "A": 1.366,
+    "B": 1.757,
+    "diff": 0.392,
+    "diff_se": 0.271,
+    "share_B_better": 0.925,
+    "games": 3184
+   },
+   "markets": [
+    7417,
+    7418
+   ]
+  },
+  "days_61_90": {
+   "line_move": {
+    "A": 1.459,
+    "B": 1.463,
+    "diff": 0.004,
+    "diff_se": 0.063,
+    "share_B_better": 0.526,
+    "games": 3007
+   },
+   "win_minus_mid": {
+    "A": 2.195,
+    "B": 1.611,
+    "diff": -0.584,
+    "diff_se": 0.546,
+    "share_B_better": 0.156,
+    "games": 3007
+   },
+   "markets": [
+    7416,
+    7254
+   ]
+  },
+  "kept": true
+ },
+ "4.3 bets weighted by stake vs usual (cap 3x)": {
+  "all_90": {
+   "line_move": {
+    "A": 1.157,
+    "B": 0.862,
+    "diff": -0.295,
+    "diff_se": 0.169,
+    "share_B_better": 0.044,
+    "games": 6595
+   },
+   "win_minus_mid": {
+    "A": 1.688,
+    "B": 1.146,
+    "diff": -0.543,
+    "diff_se": 0.495,
+    "share_B_better": 0.137,
+    "games": 6595
+   },
+   "markets": [
+    14662,
+    12075
+   ]
+  },
+  "days_1_60": {
+   "line_move": {
+    "A": 0.911,
+    "B": 1.003,
+    "diff": 0.091,
+    "diff_se": 0.241,
+    "share_B_better": 0.647,
+    "games": 3523
+   },
+   "win_minus_mid": {
+    "A": 1.757,
+    "B": 2.454,
+    "diff": 0.697,
+    "diff_se": 0.678,
+    "share_B_better": 0.848,
+    "games": 3523
+   },
+   "markets": [
+    7418,
+    6699
+   ]
+  },
+  "days_61_90": {
+   "line_move": {
+    "A": 1.463,
+    "B": 0.644,
+    "diff": -0.819,
+    "diff_se": 0.24,
+    "share_B_better": 0.001,
+    "games": 3079
+   },
+   "win_minus_mid": {
+    "A": 1.611,
+    "B": -0.848,
+    "diff": -2.459,
+    "diff_se": 0.755,
+    "share_B_better": 0.001,
+    "games": 3079
+   },
+   "markets": [
+    7254,
+    5385
+   ]
+  },
+  "kept": false
+ },
+ "4.4 copy groups count once": {
+  "all_90": {
+   "line_move": {
+    "A": 1.157,
+    "B": 1.161,
+    "diff": 0.004,
+    "diff_se": 0.012,
+    "share_B_better": 0.652,
+    "games": 6049
+   },
+   "win_minus_mid": {
+    "A": 1.688,
+    "B": 1.647,
+    "diff": -0.042,
+    "diff_se": 0.064,
+    "share_B_better": 0.25,
+    "games": 6049
+   },
+   "markets": [
+    14662,
+    14662
+   ]
+  },
+  "days_1_60": {
+   "line_move": {
+    "A": 0.911,
+    "B": 0.92,
+    "diff": 0.008,
+    "diff_se": 0.005,
+    "share_B_better": 0.982,
+    "games": 3134
+   },
+   "win_minus_mid": {
+    "A": 1.757,
+    "B": 1.741,
+    "diff": -0.017,
+    "diff_se": 0.099,
+    "share_B_better": 0.442,
+    "games": 3134
+   },
+   "markets": [
+    7418,
+    7418
+   ]
+  },
+  "days_61_90": {
+   "line_move": {
+    "A": 1.463,
+    "B": 1.461,
+    "diff": -0.002,
+    "diff_se": 0.026,
+    "share_B_better": 0.483,
+    "games": 2922
+   },
+   "win_minus_mid": {
+    "A": 1.611,
+    "B": 1.538,
+    "diff": -0.072,
+    "diff_se": 0.077,
+    "share_B_better": 0.176,
+    "games": 2922
+   },
+   "markets": [
+    7254,
+    7254
+   ]
+  },
+  "kept": false
+ },
+ "4.5 fade only below minus the full spread": {
+  "all_90": {
+   "line_move": {
+    "A": 1.157,
+    "B": 1.129,
+    "diff": -0.029,
+    "diff_se": 0.089,
+    "share_B_better": 0.385,
+    "games": 6051
+   },
+   "win_minus_mid": {
+    "A": 1.688,
+    "B": 2.093,
+    "diff": 0.405,
+    "diff_se": 0.38,
+    "share_B_better": 0.858,
+    "games": 6051
+   },
+   "markets": [
+    14662,
+    10212
+   ]
+  },
+  "days_1_60": {
+   "line_move": {
+    "A": 0.911,
+    "B": 0.839,
+    "diff": -0.072,
+    "diff_se": 0.153,
+    "share_B_better": 0.314,
+    "games": 3135
+   },
+   "win_minus_mid": {
+    "A": 1.757,
+    "B": 2.39,
+    "diff": 0.632,
+    "diff_se": 0.568,
+    "share_B_better": 0.864,
+    "games": 3135
+   },
+   "markets": [
+    7418,
+    4407
+   ]
+  },
+  "days_61_90": {
+   "line_move": {
+    "A": 1.463,
+    "B": 1.436,
+    "diff": -0.028,
+    "diff_se": 0.083,
+    "share_B_better": 0.373,
+    "games": 2923
+   },
+   "win_minus_mid": {
+    "A": 1.611,
+    "B": 1.775,
+    "diff": 0.165,
+    "diff_se": 0.442,
+    "share_B_better": 0.645,
+    "games": 2923
+   },
+   "markets": [
+    7254,
+    5808
+   ]
+  },
+  "kept": false
+ },
+ "fades_on_their_own": {
+  "markets": 7167,
+  "push_weighted_line_move": 0.74,
+  "se": 0.262,
+  "avg_cost_over_mid_pts": 2.13,
+  "roi_all_sides": -0.046
+ },
+ "with_fades_vs_without": {
+  "all_90": {
+   "line_move": {
+    "A": 1.296,
+    "B": 1.157,
+    "diff": -0.138,
+    "diff_se": 0.137,
+    "share_B_better": 0.155,
+    "games": 6051
+   },
+   "win_minus_mid": {
+    "A": 2.203,
+    "B": 1.688,
+    "diff": -0.515,
+    "diff_se": 0.504,
+    "share_B_better": 0.154,
+    "games": 6051
+   },
+   "markets": [
+    9262,
+    14662
+   ]
+  },
+  "days_1_60": {
+   "line_move": {
+    "A": 1.121,
+    "B": 0.911,
+    "diff": -0.209,
+    "diff_se": 0.248,
+    "share_B_better": 0.206,
+    "games": 3135
+   },
+   "win_minus_mid": {
+    "A": 2.549,
+    "B": 1.757,
+    "diff": -0.791,
+    "diff_se": 0.795,
+    "share_B_better": 0.163,
+    "games": 3135
+   },
+   "markets": [
+    3528,
+    7418
+   ]
+  },
+  "days_61_90": {
+   "line_move": {
+    "A": 1.446,
+    "B": 1.463,
+    "diff": 0.018,
+    "diff_se": 0.09,
+    "share_B_better": 0.572,
+    "games": 2923
+   },
+   "win_minus_mid": {
+    "A": 1.904,
+    "B": 1.611,
+    "diff": -0.294,
+    "diff_se": 0.48,
+    "share_B_better": 0.267,
+    "games": 2923
+   },
+   "markets": [
+    5737,
+    7254
+   ]
+  }
+ },
+ "fade_weight": 0.0,
+ "final_params": {
+  "clv_weight": 0.6,
+  "shrink_k": 150,
+  "results_k": 1000,
+  "min_settled": 50,
+  "luck_z": 1.96,
+  "life": "adjusted",
+  "clv_source": "backfill",
+  "per_sport": true,
+  "fade_weight": 0.0
+ }
+}

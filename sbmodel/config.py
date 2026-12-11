@@ -12,6 +12,7 @@ DATABASE_URL = _env("DATABASE_URL", "")
 
 DATA_API = _env("PM_DATA_API", "https://data-api.polymarket.com")
 GAMMA_API = _env("PM_GAMMA_API", "https://gamma-api.polymarket.com")
+CLOB_API = _env("PM_CLOB_API", "https://clob.polymarket.com")     # order books, for the card's fill check
 
 # Bankroll (phase 1 sizing reads these).
 BANKROLL = _env("BANKROLL", 10_000.0, float)

@@ -66,3 +66,19 @@ def init_schema(conn: psycopg.Connection, tries: int = 6, lock_wait: str = "60s"
             log.warning("schema: %s (another job holds a lock); try %d of %d in %.0f s",
                         type(e).__name__, attempt + 1, tries, pause * attempt)
             time.sleep(pause * attempt)
+
+
+def recent_nightly(conn: psycopg.Connection, hours: float = 12):
+    """When a nightly last finished, if it did within the given hours; else None."""
+    exists = conn.execute("SELECT to_regclass('public.pipeline_runs') IS NOT NULL AS ok").fetchone()["ok"]
+    t = None
+    if exists:
+        t = conn.execute("""SELECT max(finished_at) AS t FROM pipeline_runs WHERE command = 'nightly'
+                            AND finished_at > now() - make_interval(secs => %s)""", (hours * 3600,)).fetchone()["t"]
+    conn.commit()
+    return t
+
+
+def record_run(conn: psycopg.Connection, command: str, started: float) -> None:
+    conn.execute("INSERT INTO pipeline_runs (command, started_at) VALUES (%s, to_timestamp(%s))", (command, started))
+    conn.commit()

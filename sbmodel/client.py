@@ -1,4 +1,4 @@
-"""Polymarket Data API v2 + Gamma client with per-endpoint rate limits, retries and cursor paging."""
+"""Polymarket Data API v2 + Gamma + CLOB order book client with per-endpoint rate limits, retries and cursor paging."""
 from __future__ import annotations
 
 import json
@@ -26,6 +26,7 @@ LIMITS = {
     "/v2/activity": 100,
     "/v2/leaderboard": 60,
     "gamma": 300,
+    "/book": 300,
     "default": 60,
 }
 
@@ -109,6 +110,10 @@ class PolymarketClient:
 
     def gamma(self, path: str, params: Any = None) -> Any:
         return self.get(config.GAMMA_API, path, params)
+
+    def book(self, token_id: str) -> dict:
+        """One outcome token's CLOB order book: bids and asks as [{"price": "0.51", "size": "120.5"}, ...]."""
+        return self.get(config.CLOB_API, "/book", {"token_id": token_id})
 
     # ---- endpoints -------------------------------------------------------
     def leaderboard(self, time_period: str, sort_by: str, limit: int) -> list[dict]:
