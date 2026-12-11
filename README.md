@@ -79,10 +79,12 @@ select cron.schedule('tail-watch', '* * * * *', $$
       'x-watch-key', (select decrypted_secret from vault.decrypted_secrets where name = 'tail_watch_key')),
     body := '{}'::jsonb, timeout_milliseconds := 60000)
 $$);
+-- pg_cron logs every run; keep 3 days of that log
+select cron.schedule('tail-watch-cleanup', '17 4 * * *',
+  $$delete from cron.job_run_details where end_time < now() - interval '3 days'$$);
 ```
 
-Stop it with `select cron.unschedule('tail-watch');`. pg_cron logs every run in `cron.job_run_details`; a daily job
-(`tail-watch-cleanup`) keeps 3 days of it.
+Stop it with `select cron.unschedule('tail-watch');`.
 
 ## Setup
 
