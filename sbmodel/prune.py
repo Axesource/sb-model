@@ -23,9 +23,11 @@ def prune(conn) -> dict:
                         WHERE ({NOT_MAIN}
                                OR NOT EXISTS (SELECT 1 FROM tokens t JOIN picks pk ON pk.token = t.id
                                               WHERE t.condition_id = m.condition_id))
-                          -- a paper pick still waiting for its result needs its market
+                          -- a paper pick or shadow-log side still waiting for its result needs its market
                           AND NOT EXISTS (SELECT 1 FROM paper_picks pp
-                                          WHERE pp.condition_id = m.condition_id AND pp.graded_at IS NULL)""",
+                                          WHERE pp.condition_id = m.condition_id AND pp.graded_at IS NULL)
+                          AND NOT EXISTS (SELECT 1 FROM card_shadow cs
+                                          WHERE cs.condition_id = m.condition_id AND cs.graded_at IS NULL)""",
                     {"main": list(config.MAIN_LINES)})
     return _drop_markets(conn, "prune")
 
@@ -38,7 +40,9 @@ def expire(conn, days: int) -> dict:
         cur.execute("""CREATE TEMP TABLE drop_markets ON COMMIT DROP AS
                        SELECT m.condition_id FROM markets m
                        WHERE m.game_start < now() - make_interval(days => %s)
-                         AND NOT EXISTS (SELECT 1 FROM paper_picks pp WHERE pp.condition_id = m.condition_id)""",
+                         AND NOT EXISTS (SELECT 1 FROM paper_picks pp WHERE pp.condition_id = m.condition_id)
+                         AND NOT EXISTS (SELECT 1 FROM card_shadow cs
+                                         WHERE cs.condition_id = m.condition_id AND cs.graded_at IS NULL)""",
                     (days,))
     return _drop_markets(conn, "retention")
 
