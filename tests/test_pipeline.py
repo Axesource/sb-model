@@ -694,7 +694,7 @@ def test_export_lists_every_active_wallet(conn, capsys):
     lines = [l[4:] for l in capsys.readouterr().out.splitlines() if l.startswith("CSV|")]
     assert lines[0].startswith("status,rank,name,wallet")
     assert lines[1].startswith("tail,1,Ace,0xa,https://polymarket.com/profile/0xa,nba nfl,70,60,40,30,7000,700,7.0,"
-                               "10.0,2.00,0.50,1.20,0.30,0.84,")
+                               "10.0,2.00,0.50,1.20,0.30,,0.84,")
     assert lines[2].startswith("waiting,1,,0xb,")
 
 
@@ -740,3 +740,55 @@ def test_tails_need_profit_and_fades_need_negative_clv_and_roi():
     assert n_eff < 1.3 and w["role"] == "tail" and w["units"] == pytest.approx(9010 / 10)
     assert w["results_edge"] == pytest.approx(100 * 9010 / 21980 * n_eff / (n_eff + config.RESULTS_K), abs=1e-4)
     assert w["results_edge"] < 0.06
+
+
+def test_lifetime_record_sets_the_starting_rating():
+    clv = 1.0 * 100 / (100 + config.SHRINK_K)
+    w_clv = config.SHRINK_K / (100 + config.SHRINK_K)          # weight left on the start, CLV part
+    w_res = config.RESULTS_K / (100 + config.RESULTS_K)        # and results part (100 equal bets)
+
+    # Beats the closing line but down $2,000 over 90 days: neutral on its own...
+    slump = _scored(100, 1.0, 0.5, 40)
+    assert scoring.score_wallet(slump, 0, 0, False)["role"] == "neutral"
+    # ...but a lighter tail as a lifetime winner: +$100k on $1.01M before these 90 days (10c a share at 0.50).
+    lt = scoring.score_wallet(slump, 0, 0, False, lifetime=(98_000, 1_010_000))
+    m_life = 100 * 1_000_000 / 10_000
+    start = 100 * 100_000 / 1_000_000 * 0.5 * m_life / (m_life + config.RESULTS_K)
+    assert lt["role"] == "light_tail" and lt["life_edge"] == pytest.approx(start, abs=1e-4)
+    results = -100 * 2000 / 20000 * 100 / (100 + config.RESULTS_K)
+    expected = (config.CLV_WEIGHT * (clv + start * w_clv)
+                + (1 - config.CLV_WEIGHT) * (results + start * w_res))
+    assert lt["rating"] == pytest.approx(expected, abs=1e-4) and lt["rating"] > 0
+
+    # Down for its lifetime, or no record before these 90 days (lifetime volume no bigger than their stake):
+    # not a lighter tail.
+    assert scoring.score_wallet(slump, 0, 0, False, lifetime=(-5_000, 1_010_000))["role"] == "neutral"
+    none_before = scoring.score_wallet(slump, 0, 0, False, lifetime=(98_000, 9_000))
+    assert none_before["role"] == "neutral" and none_before["life_edge"] == 0
+
+    # A tail whose lifetime before the 90 days lost money starts below zero, so it rates lower.
+    win = _scored(100, 1.0, 0.5, 60)
+    plain = scoring.score_wallet(win, 0, 0, False)
+    lost_before = scoring.score_wallet(win, 0, 0, False, lifetime=(-50_000, 1_010_000))
+    assert lost_before["role"] == "tail" and lost_before["life_edge"] < 0 and lost_before["rating"] < plain["rating"]
+
+    # Fades keep their rule and their closing-line-only rating.
+    f = scoring.score_wallet(_scored(100, -1.0, -0.5, 40), 0, 0, False, lifetime=(500_000, 5_000_000))
+    assert f["role"] == "fade" and f["rating"] == pytest.approx(-clv, abs=1e-4)
+
+
+def test_lighter_tails_count_half(conn):
+    import math
+    soon = conn.execute("SELECT now() + interval '10 hours' AS t").fetchone()["t"]
+    game = {"game_start_ts": soon, "event_title": "Stars vs. Wild", "question": "Stars vs. Wild", "condition_id": "l"}
+    _card_positions(conn, [
+        dict(game, outcome="Stars", token_id="lA", wallet="w7", name="seven", role="light_tail", rating=2.0,
+             stake=200, median_stake=100, avg_price=0.50, role_rank=1)])
+    for token, outcome in (("lA", "Stars"), ("lB", "Wild")):
+        conn.execute("INSERT INTO dash.sides_snap (token_id, condition_id, outcome, price, price_at, bid, ask,"
+                     " volume_24h, book_at) VALUES (%s, 'l', %s, 0.50, now(), 0.50, 0.50, 5000, now())",
+                     (token, outcome))
+    r = conn.execute("SELECT * FROM dash.best_bets").fetchone()
+    # Half of 2 points x conviction 2 = 2 points, 0.08 in log-odds; a full tail would hit the 0.15 cap.
+    assert r["token_id"] == "lA" and r["model_pct"] == pytest.approx(100 / (1 + math.exp(-0.08)), abs=0.05)
+    assert r["tails_for"] == 0 and r["backed_by"] == "seven (lighter)"

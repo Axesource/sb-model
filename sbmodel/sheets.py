@@ -46,7 +46,7 @@ def sheet_values(table: list[list], neutral: int = NEUTRAL_ROWS) -> list[list]:
             if shown_neutral >= neutral:
                 continue
             shown_neutral += 1
-        elif r[3] not in ("tail", "fade"):
+        elif r[3] not in ("tail", "light_tail", "fade"):
             continue
         row = ["" if v is None else v for v in r]
         for j in TEXT_COLUMNS:

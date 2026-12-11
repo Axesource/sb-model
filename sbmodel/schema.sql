@@ -151,7 +151,7 @@ CREATE TABLE IF NOT EXISTS scores (
     by_sport        jsonb,
     flags           text[] NOT NULL DEFAULT '{}',
     eligible        boolean NOT NULL,
-    role            text NOT NULL,              -- tail / fade / neutral / excluded / thin
+    role            text NOT NULL,              -- tail / light_tail / fade / neutral / excluded / thin
     PRIMARY KEY (wallet, day)
 );
 -- Net units (P&L over the median stake), shrunk results (P&L per share bought, in points) and the rating that
@@ -159,6 +159,8 @@ CREATE TABLE IF NOT EXISTS scores (
 ALTER TABLE scores ADD COLUMN IF NOT EXISTS units numeric;
 ALTER TABLE scores ADD COLUMN IF NOT EXISTS results_edge numeric;
 ALTER TABLE scores ADD COLUMN IF NOT EXISTS rating numeric;
+-- The starting rating from the lifetime record before the 90 days (wallets on the all-time sports profit board).
+ALTER TABLE scores ADD COLUMN IF NOT EXISTS life_edge numeric;
 
 -- Later phases (created now so the schema matches the plan).
 CREATE TABLE IF NOT EXISTS signals (
@@ -189,7 +191,7 @@ CREATE SCHEMA dash;
 -- out live, these queries read most of picks, markets and tokens, which a free-tier database can take a minute
 -- or two to do. The *_live views say what each snapshot holds.
 
--- Latest scores: every tail and fade, then the 100 neutral wallets with the best rating.
+-- Latest scores: every tail, lighter tail and fade, then the 100 neutral wallets with the best rating.
 -- role_rank 1 is the strongest of its role (for fades, the most negative rating).
 CREATE VIEW dash.leaderboard_live AS
 WITH s AS (
@@ -197,7 +199,7 @@ WITH s AS (
                                                                      ELSE -s.rating END NULLS LAST,
                                                                 s.wallet) AS role_rank
     FROM scores s
-    WHERE s.day = (SELECT max(day) FROM scores) AND s.role IN ('tail', 'fade', 'neutral')
+    WHERE s.day = (SELECT max(day) FROM scores) AND s.role IN ('tail', 'light_tail', 'fade', 'neutral')
 )
 SELECT s.wallet, coalesce(src.name, '') AS name, s.role, s.role_rank::int AS role_rank,
        (SELECT coalesce(string_agg(x.key || ' ' || x.n, ', ' ORDER BY x.n DESC, x.key), '')
@@ -205,7 +207,8 @@ SELECT s.wallet, coalesce(src.name, '') AS name, s.role, s.role_rank::int AS rol
                 ORDER BY 2 DESC, 1 LIMIT 3) x) AS sports,
        s.n_clv AS bets_clv, s.n_settled AS settled, s.wins, s.losses, s.pushes,
        round(s.staked)::float8 AS staked, round(s.pnl)::float8 AS pnl, round(100 * s.roi, 1)::float8 AS roi_pct,
-       round(s.units, 1)::float8 AS units,
+       round(s.units, 1)::float8 AS units, round(src.lb_pnl)::float8 AS life_pnl,
+       round(s.life_edge, 2)::float8 AS life_edge,
        round(s.raw_clv, 2)::float8 AS raw_clv, round(s.lag_clv, 2)::float8 AS lag_clv,
        round(s.lag_clv_se, 2)::float8 AS lag_clv_se, round(s.shrunk_edge, 2)::float8 AS shrunk_edge,
        round(s.results_edge, 2)::float8 AS results_edge, round(s.rating, 2)::float8 AS rating,
@@ -223,7 +226,7 @@ WITH latest AS (
            row_number() OVER (PARTITION BY role ORDER BY CASE WHEN role = 'fade' THEN rating ELSE -rating END
                                                           NULLS LAST, wallet) AS role_rank
     FROM scores
-    WHERE day = (SELECT max(day) FROM scores) AND role IN ('tail', 'fade')
+    WHERE day = (SELECT max(day) FROM scores) AND role IN ('tail', 'light_tail', 'fade')
 ),
 upcoming AS (
     SELECT coalesce(array_agg(t.id), '{}') AS ids
@@ -277,7 +280,7 @@ CREATE TABLE dash.snap_meta AS SELECT now() AS taken_at;
 -- What the page reads.
 CREATE VIEW dash.leaderboard AS
 SELECT * FROM dash.leaderboard_snap
-ORDER BY CASE role WHEN 'tail' THEN 0 WHEN 'fade' THEN 1 ELSE 2 END, role_rank;
+ORDER BY CASE role WHEN 'tail' THEN 0 WHEN 'light_tail' THEN 1 WHEN 'fade' THEN 2 ELSE 3 END, role_rank;
 
 -- Positions in games starting in the next 36 hours.
 CREATE VIEW dash.today_positions AS
@@ -289,10 +292,12 @@ WHERE game_start_ts > now() AND game_start_ts < now() + interval '36 hours';
 -- The same, one row per side of a market: who backs it and with how much.
 CREATE VIEW dash.today_sides AS
 SELECT game_start, sport, event_title, question, market_type, line, outcome, token_id, condition_id,
-       count(*) FILTER (WHERE role = 'tail')::int AS tails,
-       coalesce(sum(stake) FILTER (WHERE role = 'tail'), 0)::float8 AS tail_stake,
-       round(coalesce(sum(rating) FILTER (WHERE role = 'tail'), 0)::numeric, 2)::float8 AS tail_edge,
-       coalesce(string_agg(name, ', ' ORDER BY rating DESC) FILTER (WHERE role = 'tail'), '') AS tail_names,
+       count(*) FILTER (WHERE role IN ('tail', 'light_tail'))::int AS tails,
+       coalesce(sum(stake) FILTER (WHERE role IN ('tail', 'light_tail')), 0)::float8 AS tail_stake,
+       round(coalesce(sum(rating) FILTER (WHERE role IN ('tail', 'light_tail')), 0)::numeric, 2)::float8 AS tail_edge,
+       coalesce(string_agg(name || CASE WHEN role = 'light_tail' THEN ' (lighter)' ELSE '' END, ', '
+                           ORDER BY role = 'light_tail', rating DESC) FILTER (WHERE role IN ('tail', 'light_tail')), '')
+           AS tail_names,
        count(*) FILTER (WHERE role = 'fade')::int AS fades,
        coalesce(sum(stake) FILTER (WHERE role = 'fade'), 0)::float8 AS fade_stake,
        round(coalesce(sum(rating) FILTER (WHERE role = 'fade'), 0)::numeric, 2)::float8 AS fade_edge,
@@ -307,14 +312,15 @@ ORDER BY game_start, event_title, question, outcome;
 --   book      only sides with a real market: a bid and an ask at most 5 cents apart, and $100 or more traded in
 --             the last 24 hours. An untraded line shows a placeholder price (an empty book's midpoint, or a market
 --             maker's quote around 0.50 on every line of a game), so a side without one isn't scored.
---   push      each wallet's rating in points (a tail's blends its closing-line edge with its results; a fade's is
---             its closing-line edge alone, negative, and counts half), less any move the price has already made
---             its way since the wallet bought, times conviction (stake / its median, at most 3).
+--   push      each wallet's rating in points (a tail's blends its closing-line edge with its results, starting from
+--             its lifetime record; a fade's is its closing-line edge alone, negative), less any move the price has
+--             already made its way since the wallet bought, times conviction (stake / its median, at most 3).
+--             Fades and lighter tails (lifetime winners down over the 90 days) count half.
 --             A push on the other side of the market counts against this one.
 --   model     logit(model) = logit(midpoint) + the pushes in log-odds at the midpoint (each wallet within ±0.15,
 --             the sum within ±0.35).
 --   cost      the ask plus the taker fee, fee_rate × ask × (1 − ask); edge = model − cost; Kelly = edge / (1 − cost).
---   points    1 per 0.75 points of edge (at most 5), +1 for 3 or more tails on this side and +2 for 5 or more,
+--   points    1 per 0.75 points of edge (at most 5), +1 for 3 or more full tails on this side and +2 for 5 or more,
 --             +1 if fades hold the other side, −2 if a top-20 tail holds the other side; kept within 0 to 10.
 --             Strength is the whole points (at least 1); confidence is points × 10.
 --   stake     none under strength 5; else a quarter of Kelly, at most 0.5% of the bankroll at strength 5-6, 1.25%
@@ -337,12 +343,13 @@ pushed AS (
     SELECT pos.*,
            sign(rating)
              * greatest(0, abs(rating) - greatest(0, sign(rating) * 100 * (own_price - avg_price)))
-             * CASE WHEN role = 'fade' THEN 0.5 ELSE 1 END
+             * CASE WHEN role IN ('fade', 'light_tail') THEN 0.5 ELSE 1 END
              * least(3, coalesce(stake / nullif(median_stake, 0), 1)) AS push
     FROM pos
 ),
 per_wallet AS (
-    SELECT c.token_id, w.wallet, min(w.role) AS role, min(w.role_rank) AS role_rank, min(w.name) AS name,
+    SELECT c.token_id, w.wallet, min(w.role) AS role, min(w.role_rank) AS role_rank,
+           min(w.name) || CASE WHEN min(w.role) = 'light_tail' THEN ' (lighter)' ELSE '' END AS name,
            greatest(-0.15, least(0.15, coalesce(sum(CASE WHEN w.token_id = c.token_id THEN w.push ELSE -w.push END), 0)
                                        / 100 / (c.mid * (1 - c.mid)))) AS s,
            bool_or(w.token_id = c.token_id) AS here,
@@ -420,7 +427,7 @@ ORDER BY points DESC, kelly DESC, token_id;
 
 -- How far the tracker has got: one row, cheap to read (pick counts are the planner's estimate).
 CREATE VIEW dash.status AS
-SELECT r.day::text AS scores_day, r.tails, r.fades, r.neutral, r.thin, r.excluded,
+SELECT r.day::text AS scores_day, r.tails, r.light_tails, r.fades, r.neutral, r.thin, r.excluded,
        (SELECT to_char(max(last_sync_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') FROM sources) AS last_sync_at,
        (SELECT count(*) FROM sources WHERE active)::int AS wallets,
        (SELECT count(*) FROM sources WHERE active AND last_synced_ts > 0)::int AS wallets_synced,
@@ -431,6 +438,7 @@ SELECT r.day::text AS scores_day, r.tails, r.fades, r.neutral, r.thin, r.exclude
        (SELECT to_char(max(taken_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') FROM dash.snap_meta) AS snapshot_at
 FROM (SELECT max(day) AS day,
              count(*) FILTER (WHERE role = 'tail')::int AS tails,
+             count(*) FILTER (WHERE role = 'light_tail')::int AS light_tails,
              count(*) FILTER (WHERE role = 'fade')::int AS fades,
              count(*) FILTER (WHERE role = 'neutral')::int AS neutral,
              count(*) FILTER (WHERE role = 'thin')::int AS thin,
