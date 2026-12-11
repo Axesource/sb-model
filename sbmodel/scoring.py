@@ -24,6 +24,13 @@ Rating (cents of edge per share; ranks each list and sets how far a wallet moves
     rating   = CLV_WEIGHT x CLV + (1 - CLV_WEIGHT) x results
   A fade's rating is its shrunk CLV alone, lagged CLV x n / (n + SHRINK_K): much of a loser's loss is the vig,
   which fading them doesn't win back.
+
+Rating in each sport (by_sport[sport]["rating"], what the card uses for a position in that sport)
+  The overall rating's two parts, each moved toward the wallet's record in that sport by its number of bets
+  there: CLV toward its mean lagged CLV in the sport with SHRINK_K, results toward its mean P&L per share bought
+  in the sport with RESULTS_K; a fade's toward its lagged CLV in the sport with SHRINK_K. A sport it barely bets
+  keeps about its overall rating. The backtest's walk-forward kept this (research/results/ask4_paired.json): the
+  card's sides beat the close by 0.09 points more, over 90 days, than with one rating for every sport.
 """
 from __future__ import annotations
 
@@ -166,6 +173,10 @@ def score_wallet(all_picks: list[dict], fills_total: int, inplay_total: int, cap
         clv_part = shrunk_edge + life_edge * config.SHRINK_K / (n + config.SHRINK_K)
         res_part = (results_edge or 0.0) + life_edge * config.RESULTS_K / (n_eff + config.RESULTS_K)
         rating = config.CLV_WEIGHT * clv_part + (1 - config.CLV_WEIGHT) * res_part
+    if rating is not None:
+        for s, ps in sports.items():
+            by_sport[s]["rating"] = round(_sport_rating(ps, role, rating, *(
+                (clv_part, res_part) if role != "fade" else (None, None))), 4)
 
     return {
         "n_picks": len(all_picks), "n_settled": len(settled), "n_clv": n,
@@ -183,6 +194,23 @@ def score_wallet(all_picks: list[dict], fills_total: int, inplay_total: int, cap
         "median_stake": round(median_stake, 2) if median_stake is not None else None,
         "by_sport": by_sport, "flags": flags, "eligible": eligible, "role": role,
     }
+
+
+def _toward(start: float, xs: list[float], k: float) -> float:
+    """start moved toward the mean of xs by their number: start + (mean - start) x n / (n + k)."""
+    return start + (sum(xs) / len(xs) - start) * len(xs) / (len(xs) + k) if xs else start
+
+
+def _sport_rating(ps: list[dict], role: str, rating: float, clv_part: float | None,
+                  res_part: float | None) -> float:
+    """The wallet's rating for its picks in one sport (see the module doc)."""
+    lag = [float(p["lag_clv"]) for p in ps if p["lag_clv"] is not None]
+    if role == "fade":
+        return _toward(rating, lag, config.SHRINK_K)
+    per_share = [100 * float(p["pnl"]) / float(p["buy_shares"]) for p in ps
+                 if p["settled"] and p["pnl"] is not None and float(p["buy_shares"] or 0) > 0]
+    return (config.CLV_WEIGHT * _toward(clv_part, lag, config.SHRINK_K)
+            + (1 - config.CLV_WEIGHT) * _toward(res_part, per_share, config.RESULTS_K))
 
 
 def score_all(conn, day: date | None = None) -> dict:

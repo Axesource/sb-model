@@ -252,6 +252,9 @@ def test_end_to_end(conn, monkeypatch):
     assert isinstance(ra["pnl"], float) and ra["settled"] == 2
     sides = conn.execute("SELECT * FROM dash.today_sides").fetchall()
     assert len(sides) == 1, sides
+    pos = conn.execute("SELECT p.rating, p.sport, s.by_sport FROM dash.positions_snap p"
+                       " JOIN scores s ON s.wallet = p.wallet").fetchone()
+    assert pos["rating"] == round(pos["by_sport"][pos["sport"]]["rating"], 2)  # its rating in that sport
     s = sides[0]
     assert s["outcome"] == "Jets" and s["tails"] == 1 and s["tail_stake"] == 45 and s["tail_names"] == "alpha"
     assert s["fades"] == 0 and s["avg_price"] == 0.45
@@ -544,12 +547,17 @@ def test_best_bets_follow_the_plan(conn):
         conn.execute("INSERT INTO dash.sides_snap (token_id, condition_id, outcome, price, price_at, bid, ask,"
                      " volume_24h, book_at) VALUES (%s, %s, %s, 0.50, now(), %s, %s, %s, now())",
                      (token, cond, outcome, bid, ask, vol))
+    # The fill check read the Jets' and the Bruins' books: our whole $100 fills at 0.50.
+    conn.execute("UPDATE dash.sides_snap SET fill_price = 0.50, fill_worst = 0.50, fill_usd = 100, fill_at = now()"
+                 " WHERE token_id IN ('tA', 'nA')")
     bets = {r["token_id"]: r for r in conn.execute("SELECT * FROM dash.best_bets").fetchall()}
-    assert set(bets) == {"tA", "nA"}, bets  # the other sides have no edge, and the thin and quiet lines aren't scored
-    assert dashboard.is_real_market(0.49, 0.52, 500)
-    assert not dashboard.is_real_market(0.03, 0.97, 500) and not dashboard.is_real_market(0.50, 0.53, None)
+    assert set(bets) == {"tA", "nA", "qA"}, bets  # the other sides have no edge, and the thin line isn't scored
+    assert dashboard.is_real_market(0.49, 0.52) and dashboard.is_real_market(0.50, 0.53)
+    assert not dashboard.is_real_market(0.03, 0.97) and not dashboard.is_real_market(0.46, 0.53)
+    assert not bets["qA"]["eligible"] and not bets["qA"]["fill_ok"]  # an edge, but its book wasn't read
 
-    # Jets: w1 pushes 2 × 2 = 4 points (0.16 in log-odds, capped at 0.15), w2 nothing, w3 1 × 0.5, w4 0.5 × 1.
+    # Jets: w1 pushes 2 × 2 = 4 points (0.16 in log-odds, capped at 0.15), w2 nothing, w3 1 × 0.5, w4 0.5 × 1;
+    # the sum times the push scale (1).
     s = 0.15 + 0.005 / 0.25 + 0.005 / 0.25
     model = 1 / (1 + math.exp(-s))
     cost = 0.5 + 0.05 * 0.25
@@ -560,16 +568,27 @@ def test_best_bets_follow_the_plan(conn):
     assert j["edge_pts"] == pytest.approx(edge, abs=0.005)
     assert j["confidence"] == math.floor(10 * points) and j["strength"] == 5
     assert j["tails_for"] == 2 and j["fades_other_side"] == 1 and not j["sharp_against"]
-    assert j["eligible"] and j["rule"] == "confidence 50" and j["min_edge_pts"] == 0
+    # The price check: the whole stake fills within 2 cents of the midpoint, and the edge clears 2 points.
+    assert j["eligible"] and j["fill_ok"] and j["rule"] == "price check" and j["min_edge_pts"] == 2
+    assert j["price"] == 0.5 and j["best_ask"] == 0.5 and j["fill_usd"] == 100
     assert j["shift"] == pytest.approx(s, abs=1e-4)
-    assert j["max_price"] == pytest.approx(0.535, abs=0.001)
+    target = model - 0.02
+    assert j["max_price"] == pytest.approx((1.05 - math.sqrt(1.05 ** 2 - 0.2 * target)) / 0.1, abs=0.001)
     assert j["backed_by"] == "one, four, three" and j["against"] == ""
 
-    # Bruins: capped at 0.15 for, 0.04 against; the top-20 tail on the Leafs takes 2 points, so no bet.
+    # Bruins: capped at 0.15 for, 0.04 against: under 2 points of edge, so no bet (it fills fine).
     b = bets["nA"]
     assert b["sharp_against"] and b["strength"] == 1 and not b["eligible"] and b["against"] == "six"
     expected = 100 * (1 / (1 + math.exp(-(0.15 - 0.04))) - cost)
+    assert 0 < expected < 2 and b["fill_ok"] and b["edge_pts"] == pytest.approx(expected, abs=0.005)
     assert b["confidence"] == max(0, math.floor(10 * (expected / 0.75 - 2)))
+
+    # A book too thin for the whole stake, or one that only fills 3 cents up, isn't bet.
+    conn.execute("UPDATE dash.sides_snap SET fill_usd = 60 WHERE token_id = 'tA'")
+    assert not conn.execute("SELECT eligible FROM dash.best_bets WHERE token_id = 'tA'").fetchone()["eligible"]
+    conn.execute("UPDATE dash.sides_snap SET fill_usd = 100, fill_worst = 0.53 WHERE token_id = 'tA'")
+    assert not conn.execute("SELECT eligible FROM dash.best_bets WHERE token_id = 'tA'").fetchone()["eligible"]
+    conn.execute("UPDATE dash.sides_snap SET fill_worst = 0.50 WHERE token_id = 'tA'")
 
     # The card sizes it: a quarter Kelly of 1.8% is capped at 1% of $10,000. The Bruins are a watch.
     card = {r["token_id"]: r for r in conn.execute("SELECT * FROM dash.card").fetchall()}
@@ -577,9 +596,9 @@ def test_best_bets_follow_the_plan(conn):
     assert card["nA"]["stake"] == 0 and card["nA"]["status"] == "watch"
     assert card["tA"]["market_pct"] == 50 and card["tA"]["model_pct"] == j["model_pct"]
 
-    # Both go into the paper log once: the Jets as a bet, the Bruins as a watch.
+    # All three go into the paper log once: the Jets as a bet, the Bruins and the quiet line as watches.
     from sbmodel import grading
-    assert grading.log_picks(conn) == {"new": 2, "new_picks": 1, "upgraded": 0}
+    assert grading.log_picks(conn) == {"new": 3, "new_picks": 1, "upgraded": 0}
     assert grading.log_picks(conn) == {"new": 0, "new_picks": 0, "upgraded": 0}
     logged = {r["token_id"]: r for r in conn.execute("SELECT * FROM paper_picks").fetchall()}
     assert logged["tA"]["is_pick"] and logged["tA"]["stake"] == 100 and logged["tA"]["mode"] == "paper"
@@ -610,6 +629,61 @@ def test_books_mirror_the_second_outcome():
     assert out["a1"] == (0.44, 0.46, 5000.0, 1200.0)
     assert out["a2"] == (0.54, 0.56, 5000.0, 1200.0)
     assert set(out) == {"a1", "a2"}
+
+
+def test_fill_walks_the_asks_best_first():
+    # $100: 100 shares at 0.51 ($51), 50 at 0.52 ($26), then the last $23 at 0.53.
+    asks = [{"price": "0.53", "size": "100"}, {"price": "0.51", "size": "100"}, {"price": "0.52", "size": "50"}]
+    avg, worst, usd = dashboard.fill(asks, 100)
+    assert worst == 0.53 and usd == pytest.approx(100)
+    assert avg == pytest.approx(100 / (100 + 50 + 23 / 0.53))
+    # A book too thin for the stake gives what it has.
+    assert dashboard.fill([{"price": "0.50", "size": "40"}], 100) == (0.5, 0.5, pytest.approx(20))
+    assert dashboard.fill([{"price": "1", "size": "40"}, {"price": "x"}], 100) == (None, None, 0.0)
+
+
+def test_fill_check_reads_the_books_of_sides_with_an_edge(conn):
+    soon = conn.execute("SELECT now() + interval '10 hours' AS t").fetchone()["t"]
+    game = {"game_start_ts": soon, "event_title": "Stars vs. Wild", "question": "Stars vs. Wild", "condition_id": "l"}
+    # Two full tails at three times their stake: 0.30 in log-odds.
+    _card_positions(conn, [
+        dict(game, outcome="Stars", token_id="lA", wallet=f"w{i}", name=f"tail{i}", role="tail", rating=3.0,
+             stake=300, median_stake=100, avg_price=0.50, role_rank=i) for i in (1, 2)])
+    for token, outcome in (("lA", "Stars"), ("lB", "Wild")):
+        conn.execute("INSERT INTO dash.sides_snap (token_id, condition_id, outcome, price, price_at, bid, ask,"
+                     " volume_24h, book_at) VALUES (%s, 'l', %s, 0.50, now(), 0.49, 0.50, 5000, now())",
+                     (token, outcome))
+    conn.commit()
+    before = conn.execute("SELECT * FROM dash.best_bets").fetchall()
+    assert [r["token_id"] for r in before] == ["lA"] and not before[0]["eligible"]  # no book read yet
+
+    class Books:
+        def __init__(self, asks):
+            self.asks, self.asked = asks, []
+
+        def book(self, token_id):
+            self.asked.append(token_id)
+            if self.asks is None:
+                raise RuntimeError("404 No orderbook exists")
+            return {"bids": [], "asks": self.asks}
+
+    # 150 shares at 0.50 ($75), the rest at 0.51: within 2 cents of the 0.495 midpoint.
+    books = Books([{"price": "0.51", "size": "1000"}, {"price": "0.50", "size": "150"}])
+    out = dashboard.fill_check(conn, books)
+    assert books.asked == ["lA"] and out == {"checked": 1, "read": 1, "stake": 100.0, "full_stake_fills": 1}
+    r = conn.execute("SELECT * FROM dash.best_bets").fetchone()
+    avg = 100 / (150 + 25 / 0.51)
+    assert r["price"] == pytest.approx(avg, abs=0.0005) and r["best_ask"] == 0.5 and r["fill_ok"]
+    assert r["cost"] == pytest.approx(avg + 0.05 * avg * (1 - avg), abs=1e-4)
+    assert r["eligible"] and r["edge_pts"] >= 2
+
+    # Only 1,000 shares at 0.52 behind the first $75: 2.5 cents over the midpoint, so no bet.
+    dashboard.fill_check(conn, Books([{"price": "0.50", "size": "150"}, {"price": "0.52", "size": "1000"}]))
+    r = conn.execute("SELECT * FROM dash.best_bets").fetchone()
+    assert not r["fill_ok"] and not r["eligible"]
+
+    # A book that can't be read leaves the side as it was (the check runs again with each snapshot).
+    assert dashboard.fill_check(conn, Books(None))["read"] == 0
 
 
 def test_wallet_lists(conn, tmp_path):
@@ -806,6 +880,32 @@ def test_lifetime_record_sets_the_starting_rating():
     # Fades keep their rule and their closing-line-only rating.
     f = scoring.score_wallet(_scored(100, -1.0, -0.5, 40), 0, 0, False, lifetime=(500_000, 5_000_000))
     assert f["role"] == "fade" and f["rating"] == pytest.approx(-clv, abs=1e-4)
+
+
+def test_ratings_per_sport_lean_toward_the_sport_record():
+    from sbmodel import config
+    # 100 NBA bets at +3 points of CLV and 60 NHL bets at -1, 60% winners in both at 0.50: a tail.
+    nba = _scored(100, 3.0, 2.0, 60)
+    nhl = [dict(p, sport="nhl", condition_id="h" + p["condition_id"]) for p in _scored(60, -1.0, 0.5, 36)]
+    t = scoring.score_wallet(nba + nhl, 0, 0, False)
+    assert t["role"] == "tail"
+    k, kr, w = config.SHRINK_K, config.RESULTS_K, config.CLV_WEIGHT
+    n, lag = 160, (100 * 3.0 + 60 * -1.0) / 160
+    clv_part = lag * n / (n + k)
+    res_part = t["results_edge"]
+    assert t["rating"] == pytest.approx(w * clv_part + (1 - w) * res_part, abs=1e-3)
+    # Each sport: the CLV part moves toward the sport's CLV by its bets (k = 150), results toward its P&L per share
+    # bought (k = 1000). Winners make 50 per share bought here, losers -50: 10 a share on average in both.
+    for sport, m, sl in (("nba", 100, 3.0), ("nhl", 60, -1.0)):
+        c = clv_part + (sl - clv_part) * m / (m + k)
+        r = res_part + (10.0 - res_part) * m / (m + kr)
+        assert t["by_sport"][sport]["rating"] == pytest.approx(w * c + (1 - w) * r, abs=1e-3)
+    assert t["by_sport"]["nba"]["rating"] > t["rating"] > t["by_sport"]["nhl"]["rating"]
+
+    # A fade's rating in a sport is its shrunk CLV moved toward its CLV there.
+    f = scoring.score_wallet(_scored(100, -1.0, -0.5, 40), 0, 0, False)
+    assert f["role"] == "fade"
+    assert f["by_sport"]["nba"]["rating"] == pytest.approx(f["rating"] + (-1.0 - f["rating"]) * 100 / 250, abs=1e-3)
 
 
 def test_lighter_tails_count_half(conn):

@@ -188,7 +188,8 @@ def _spurs_game(conn, start, bet_at, tails=3, extra_market=False):
                                                                  if extra_market else [])
     for token, cond, outcome in books:
         conn.execute("INSERT INTO dash.sides_snap (token_id, condition_id, outcome, price, price_at, bid, ask,"
-                     " volume_24h, book_at) VALUES (%s, %s, %s, 0.50, now(), 0.50, 0.50, 5000, now())",
+                     " volume_24h, book_at, fill_price, fill_worst, fill_usd, fill_at)"
+                     " VALUES (%s, %s, %s, 0.50, now(), 0.50, 0.50, 5000, now(), 0.50, 0.50, 100, now())",
                      (token, cond, outcome))
     conn.commit()
 
@@ -266,7 +267,10 @@ def test_paper_log_facts_and_grading(conn):
 def test_watch_becomes_a_pick_once(conn):
     now = datetime.now(timezone.utc).replace(microsecond=0)
     start, bet_at = now + timedelta(hours=10), now - timedelta(hours=3)
-    _spurs_game(conn, start, bet_at, tails=1)  # one tail: an edge, but not the bet rule
+    _spurs_game(conn, start, bet_at, tails=1)
+    # One tail, and our whole stake fills a cent up: an edge, but under the bet rule's 2-point margin.
+    conn.execute("UPDATE dash.sides_snap SET fill_price = 0.51, fill_worst = 0.51 WHERE token_id = 'sA'")
+    conn.commit()
     assert grading.log_picks(conn) == {"new": 1, "new_picks": 0, "upgraded": 0}
     first = conn.execute("SELECT * FROM paper_picks").fetchone()
     assert not first["is_pick"] and first["stake"] == 0
