@@ -33,7 +33,7 @@ END $$;
 -- trades already kept (recent_keys). Rows idle 3 days are dropped by the function.
 CREATE TABLE IF NOT EXISTS book_trade_cursor (
     condition_id text PRIMARY KEY,
-    seen_until   bigint,                          -- epoch seconds: the start of the last poll
+    seen_until   bigint,                          -- epoch seconds: the newest trade the feed showed its batch
     last_ts      bigint,                          -- the newest trade seen
     recent_keys  text[] NOT NULL DEFAULT '{}',    -- trades inside the overlap
     polled_at    timestamptz NOT NULL DEFAULT now()
