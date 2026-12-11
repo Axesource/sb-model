@@ -326,9 +326,11 @@ def store_wallet(conn, wallet: str, wallet_id: int, rows: list[dict], capped: bo
 def sync_all(conn, client: PolymarketClient, limit: int | None = None, deadline: float | None = None) -> dict:
     floor = int(time.time()) - config.LOOKBACK_DAYS * 86400
     wallets = conn.execute(
-        """SELECT wallet, id, heavy, GREATEST(last_synced_ts, %s) AS since FROM sources WHERE active
+        """SELECT wallet, id, heavy, GREATEST(last_synced_ts, %s) AS since, last_synced_ts = 0 AS first_read
+           FROM sources WHERE active
            ORDER BY last_sync_at NULLS FIRST, wallet LIMIT %s""", (floor, limit or 1_000_000)).fetchall()
-    stats = {"wallets": 0, "fills": 0, "capped": 0, "heavy": 0}
+    stats = {"wallets": 0, "fills": 0, "capped": 0, "heavy": 0, "held_back": 0}
+    full = [database_mb(conn) >= config.DB_STOP_NEW_MB]
     claims = MarketClaims({r["condition_id"] for r in conn.execute("SELECT condition_id FROM markets")})
     sport_codes(client)
     heavy_slots = threading.BoundedSemaphore(config.HEAVY_WORKERS)
@@ -341,6 +343,9 @@ def sync_all(conn, client: PolymarketClient, limit: int | None = None, deadline:
         def refill():
             while queue and len(futs) < config.WORKERS * 2:
                 w = queue.pop(0)
+                if full[0] and w["first_read"]:
+                    stats["held_back"] += 1  # read in full later, once there is room
+                    continue
                 futs[pool.submit(_guarded_fetch, client, w["wallet"], w["since"], deadline, claims,
                                  heavy_slots)] = w
 
@@ -363,8 +368,17 @@ def sync_all(conn, client: PolymarketClient, limit: int | None = None, deadline:
                 stats["heavy"] += int(heavy)
                 if stats["wallets"] % 25 == 0:
                     log.info("synced %d/%d wallets, %d sports fills", stats["wallets"], len(wallets), stats["fills"])
+                    if not full[0] and database_mb(conn) >= config.DB_STOP_NEW_MB:
+                        full[0] = True
+                        log.warning("database past %d MB: no more first-time reads this run", config.DB_STOP_NEW_MB)
             refill()
     return stats
+
+
+def database_mb(conn) -> float:
+    mb = conn.execute("SELECT pg_database_size(current_database()) / 1048576.0 AS mb").fetchone()["mb"]
+    conn.commit()
+    return float(mb)
 
 
 def _guarded_fetch(client, wallet, since, deadline, claims, heavy_slots=None):

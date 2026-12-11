@@ -1,5 +1,6 @@
 """Settings. Everything can be overridden with an environment variable of the same name."""
 import os
+from pathlib import Path
 
 
 def _env(name, default, cast=str):
@@ -19,10 +20,13 @@ UNIT = _env("UNIT", 100.0, float)
 # Discovery
 LEADERBOARD_BOARDS = [  # (time_period, sort_by, how many wallets)
     ("month", "PNL", _env("LB_MONTH_PNL", 500, int)),
-    ("all", "PNL", _env("LB_ALL_PNL", 500, int)),
+    ("all", "PNL", _env("LB_ALL_PNL", 1000, int)),
     ("month", "VOLUME", _env("LB_MONTH_VOLUME", 300, int)),
     ("week", "PNL", _env("LB_WEEK_PNL", 200, int)),
 ]
+# Wallet lists kept in the repo, one CSV per source (wallets/<source>.csv: address, then name); each wallet is
+# added with discovered_via "list:<source>".
+WALLET_LIST_DIR = _env("WALLET_LIST_DIR", str(Path(__file__).resolve().parent.parent / "wallets"))
 LOSER_EVENT_DAYS = _env("LOSER_EVENT_DAYS", 14, int)       # look back this far for big settled games
 LOSER_EVENTS = _env("LOSER_EVENTS", 40, int)               # how many of the biggest games to walk
 LOSER_MIN_TRADE_USDC = _env("LOSER_MIN_TRADE_USDC", 1000.0, float)
@@ -38,6 +42,9 @@ HEAVY_MAX_FILLS = _env("HEAVY_MAX_FILLS", 150_000, int)
 HEAVY_MAX_STREAM = _env("HEAVY_MAX_STREAM", 400_000, int)  # longest trade feed read in full (all markets)
 HEAVY_WORKERS = _env("HEAVY_WORKERS", 2, int)              # heavy wallets read at the same time
 RUN_BUDGET_MINUTES = _env("RUN_BUDGET_MINUTES", 300, int)  # stop starting new work after this
+# Past this database size, sync stops reading wallets in full for the first time (new ones and heavy ones not
+# read yet) and only updates the rest, so the free plan's 500 MB never fills up.
+DB_STOP_NEW_MB = _env("DB_STOP_NEW_MB", 440, int)
 WORKERS = _env("WORKERS", 8, int)
 
 # Picks / scoring

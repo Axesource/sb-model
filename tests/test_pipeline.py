@@ -9,7 +9,7 @@ import time
 
 import pytest
 
-from sbmodel import catalogue, dashboard, db, picks, scoring, sync, validate
+from sbmodel import catalogue, config, dashboard, db, picks, scoring, sync, validate
 from sbmodel.catalogue import parse_market, parse_ts
 
 NOW = int(time.time())
@@ -579,3 +579,27 @@ def test_books_mirror_the_second_outcome():
     assert out["a1"] == (0.44, 0.46, 5000.0, 1200.0)
     assert out["a2"] == (0.54, 0.56, 5000.0, 1200.0)
     assert set(out) == {"a1", "a2"}
+
+
+def test_wallet_lists(conn, tmp_path):
+    from sbmodel import discover
+    (tmp_path / "sigorum.csv").write_text(
+        "wallet,name,rating\n"
+        "0xAbCdEf0123456789abcdef0123456789ABCDEF01,Sharp One,4.5\n"
+        "https://polymarket.com/profile/x,not an address\n"
+        "0xabcdef0123456789abcdef0123456789abcdef01,Sharp One again,4.5\n"
+        "0x1111111111111111111111111111111111111111\n")
+    assert discover.from_lists(conn, str(tmp_path)) == {"sigorum": 2}
+    rows = conn.execute("SELECT wallet, name, discovered_via FROM sources ORDER BY wallet").fetchall()
+    assert [r["wallet"] for r in rows] == ["0x1111111111111111111111111111111111111111",
+                                           "0xabcdef0123456789abcdef0123456789abcdef01"]
+    assert rows[1]["name"] == "Sharp One again" and rows[1]["discovered_via"] == ["list:sigorum"]
+
+
+def test_sync_holds_back_first_reads_when_the_database_is_full(conn, monkeypatch):
+    monkeypatch.setattr(config, "DB_STOP_NEW_MB", 0)
+    conn.execute("INSERT INTO sources (wallet) VALUES ('0xnew1'), ('0xnew2')")
+    conn.execute("INSERT INTO sources (wallet, last_synced_ts, last_sync_at) VALUES ('0xold', %s, now())", (NOW - 60,))
+    conn.commit()
+    stats = sync.sync_all(conn, FakeClient())
+    assert stats["held_back"] == 2 and stats["wallets"] == 1

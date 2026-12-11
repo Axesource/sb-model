@@ -51,6 +51,7 @@ def main(argv=None):
         log.info("pruned: %s", prune(conn))
         log.info("database after compacting: %.0f MB", compact(conn))
     if "discover" in cmds or ("nightly" in cmds and not args.skip_discover):
+        log.info("wallet lists: %s", discover.from_lists(conn))
         log.info("leaderboards: %d rows", discover.from_leaderboards(conn, client))
         log.info("big games: %d wallets", discover.from_big_games(conn, client))
     if cmds & {"sync", "nightly"}:

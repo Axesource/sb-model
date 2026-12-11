@@ -1,8 +1,11 @@
 """Find wallets: winners from the sports leaderboards, everyone else from the trades in big settled games."""
 from __future__ import annotations
 
+import csv
 import logging
+import re
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from . import config
 from .client import PolymarketClient
@@ -41,7 +44,32 @@ def from_leaderboards(conn, client: PolymarketClient) -> int:
         n += len(batch)
         conn.commit()
         log.info("leaderboard %s/%s: %d wallets", period, sort_by, len(rows))
+        if (period, sort_by) == ("all", "PNL"):
+            log.info("most profitable in sports: %s", "; ".join(
+                f"{r.get('user_name') or r.get('user_id')} {r.get('pnl')}" for r in rows[:15]))
     return n
+
+
+WALLET = re.compile(r"0x[0-9a-fA-F]{40}")
+
+
+def from_lists(conn, folder: str | None = None) -> dict:
+    """Add the wallets in each wallets/<source>.csv: the first 0x address on a line, and the cell after it as
+    the name. Lines without an address (a header, a note) are skipped."""
+    out = {}
+    for path in sorted(Path(folder or config.WALLET_LIST_DIR).glob("*.csv")):
+        rows = {}
+        with open(path, newline="") as f:
+            for cells in csv.reader(f):
+                at = next((i for i, c in enumerate(cells) if WALLET.fullmatch(c.strip())), None)
+                if at is None:
+                    continue
+                name = cells[at + 1].strip() if len(cells) > at + 1 else ""
+                rows[cells[at].strip().lower()] = (cells[at].strip().lower(), name or None, None)
+        _add_many(conn, list(rows.values()), f"list:{path.stem}")
+        conn.commit()
+        out[path.stem] = len(rows)
+    return out
 
 
 def from_big_games(conn, client: PolymarketClient, days: int | None = None, events: int | None = None) -> int:
