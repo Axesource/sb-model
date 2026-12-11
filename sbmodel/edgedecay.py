@@ -297,6 +297,9 @@ def token_series(client: PolymarketClient, token_id: str, first: int, gs: int, n
         asks.append((max(want, coarse0), gs + 1, 300))
     if gs > fine0:
         asks.append((max(want, fine0), gs + 1, 60))
+    # The endpoint takes at most 15 days a request: longer stretches go in pieces.
+    span = 15 * 86400 - 60
+    asks = [(a, min(a + span, end), bucket) for start, end, bucket in asks for a in range(start, end, span)]
     for start, end, bucket in asks:
         if end <= start:
             continue
