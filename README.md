@@ -72,9 +72,8 @@ Other commands: `init-db`, `discover`, `sync`, `picks`, `score`, `report`, `vali
 `--no-compact`: `VACUUM FULL` needs room for a second copy of each table, and the plain vacuum frees the deleted
 rows' space for new ones instead.
 
-Each nightly ends with a plain vacuum. Scoring reads only the last `LOOKBACK_DAYS` (90) of games; with
-`RETAIN_DAYS` set (0, off, by default), the nightly also deletes games older than that many days, with their
-picks and price histories, keeping any market in the paper log. Every row that `cleanup`, `prune` or the
+Each nightly ends with a plain vacuum. Scoring reads only the last `LOOKBACK_DAYS` (90) of games, and the nightly deletes games older
+than `RETAIN_DAYS` (100), with their picks and price histories, keeping any market in the paper log. Every row that `cleanup`, `prune` or the
 retention deletes is first kept as a gzipped CSV (research/extract.py's columns) on the repository's `archive`
 release; if that upload fails, nothing is deleted (`sbmodel/archive.py`).
 
