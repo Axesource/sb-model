@@ -154,6 +154,8 @@ def main(argv=None):
         # The run rewrote many rows; free the old versions for reuse now, while nothing holds them (autovacuum during
         # the run can't), so tomorrow's rows fill that space instead of growing the database.
         vacuum(conn)
+        from .prune import rebuild_bloated_indexes
+        log.info("indexes rebuilt (MB freed): %s", rebuild_bloated_indexes(conn))
     if cmds & {"report", "nightly"}:
         conv = lambda v: float(v) if hasattr(v, "is_finite") else v  # noqa: E731
         for key, val in scoring.summary(conn).items():

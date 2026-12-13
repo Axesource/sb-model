@@ -114,3 +114,46 @@ def vacuum(conn, tables=("picks", "tokens", "markets", "price_fetches", "scores"
     finally:
         conn.autocommit = False
     return conn.execute("SELECT pg_database_size(current_database()) / 1e6 AS mb").fetchone()["mb"]
+
+
+# Bytes per row of the main indexes right after they were rebuilt (Dec 13). The sync's upserts bloat them: by
+# then they had grown to 1.5 to 2 times these sizes, 56 MB in all. An index past REBUILD_AT times its fresh
+# size is rebuilt by the nightly.
+FRESH_BYTES_PER_ROW = {"picks_pkey": 22.5, "picks_token": 11.9, "tokens_token_id_key": 105.7,
+                       "tokens_condition": 57.1, "markets_pkey": 95.7, "price_fetches_pkey": 22.5}
+REBUILD_AT = 1.4
+LIMIT_MIB = 495  # never let the database pass this while a new copy of an index is built (read-only at 500)
+
+
+def rebuild_bloated_indexes(conn, fresh: dict | None = None) -> dict:
+    """REINDEX CONCURRENTLY (reads and writes go on meanwhile) each main index that has bloated past REBUILD_AT
+    times its fresh size, smallest first, if the database has room for the new copy while it's built. Deletes
+    no data. Returns MB freed per index."""
+    fresh = fresh or FRESH_BYTES_PER_ROW
+    out = {}
+    conn.commit()
+    conn.autocommit = True
+    try:
+        rows = conn.execute(
+            """SELECT c.relname AS idx, pg_relation_size(c.oid) AS bytes, greatest(t.reltuples, 1) AS n
+               FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid JOIN pg_class t ON t.oid = i.indrelid
+               WHERE c.relname = ANY(%s) AND i.indisvalid""", (list(fresh),)).fetchall()
+        for r in sorted(rows, key=lambda r: r["bytes"]):
+            new = fresh[r["idx"]] * r["n"]
+            if r["bytes"] < REBUILD_AT * new:
+                continue
+            total = conn.execute("SELECT sum(pg_database_size(datname))::bigint AS b FROM pg_database").fetchone()["b"]
+            if (total + new) / 2**20 > LIMIT_MIB:
+                log.warning("no room to rebuild %s (%.0f MB) under %d MiB", r["idx"], r["bytes"] / 1e6, LIMIT_MIB)
+                continue
+            try:
+                conn.execute(f"REINDEX INDEX CONCURRENTLY public.{r['idx']}")
+            except Exception:
+                log.exception("rebuilding %s failed; dropping its half-built copy", r["idx"])
+                conn.execute(f"DROP INDEX CONCURRENTLY IF EXISTS public.{r['idx']}_ccnew")
+                continue
+            after = conn.execute("SELECT pg_relation_size(%s::regclass) AS b", (r["idx"],)).fetchone()["b"]
+            out[r["idx"]] = round((r["bytes"] - after) / 1e6, 1)
+    finally:
+        conn.autocommit = False
+    return out
