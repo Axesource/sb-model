@@ -40,3 +40,13 @@ def test_backup_slots_skip_after_a_finished_nightly(conn):
     conn.execute("DROP TABLE pipeline_runs")
     conn.commit()
     assert db.recent_nightly(conn) is None  # before the schema has the table, the backup slot just runs
+
+
+def test_a_scheduled_run_starts_the_nightly_only_when_it_is_due(conn):
+    assert db.nightly_due(conn, hour=9)        # none yet: due in the morning window
+    assert db.nightly_due(conn, hour=3)        # and at any hour, since none ran in 30 hours
+    db.record_run(conn, "nightly", time.time() - 3600)
+    for age, morning, night in ((10, False, False), (25, True, False), (31, True, True)):
+        conn.execute("UPDATE pipeline_runs SET finished_at = now() - make_interval(hours => %s)", (age,))
+        conn.commit()
+        assert db.nightly_due(conn, hour=9) is morning and db.nightly_due(conn, hour=3) is night, age

@@ -16,6 +16,7 @@
   cleanup     remove bots, hedgers and wallets with too little activity (see sbmodel/cleanup.py)
   export      every tracked wallet with its status and record, as CSV lines starting "CSV|"
   grade       grade the paper log: closing prices, CLV, results; a review every 100 graded picks
+  auto        what the schedule runs: the nightly if it's due, otherwise pregame (see AUTO_NIGHTLY_HOURS)
   pregame     a light run before games: sync the tails and fades, refresh and log the card, take each logged
               game's last sportsbook line, injuries and Sigorum view, and grade what has started
   probe       look at ESPN and Sigorum page layouts (no database)
@@ -35,11 +36,14 @@ from .client import PolymarketClient
 log = logging.getLogger("sbmodel")
 
 
+AUTO_NIGHTLY_HOURS = (8, 22)  # UTC hours when a scheduled run may start the nightly
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="sbmodel")
     ap.add_argument("commands", nargs="+", choices=["init-db", "discover", "sync", "picks", "score", "nightly", "report",
                                         "validate", "dbstats", "inspect", "apispec", "sheetrows", "prune", "dash",
-                                        "cleanup", "export", "probe", "grade", "pregame"])
+                                        "cleanup", "export", "probe", "grade", "pregame", "auto"])
     ap.add_argument("--limit", type=int, default=None, help="max wallets / tokens this run")
     ap.add_argument("--skip-discover", action="store_true")
     ap.add_argument("--no-compact", action="store_true",
@@ -59,6 +63,13 @@ def main(argv=None):
     started = time.time()
     deadline = started + config.RUN_BUDGET_MINUTES * 60
     cmds = set(args.commands)
+    if "auto" in cmds:
+        # GitHub's schedule fires each slot hours late (13 to 19 hours on Dec 11-12), so a scheduled run works out
+        # what's due when it starts instead of trusting which slot fired: the nightly if none finished in 20 hours
+        # and US games have settled (8:00 to 22:00 UTC), or in 30 hours at any hour; otherwise a pre-game run.
+        due = db.nightly_due(conn, time.gmtime().tm_hour, AUTO_NIGHTLY_HOURS)
+        cmds = (cmds - {"auto"}) | ({"nightly"} if due else {"pregame"})
+        log.info("auto: %s", "nightly" if due else "pre-game run")
     if args.if_stale and "nightly" in cmds:
         last = db.recent_nightly(conn)
         if last is not None:

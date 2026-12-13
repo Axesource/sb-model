@@ -79,6 +79,14 @@ def recent_nightly(conn: psycopg.Connection, hours: float = 12):
     return t
 
 
+def nightly_due(conn: psycopg.Connection, hour: int, window: tuple[int, int] = (8, 22)) -> bool:
+    """For a scheduled run that starts at this UTC hour: is the nightly due? Yes if none finished in 20 hours and
+    US games have settled (inside window), or if none finished in 30 hours, at any hour."""
+    if recent_nightly(conn, hours=20) is not None:
+        return False
+    return window[0] <= hour < window[1] or recent_nightly(conn, hours=30) is None
+
+
 def record_run(conn: psycopg.Connection, command: str, started: float) -> None:
     conn.execute("INSERT INTO pipeline_runs (command, started_at) VALUES (%s, to_timestamp(%s))", (command, started))
     conn.commit()
