@@ -333,6 +333,10 @@ def test_resting_bids_off_takes_the_ask(conn):
     p = conn.execute("SELECT * FROM paper_picks WHERE token_id = 'sA'").fetchone()
     assert p["entry"] == "ask" and p["price"] == 0.5 and p["cost"] == pytest.approx(0.5125, abs=1e-4)
     assert p["filled"] is True and p["taker_cost"] == p["cost"]
+    # Resting bids on again: the card still shows the logged bet as it went in.
+    conn.execute("UPDATE model_params SET value = 1 WHERE key = 'resting_bids'")
+    conn.commit()
+    assert conn.execute("SELECT entry FROM dash.card WHERE token_id = 'sA'").fetchone()["entry"] == "ask"
     gs = _settle_spurs(conn)
 
     class Prices(FakeClient):

@@ -758,7 +758,8 @@ FROM v;
 --             logged on it count); then at most 3% a day (Toronto time; today's logged bets count), the biggest
 --             Kelly first. A side already logged as a bet keeps its logged stake. Nothing while paused.
 --   entry     how a bet goes in (resting_bids, ask 6): 'bid', a resting buy for the stake at the best bid (bid),
---             cancelled at the start if it hasn't filled; or 'ask', taking the ask up to max_price.
+--             cancelled at the start if it hasn't filled; or 'ask', taking the ask up to max_price. A bet already
+--             logged shows how it was logged (and its bid).
 --   status    bet logged / bet (meets the rule, logged at the next snapshot) / watch (an edge, below the rule)
 CREATE VIEW dash.card AS
 WITH prm AS (
@@ -779,7 +780,7 @@ today AS (
 ),
 b AS (
     SELECT bb.*, coalesce(pp.is_pick, false) AS logged_bet, pp.stake AS logged_stake, pp.logged_at,
-           pp.price AS logged_price, pp.line_text, pp.line_before_view, pp.line_after_view, pp.stakes_text,
+           pp.price AS logged_price, pp.entry AS logged_entry, pp.bid AS logged_bid, pp.line_text, pp.line_before_view, pp.line_after_view, pp.stakes_text,
            pp.sigorum, pp.sigorum_view, pp.proven, pp.proven_view, pp.injuries, pp.injury_view,
            CASE WHEN bb.eligible AND NOT coalesce(pp.is_pick, false)
                 THEN greatest(0, least(prm.kf * bb.kelly, prm.max_bet)) * prm.bankroll ELSE 0 END AS want
@@ -805,7 +806,9 @@ SELECT d.game_start, d.game_start_ts, d.sport, d.event_title, d.question, d.mark
              ELSE round(greatest(0, least(d.want2, prm.max_day * prm.bankroll - td.staked - d.day_before)))
         END)::float8 AS stake,
        CASE WHEN d.logged_bet THEN 'bet logged' WHEN d.eligible THEN 'bet' ELSE 'watch' END AS status,
-       d.best_bid AS bid, CASE WHEN prm.resting_bids > 0 THEN 'bid' ELSE 'ask' END AS entry,
+       CASE WHEN d.logged_bet AND d.logged_entry = 'bid' THEN d.logged_bid ELSE d.best_bid END AS bid,
+       CASE WHEN d.logged_bet THEN coalesce(d.logged_entry, 'ask') WHEN prm.resting_bids > 0 THEN 'bid' ELSE 'ask' END
+           AS entry,
        st.mode, st.reason AS mode_reason,
        d.tails_for, d.fades_other_side, d.sharp_against, d.backed_by, d.against,
        to_char(d.logged_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS logged_at, d.logged_price,
