@@ -28,6 +28,7 @@ Read-only research behind the live model's settings (Dec 2026). Nothing here wri
 | `pricecheck.py` | Ask 3: the price check's push size and margin, and the calibration table | `results/ask3.json` |
 | `ask4.py` | Ask 4: five rating changes, one at a time | `results/ask4_paired.json` |
 | `ask5.py` | Is the push too big? The push re-fit walk-forward to the close and to the bets' CLV, the bet-rule table at each, and the Kelly sizing each supports | `results/ask5.json` |
+| `ask6.py` | What to add or remove to turn the live rule's replay ROI positive: segments, 15 remove rules fixed in advance, a sport cut judged out of sample, other margins, push 0.5, a fade veto, the bets at the bid, and re-walked wallet variants (light tails, conviction, best 10/15/20/30 tails) | `results/ask6.json` |
 
 `results/ask4_split90_days61_90.json`, `results/ask3_split60_one_rating.json` and `results/ask3_with_fades.json`
 are earlier passes, kept for the record; the module docstrings say what superseded them.
@@ -42,6 +43,7 @@ python -m research.paired       # walks are cached in research/cache/ (~2 min ea
 python -m research.pricecheck
 python -m research.ask4
 python -m research.ask5         # reads the cached walk-forward cards
+python -m research.ask6         # reads the cached cards; walks the wallet variants on first use (~5 min each)
 ```
 
 ## Caveats
