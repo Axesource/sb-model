@@ -1,0 +1,3301 @@
+{
+ "runs": 75,
+ "first_run": "2026-09-27T10:00:00+00:00",
+ "base": {
+  "margin_0": {
+   "all": {
+    "bets": 1373,
+    "roi_pct": 0.85,
+    "roi_se": 3.34,
+    "xroi_pct": -0.71,
+    "xroi_se": 0.93,
+    "clv_after_fee_pts": -0.22,
+    "clv_after_fee_se": 0.4,
+    "avg_price": 0.53
+   },
+   "days_1_60": {
+    "bets": 665,
+    "roi_pct": 5.19,
+    "roi_se": 4.9,
+    "xroi_pct": -1.59,
+    "xroi_se": 1.14,
+    "clv_after_fee_pts": -0.57,
+    "clv_after_fee_se": 0.55,
+    "avg_price": 0.509
+   },
+   "days_61_90": {
+    "bets": 708,
+    "roi_pct": -3.37,
+    "roi_se": 4.5,
+    "xroi_pct": 0.12,
+    "xroi_se": 1.47,
+    "clv_after_fee_pts": 0.11,
+    "clv_after_fee_se": 0.59,
+    "avg_price": 0.549
+   }
+  },
+  "margin_2": {
+   "all": {
+    "bets": 131,
+    "roi_pct": -6.78,
+    "roi_se": 11.11,
+    "xroi_pct": 3.13,
+    "xroi_se": 3.57,
+    "clv_after_fee_pts": 1.5,
+    "clv_after_fee_se": 1.76,
+    "avg_price": 0.495
+   },
+   "days_1_60": {
+    "bets": 105,
+    "roi_pct": -9.66,
+    "roi_se": 12.28,
+    "xroi_pct": 3.68,
+    "xroi_se": 4.45,
+    "clv_after_fee_pts": 1.7,
+    "clv_after_fee_se": 2.2,
+    "avg_price": 0.492
+   },
+   "days_61_90": {
+    "bets": 26,
+    "roi_pct": 4.86,
+    "roi_se": 25.02,
+    "xroi_pct": 0.9,
+    "xroi_se": 2.08,
+    "clv_after_fee_pts": 0.69,
+    "clv_after_fee_se": 0.93,
+    "avg_price": 0.506
+   }
+  }
+ },
+ "base_by_fee": {
+  "margin_0": {
+   "taker fee": {
+    "bets": 1244,
+    "roi_pct": 3.34,
+    "roi_se": 3.58,
+    "xroi_pct": -0.86,
+    "xroi_se": 0.96,
+    "clv_after_fee_pts": -0.32,
+    "clv_after_fee_se": 0.4,
+    "avg_price": 0.533
+   },
+   "no taker fee": {
+    "bets": 129,
+    "roi_pct": -22.74,
+    "roi_se": 7.87,
+    "xroi_pct": 0.71,
+    "xroi_se": 3.66,
+    "clv_after_fee_pts": 0.74,
+    "clv_after_fee_se": 1.91,
+    "avg_price": 0.503
+   }
+  },
+  "margin_2": {
+   "taker fee": {
+    "bets": 78,
+    "roi_pct": 4.96,
+    "roi_se": 14.85,
+    "xroi_pct": 1.78,
+    "xroi_se": 2.39,
+    "clv_after_fee_pts": 0.96,
+    "clv_after_fee_se": 1.14,
+    "avg_price": 0.499
+   },
+   "no taker fee": {
+    "bets": 53,
+    "roi_pct": -24.05,
+    "roi_se": 14.36,
+    "xroi_pct": 5.1,
+    "xroi_se": 8.41,
+    "clv_after_fee_pts": 2.29,
+    "clv_after_fee_se": 4.16,
+    "avg_price": 0.488
+   }
+  }
+ },
+ "segments": {
+  "margin_0": {
+   "sport": {
+    "atp": {
+     "bets": 96,
+     "roi_pct": 5.4,
+     "roi_se": 9.03,
+     "xroi_pct": -1.35,
+     "xroi_se": 1.96,
+     "clv_after_fee_pts": -0.64,
+     "clv_after_fee_se": 0.91,
+     "avg_price": 0.634,
+     "xroi_pct_days_1_60": 0.78,
+     "bets_days_1_60": 27,
+     "xroi_pct_days_61_90": -2.18,
+     "bets_days_61_90": 69
+    },
+    "bun": {
+     "bets": 7,
+     "roi_pct": 55.17,
+     "roi_se": 85.22,
+     "xroi_pct": -1.51,
+     "xroi_se": 1.87,
+     "clv_after_fee_pts": -0.62,
+     "clv_after_fee_se": 0.47,
+     "avg_price": 0.566,
+     "xroi_pct_days_1_60": -1.25,
+     "bets_days_1_60": 4,
+     "xroi_pct_days_61_90": -1.85,
+     "bets_days_61_90": 3
+    },
+    "cbb": {
+     "bets": 2,
+     "roi_pct": 71.76,
+     "roi_se": 1.46,
+     "xroi_pct": -5.55,
+     "xroi_se": 1.77,
+     "clv_after_fee_pts": -3.23,
+     "clv_after_fee_se": 1.0,
+     "avg_price": 0.55,
+     "xroi_pct_days_1_60": -5.55,
+     "bets_days_1_60": 2,
+     "xroi_pct_days_61_90": null,
+     "bets_days_61_90": 0
+    },
+    "cfb": {
+     "bets": 89,
+     "roi_pct": -6.03,
+     "roi_se": 15.17,
+     "xroi_pct": -1.14,
+     "xroi_se": 2.74,
+     "clv_after_fee_pts": -0.78,
+     "clv_after_fee_se": 1.46,
+     "avg_price": 0.498,
+     "xroi_pct_days_1_60": -1.32,
+     "bets_days_1_60": 80,
+     "xroi_pct_days_61_90": 0.46,
+     "bets_days_61_90": 9
+    },
+    "cs2": {
+     "bets": 158,
+     "roi_pct": 3.88,
+     "roi_se": 10.53,
+     "xroi_pct": -2.49,
+     "xroi_se": 1.62,
+     "clv_after_fee_pts": -1.25,
+     "clv_after_fee_se": 0.73,
+     "avg_price": 0.529,
+     "xroi_pct_days_1_60": -2.07,
+     "bets_days_1_60": 110,
+     "xroi_pct_days_61_90": -3.46,
+     "bets_days_61_90": 48
+    },
+    "dota2": {
+     "bets": 3,
+     "roi_pct": -4.58,
+     "roi_se": 48.38,
+     "xroi_pct": 10.68,
+     "xroi_se": 13.62,
+     "clv_after_fee_pts": 5.56,
+     "clv_after_fee_se": 7.6,
+     "avg_price": 0.632,
+     "xroi_pct_days_1_60": 37.91,
+     "bets_days_1_60": 1,
+     "xroi_pct_days_61_90": -2.93,
+     "bets_days_61_90": 2
+    },
+    "epl": {
+     "bets": 16,
+     "roi_pct": 32.15,
+     "roi_se": 20.25,
+     "xroi_pct": -3.56,
+     "xroi_se": 1.03,
+     "clv_after_fee_pts": -2.12,
+     "clv_after_fee_se": 0.55,
+     "avg_price": 0.578,
+     "xroi_pct_days_1_60": -3.26,
+     "bets_days_1_60": 11,
+     "xroi_pct_days_61_90": -4.22,
+     "bets_days_61_90": 5
+    },
+    "fl1": {
+     "bets": 8,
+     "roi_pct": -51.28,
+     "roi_se": 24.09,
+     "xroi_pct": -0.63,
+     "xroi_se": 3.81,
+     "clv_after_fee_pts": -0.28,
+     "clv_after_fee_se": 0.85,
+     "avg_price": 0.49,
+     "xroi_pct_days_1_60": -2.11,
+     "bets_days_1_60": 4,
+     "xroi_pct_days_61_90": 0.86,
+     "bets_days_61_90": 4
+    },
+    "lal": {
+     "bets": 23,
+     "roi_pct": -16.47,
+     "roi_se": 17.34,
+     "xroi_pct": -5.5,
+     "xroi_se": 1.46,
+     "clv_after_fee_pts": -1.73,
+     "clv_after_fee_se": 0.42,
+     "avg_price": 0.532,
+     "xroi_pct_days_1_60": -6.5,
+     "bets_days_1_60": 16,
+     "xroi_pct_days_61_90": -3.23,
+     "bets_days_61_90": 7
+    },
+    "lol": {
+     "bets": 19,
+     "roi_pct": -24.39,
+     "roi_se": 26.26,
+     "xroi_pct": -7.31,
+     "xroi_se": 2.87,
+     "clv_after_fee_pts": -2.02,
+     "clv_after_fee_se": 0.57,
+     "avg_price": 0.387,
+     "xroi_pct_days_1_60": -7.31,
+     "bets_days_1_60": 19,
+     "xroi_pct_days_61_90": null,
+     "bets_days_61_90": 0
+    },
+    "mlb": {
+     "bets": 7,
+     "roi_pct": 9.25,
+     "roi_se": 46.58,
+     "xroi_pct": -4.86,
+     "xroi_se": 0.88,
+     "clv_after_fee_pts": -2.37,
+     "clv_after_fee_se": 0.32,
+     "avg_price": 0.482,
+     "xroi_pct_days_1_60": -4.86,
+     "bets_days_1_60": 7,
+     "xroi_pct_days_61_90": null,
+     "bets_days_61_90": 0
+    },
+    "mls": {
+     "bets": 1,
+     "roi_pct": -100.0,
+     "roi_se": null,
+     "xroi_pct": -1.67,
+     "xroi_se": null,
+     "clv_after_fee_pts": -0.74,
+     "clv_after_fee_se": null,
+     "avg_price": 0.425,
+     "xroi_pct_days_1_60": -1.67,
+     "bets_days_1_60": 1,
+     "xroi_pct_days_61_90": null,
+     "bets_days_61_90": 0
+    },
+    "nba": {
+     "bets": 402,
+     "roi_pct": -14.62,
+     "roi_se": 6.68,
+     "xroi_pct": -1.6,
+     "xroi_se": 0.62,
+     "clv_after_fee_pts": -0.83,
+     "clv_after_fee_se": 0.31,
+     "avg_price": 0.504,
+     "xroi_pct_days_1_60": 0.31,
+     "bets_days_1_60": 76,
+     "xroi_pct_days_61_90": -2.04,
+     "bets_days_61_90": 326
+    },
+    "nfl": {
+     "bets": 145,
+     "roi_pct": -7.1,
+     "roi_se": 8.06,
+     "xroi_pct": 2.22,
+     "xroi_se": 4.12,
+     "clv_after_fee_pts": 1.41,
+     "clv_after_fee_se": 2.05,
+     "avg_price": 0.495,
+     "xroi_pct_days_1_60": 4.01,
+     "bets_days_1_60": 115,
+     "xroi_pct_days_61_90": -4.63,
+     "bets_days_61_90": 30
+    },
+    "nhl": {
+     "bets": 25,
+     "roi_pct": -35.23,
+     "roi_se": 15.47,
+     "xroi_pct": -8.2,
+     "xroi_se": 3.94,
+     "clv_after_fee_pts": -4.13,
+     "clv_after_fee_se": 2.0,
+     "avg_price": 0.526,
+     "xroi_pct_days_1_60": -8.2,
+     "bets_days_1_60": 25,
+     "xroi_pct_days_61_90": null,
+     "bets_days_61_90": 0
+    },
+    "other": {
+     "bets": 310,
+     "roi_pct": 25.17,
+     "roi_se": 6.58,
+     "xroi_pct": 2.85,
+     "xroi_se": 3.27,
+     "clv_after_fee_pts": 1.73,
+     "clv_after_fee_se": 1.29,
+     "avg_price": 0.572,
+     "xroi_pct_days_1_60": -4.61,
+     "bets_days_1_60": 126,
+     "xroi_pct_days_61_90": 7.96,
+     "bets_days_61_90": 184
+    },
+    "sea": {
+     "bets": 11,
+     "roi_pct": -64.46,
+     "roi_se": 17.29,
+     "xroi_pct": -0.66,
+     "xroi_se": 1.37,
+     "clv_after_fee_pts": -0.27,
+     "clv_after_fee_se": 0.69,
+     "avg_price": 0.462,
+     "xroi_pct_days_1_60": -0.6,
+     "bets_days_1_60": 6,
+     "xroi_pct_days_61_90": -0.72,
+     "bets_days_61_90": 5
+    },
+    "ucl": {
+     "bets": 28,
+     "roi_pct": -13.99,
+     "roi_se": 16.1,
+     "xroi_pct": -6.4,
+     "xroi_se": 2.17,
+     "clv_after_fee_pts": -2.7,
+     "clv_after_fee_se": 0.71,
+     "avg_price": 0.518,
+     "xroi_pct_days_1_60": -4.93,
+     "bets_days_1_60": 19,
+     "xroi_pct_days_61_90": -9.5,
+     "bets_days_61_90": 9
+    },
+    "ufc": {
+     "bets": 17,
+     "roi_pct": 58.39,
+     "roi_se": 27.29,
+     "xroi_pct": -10.12,
+     "xroi_se": 6.26,
+     "clv_after_fee_pts": -3.62,
+     "clv_after_fee_se": 1.61,
+     "avg_price": 0.462,
+     "xroi_pct_days_1_60": -4.77,
+     "bets_days_1_60": 12,
+     "xroi_pct_days_61_90": -22.95,
+     "bets_days_61_90": 5
+    },
+    "val": {
+     "bets": 1,
+     "roi_pct": 14.83,
+     "roi_se": null,
+     "xroi_pct": -2.39,
+     "xroi_se": null,
+     "clv_after_fee_pts": -2.08,
+     "clv_after_fee_se": null,
+     "avg_price": 0.855,
+     "xroi_pct_days_1_60": null,
+     "bets_days_1_60": 0,
+     "xroi_pct_days_61_90": -2.39,
+     "bets_days_61_90": 1
+    },
+    "wta": {
+     "bets": 5,
+     "roi_pct": 143.16,
+     "roi_se": 94.36,
+     "xroi_pct": 0.64,
+     "xroi_se": 7.69,
+     "clv_after_fee_pts": -1.53,
+     "clv_after_fee_se": 1.82,
+     "avg_price": 0.393,
+     "xroi_pct_days_1_60": 2.72,
+     "bets_days_1_60": 4,
+     "xroi_pct_days_61_90": -7.68,
+     "bets_days_61_90": 1
+    }
+   },
+   "market_type": {
+    "moneyline": {
+     "bets": 827,
+     "roi_pct": 8.41,
+     "roi_se": 4.08,
+     "xroi_pct": -0.14,
+     "xroi_se": 1.38,
+     "clv_after_fee_pts": 0.11,
+     "clv_after_fee_se": 0.56,
+     "avg_price": 0.54,
+     "xroi_pct_days_1_60": -2.39,
+     "bets_days_1_60": 442,
+     "xroi_pct_days_61_90": 2.44,
+     "bets_days_61_90": 385
+    },
+    "spreads": {
+     "bets": 272,
+     "roi_pct": -21.71,
+     "roi_se": 8.17,
+     "xroi_pct": -3.59,
+     "xroi_se": 1.24,
+     "clv_after_fee_pts": -1.74,
+     "clv_after_fee_se": 0.6,
+     "avg_price": 0.496,
+     "xroi_pct_days_1_60": -3.75,
+     "bets_days_1_60": 133,
+     "xroi_pct_days_61_90": -3.44,
+     "bets_days_61_90": 139
+    },
+    "totals": {
+     "bets": 274,
+     "roi_pct": -0.37,
+     "roi_se": 7.81,
+     "xroi_pct": 0.43,
+     "xroi_se": 1.32,
+     "clv_after_fee_pts": 0.29,
+     "clv_after_fee_se": 0.65,
+     "avg_price": 0.534,
+     "xroi_pct_days_1_60": 5.53,
+     "bets_days_1_60": 90,
+     "xroi_pct_days_61_90": -2.06,
+     "bets_days_61_90": 184
+    }
+   },
+   "price": {
+    "<35c": {
+     "bets": 167,
+     "roi_pct": 14.96,
+     "roi_se": 15.84,
+     "xroi_pct": -6.33,
+     "xroi_se": 4.7,
+     "clv_after_fee_pts": -1.72,
+     "clv_after_fee_se": 0.71,
+     "avg_price": 0.238,
+     "xroi_pct_days_1_60": -8.3,
+     "bets_days_1_60": 103,
+     "xroi_pct_days_61_90": -3.15,
+     "bets_days_61_90": 64
+    },
+    "35-45c": {
+     "bets": 209,
+     "roi_pct": -6.22,
+     "roi_se": 8.63,
+     "xroi_pct": 1.45,
+     "xroi_se": 2.36,
+     "clv_after_fee_pts": 0.38,
+     "clv_after_fee_se": 0.96,
+     "avg_price": 0.411,
+     "xroi_pct_days_1_60": 2.72,
+     "bets_days_1_60": 110,
+     "xroi_pct_days_61_90": 0.05,
+     "bets_days_61_90": 99
+    },
+    "45-55c": {
+     "bets": 445,
+     "roi_pct": -0.26,
+     "roi_se": 5.02,
+     "xroi_pct": 0.06,
+     "xroi_se": 1.48,
+     "clv_after_fee_pts": 0.1,
+     "clv_after_fee_se": 0.78,
+     "avg_price": 0.502,
+     "xroi_pct_days_1_60": -0.4,
+     "bets_days_1_60": 210,
+     "xroi_pct_days_61_90": 0.47,
+     "bets_days_61_90": 235
+    },
+    "55-65c": {
+     "bets": 230,
+     "roi_pct": -5.49,
+     "roi_se": 5.61,
+     "xroi_pct": -1.16,
+     "xroi_se": 1.41,
+     "clv_after_fee_pts": -0.71,
+     "clv_after_fee_se": 0.87,
+     "avg_price": 0.591,
+     "xroi_pct_days_1_60": -1.91,
+     "bets_days_1_60": 111,
+     "xroi_pct_days_61_90": -0.47,
+     "bets_days_61_90": 119
+    },
+    ">65c": {
+     "bets": 322,
+     "roi_pct": 4.0,
+     "roi_se": 2.83,
+     "xroi_pct": 0.06,
+     "xroi_se": 0.91,
+     "clv_after_fee_pts": 0.07,
+     "clv_after_fee_se": 0.66,
+     "avg_price": 0.755,
+     "xroi_pct_days_1_60": -1.57,
+     "bets_days_1_60": 131,
+     "xroi_pct_days_61_90": 1.17,
+     "bets_days_61_90": 191
+    }
+   },
+   "hours_to_start": {
+    "0.5-3h": {
+     "bets": 154,
+     "roi_pct": 25.68,
+     "roi_se": 11.37,
+     "xroi_pct": -0.85,
+     "xroi_se": 2.71,
+     "clv_after_fee_pts": 0.36,
+     "clv_after_fee_se": 1.4,
+     "avg_price": 0.538,
+     "xroi_pct_days_1_60": -0.86,
+     "bets_days_1_60": 75,
+     "xroi_pct_days_61_90": -0.84,
+     "bets_days_61_90": 79
+    },
+    "3-8h": {
+     "bets": 348,
+     "roi_pct": 9.48,
+     "roi_se": 5.79,
+     "xroi_pct": 3.18,
+     "xroi_se": 2.63,
+     "clv_after_fee_pts": 1.31,
+     "clv_after_fee_se": 0.9,
+     "avg_price": 0.559,
+     "xroi_pct_days_1_60": -2.17,
+     "bets_days_1_60": 205,
+     "xroi_pct_days_61_90": 10.86,
+     "bets_days_61_90": 143
+    },
+    "8-16h": {
+     "bets": 591,
+     "roi_pct": -9.09,
+     "roi_se": 4.96,
+     "xroi_pct": -1.52,
+     "xroi_se": 1.1,
+     "clv_after_fee_pts": -0.75,
+     "clv_after_fee_se": 0.55,
+     "avg_price": 0.519,
+     "xroi_pct_days_1_60": -1.3,
+     "bets_days_1_60": 251,
+     "xroi_pct_days_61_90": -1.67,
+     "bets_days_61_90": 340
+    },
+    "16-24h": {
+     "bets": 107,
+     "roi_pct": -23.23,
+     "roi_se": 12.49,
+     "xroi_pct": -3.85,
+     "xroi_se": 2.02,
+     "clv_after_fee_pts": -1.62,
+     "clv_after_fee_se": 1.11,
+     "avg_price": 0.526,
+     "xroi_pct_days_1_60": -0.49,
+     "bets_days_1_60": 23,
+     "xroi_pct_days_61_90": -4.77,
+     "bets_days_61_90": 84
+    },
+    "24-36h": {
+     "bets": 173,
+     "roi_pct": 8.67,
+     "roi_se": 10.38,
+     "xroi_pct": -3.74,
+     "xroi_se": 2.14,
+     "clv_after_fee_pts": -1.11,
+     "clv_after_fee_se": 1.01,
+     "avg_price": 0.504,
+     "xroi_pct_days_1_60": -1.89,
+     "bets_days_1_60": 111,
+     "xroi_pct_days_61_90": -7.04,
+     "bets_days_61_90": 62
+    }
+   },
+   "tails_behind": {
+    "0": {
+     "bets": 11,
+     "roi_pct": -51.1,
+     "roi_se": 21.2,
+     "xroi_pct": -7.4,
+     "xroi_se": 2.74,
+     "clv_after_fee_pts": -1.63,
+     "clv_after_fee_se": 0.6,
+     "avg_price": 0.429,
+     "xroi_pct_days_1_60": -7.08,
+     "bets_days_1_60": 10,
+     "xroi_pct_days_61_90": -10.59,
+     "bets_days_61_90": 1
+    },
+    "1": {
+     "bets": 1151,
+     "roi_pct": 2.78,
+     "roi_se": 3.68,
+     "xroi_pct": -0.52,
+     "xroi_se": 1.06,
+     "clv_after_fee_pts": -0.18,
+     "clv_after_fee_se": 0.45,
+     "avg_price": 0.531,
+     "xroi_pct_days_1_60": -1.65,
+     "bets_days_1_60": 526,
+     "xroi_pct_days_61_90": 0.44,
+     "bets_days_61_90": 625
+    },
+    "2": {
+     "bets": 163,
+     "roi_pct": -14.8,
+     "roi_se": 7.65,
+     "xroi_pct": -0.64,
+     "xroi_se": 1.6,
+     "clv_after_fee_pts": -0.18,
+     "clv_after_fee_se": 0.76,
+     "avg_price": 0.537,
+     "xroi_pct_days_1_60": 0.12,
+     "bets_days_1_60": 101,
+     "xroi_pct_days_61_90": -1.87,
+     "bets_days_61_90": 62
+    },
+    "3+": {
+     "bets": 48,
+     "roi_pct": 20.2,
+     "roi_se": 21.15,
+     "xroi_pct": -4.07,
+     "xroi_se": 2.49,
+     "clv_after_fee_pts": -0.91,
+     "clv_after_fee_se": 0.98,
+     "avg_price": 0.495,
+     "xroi_pct_days_1_60": -4.63,
+     "bets_days_1_60": 28,
+     "xroi_pct_days_61_90": -3.27,
+     "bets_days_61_90": 20
+    }
+   },
+   "wallets_against": {
+    "0": {
+     "bets": 1268,
+     "roi_pct": 0.71,
+     "roi_se": 3.4,
+     "xroi_pct": -0.68,
+     "xroi_se": 0.99,
+     "clv_after_fee_pts": -0.18,
+     "clv_after_fee_se": 0.42,
+     "avg_price": 0.531,
+     "xroi_pct_days_1_60": -1.73,
+     "bets_days_1_60": 623,
+     "xroi_pct_days_61_90": 0.33,
+     "bets_days_61_90": 645
+    },
+    "1": {
+     "bets": 97,
+     "roi_pct": 0.16,
+     "roi_se": 10.87,
+     "xroi_pct": -1.18,
+     "xroi_se": 2.31,
+     "clv_after_fee_pts": -0.79,
+     "clv_after_fee_se": 1.28,
+     "avg_price": 0.528,
+     "xroi_pct_days_1_60": 0.65,
+     "bets_days_1_60": 40,
+     "xroi_pct_days_61_90": -2.47,
+     "bets_days_61_90": 57
+    },
+    "2+": {
+     "bets": 8,
+     "roi_pct": 30.85,
+     "roi_se": 42.94,
+     "xroi_pct": 0.81,
+     "xroi_se": 5.72,
+     "clv_after_fee_pts": 0.11,
+     "clv_after_fee_se": 2.19,
+     "avg_price": 0.466,
+     "xroi_pct_days_1_60": -3.03,
+     "bets_days_1_60": 2,
+     "xroi_pct_days_61_90": 2.09,
+     "bets_days_61_90": 6
+    }
+   },
+   "push": {
+    "<0.05": {
+     "bets": 8,
+     "roi_pct": -32.2,
+     "roi_se": 33.32,
+     "xroi_pct": -4.53,
+     "xroi_se": 2.47,
+     "clv_after_fee_pts": -2.38,
+     "clv_after_fee_se": 1.22,
+     "avg_price": 0.522,
+     "xroi_pct_days_1_60": -4.53,
+     "bets_days_1_60": 8,
+     "xroi_pct_days_61_90": null,
+     "bets_days_61_90": 0
+    },
+    "0.05-0.1": {
+     "bets": 199,
+     "roi_pct": -3.88,
+     "roi_se": 6.84,
+     "xroi_pct": 1.06,
+     "xroi_se": 2.14,
+     "clv_after_fee_pts": 0.69,
+     "clv_after_fee_se": 1.12,
+     "avg_price": 0.501,
+     "xroi_pct_days_1_60": 2.56,
+     "bets_days_1_60": 130,
+     "xroi_pct_days_61_90": -1.77,
+     "bets_days_61_90": 69
+    },
+    "0.1-0.2": {
+     "bets": 1084,
+     "roi_pct": 1.94,
+     "roi_se": 3.85,
+     "xroi_pct": -0.9,
+     "xroi_se": 1.06,
+     "clv_after_fee_pts": -0.38,
+     "clv_after_fee_se": 0.43,
+     "avg_price": 0.536,
+     "xroi_pct_days_1_60": -2.56,
+     "bets_days_1_60": 469,
+     "xroi_pct_days_61_90": 0.38,
+     "bets_days_61_90": 615
+    },
+    ">0.2": {
+     "bets": 82,
+     "roi_pct": 1.21,
+     "roi_se": 13.71,
+     "xroi_pct": -2.19,
+     "xroi_se": 2.95,
+     "clv_after_fee_pts": -0.04,
+     "clv_after_fee_se": 1.27,
+     "avg_price": 0.521,
+     "xroi_pct_days_1_60": -2.61,
+     "bets_days_1_60": 58,
+     "xroi_pct_days_61_90": -1.17,
+     "bets_days_61_90": 24
+    }
+   }
+  },
+  "margin_2": {
+   "sport": {
+    "atp": {
+     "bets": 2,
+     "roi_pct": 336.22,
+     "roi_se": 97.45,
+     "xroi_pct": -14.73,
+     "xroi_se": 7.89,
+     "clv_after_fee_pts": -3.13,
+     "clv_after_fee_se": 1.11,
+     "avg_price": 0.223,
+     "xroi_pct_days_1_60": -6.84,
+     "bets_days_1_60": 1,
+     "xroi_pct_days_61_90": -22.62,
+     "bets_days_61_90": 1
+    },
+    "cfb": {
+     "bets": 8,
+     "roi_pct": -31.59,
+     "roi_se": 29.31,
+     "xroi_pct": -11.47,
+     "xroi_se": 13.0,
+     "clv_after_fee_pts": -6.88,
+     "clv_after_fee_se": 7.73,
+     "avg_price": 0.541,
+     "xroi_pct_days_1_60": -11.47,
+     "bets_days_1_60": 8,
+     "xroi_pct_days_61_90": null,
+     "bets_days_61_90": 0
+    },
+    "cs2": {
+     "bets": 39,
+     "roi_pct": 3.43,
+     "roi_se": 22.61,
+     "xroi_pct": -2.49,
+     "xroi_se": 2.07,
+     "clv_after_fee_pts": -0.93,
+     "clv_after_fee_se": 1.12,
+     "avg_price": 0.518,
+     "xroi_pct_days_1_60": -2.44,
+     "bets_days_1_60": 31,
+     "xroi_pct_days_61_90": -2.69,
+     "bets_days_61_90": 8
+    },
+    "lal": {
+     "bets": 3,
+     "roi_pct": 51.0,
+     "roi_se": 11.33,
+     "xroi_pct": -2.23,
+     "xroi_se": 1.11,
+     "clv_after_fee_pts": -1.43,
+     "clv_after_fee_se": 0.68,
+     "avg_price": 0.648,
+     "xroi_pct_days_1_60": -1.42,
+     "bets_days_1_60": 2,
+     "xroi_pct_days_61_90": -3.86,
+     "bets_days_61_90": 1
+    },
+    "lol": {
+     "bets": 1,
+     "roi_pct": -100.0,
+     "roi_se": null,
+     "xroi_pct": -14.94,
+     "xroi_se": null,
+     "clv_after_fee_pts": -2.72,
+     "clv_after_fee_se": null,
+     "avg_price": 0.165,
+     "xroi_pct_days_1_60": -14.94,
+     "bets_days_1_60": 1,
+     "xroi_pct_days_61_90": null,
+     "bets_days_61_90": 0
+    },
+    "nba": {
+     "bets": 15,
+     "roi_pct": -30.86,
+     "roi_se": 26.54,
+     "xroi_pct": 8.79,
+     "xroi_se": 3.82,
+     "clv_after_fee_pts": 3.51,
+     "clv_after_fee_se": 1.48,
+     "avg_price": 0.468,
+     "xroi_pct_days_1_60": 12.92,
+     "bets_days_1_60": 6,
+     "xroi_pct_days_61_90": 6.03,
+     "bets_days_61_90": 9
+    },
+    "nfl": {
+     "bets": 51,
+     "roi_pct": -15.06,
+     "roi_se": 15.85,
+     "xroi_pct": 8.75,
+     "xroi_se": 9.29,
+     "clv_after_fee_pts": 4.13,
+     "clv_after_fee_se": 4.51,
+     "avg_price": 0.488,
+     "xroi_pct_days_1_60": 9.55,
+     "bets_days_1_60": 46,
+     "xroi_pct_days_61_90": 1.35,
+     "bets_days_61_90": 5
+    },
+    "nhl": {
+     "bets": 6,
+     "roi_pct": -76.38,
+     "roi_se": 23.62,
+     "xroi_pct": -4.3,
+     "xroi_se": 1.25,
+     "clv_after_fee_pts": -2.2,
+     "clv_after_fee_se": 0.64,
+     "avg_price": 0.502,
+     "xroi_pct_days_1_60": -4.3,
+     "bets_days_1_60": 6,
+     "xroi_pct_days_61_90": null,
+     "bets_days_61_90": 0
+    },
+    "other": {
+     "bets": 3,
+     "roi_pct": 22.99,
+     "roi_se": 61.57,
+     "xroi_pct": 33.31,
+     "xroi_se": 28.42,
+     "clv_after_fee_pts": 17.81,
+     "clv_after_fee_se": 14.87,
+     "avg_price": 0.448,
+     "xroi_pct_days_1_60": 89.58,
+     "bets_days_1_60": 1,
+     "xroi_pct_days_61_90": 5.18,
+     "bets_days_61_90": 2
+    },
+    "ucl": {
+     "bets": 1,
+     "roi_pct": -100.0,
+     "roi_se": null,
+     "xroi_pct": -5.59,
+     "xroi_se": null,
+     "clv_after_fee_pts": -3.23,
+     "clv_after_fee_se": null,
+     "avg_price": 0.555,
+     "xroi_pct_days_1_60": -5.59,
+     "bets_days_1_60": 1,
+     "xroi_pct_days_61_90": null,
+     "bets_days_61_90": 0
+    },
+    "ufc": {
+     "bets": 2,
+     "roi_pct": 112.92,
+     "roi_se": 26.86,
+     "xroi_pct": 1.53,
+     "xroi_se": 7.57,
+     "clv_after_fee_pts": 0.27,
+     "clv_after_fee_se": 3.52,
+     "avg_price": 0.455,
+     "xroi_pct_days_1_60": 1.53,
+     "bets_days_1_60": 2,
+     "xroi_pct_days_61_90": null,
+     "bets_days_61_90": 0
+    }
+   },
+   "market_type": {
+    "moneyline": {
+     "bets": 84,
+     "roi_pct": 6.56,
+     "roi_se": 14.05,
+     "xroi_pct": 3.18,
+     "xroi_se": 3.9,
+     "clv_after_fee_pts": 1.45,
+     "clv_after_fee_se": 1.92,
+     "avg_price": 0.498,
+     "xroi_pct_days_1_60": 3.66,
+     "bets_days_1_60": 65,
+     "xroi_pct_days_61_90": 1.54,
+     "bets_days_61_90": 19
+    },
+    "spreads": {
+     "bets": 30,
+     "roi_pct": -42.67,
+     "roi_se": 15.89,
+     "xroi_pct": -2.73,
+     "xroi_se": 6.87,
+     "clv_after_fee_pts": -1.17,
+     "clv_after_fee_se": 3.38,
+     "avg_price": 0.48,
+     "xroi_pct_days_1_60": -2.77,
+     "bets_days_1_60": 28,
+     "xroi_pct_days_61_90": -2.16,
+     "bets_days_61_90": 2
+    },
+    "totals": {
+     "bets": 17,
+     "roi_pct": -9.37,
+     "roi_se": 21.47,
+     "xroi_pct": 13.21,
+     "xroi_se": 9.02,
+     "clv_after_fee_pts": 6.41,
+     "clv_after_fee_se": 4.33,
+     "avg_price": 0.505,
+     "xroi_pct_days_1_60": 18.85,
+     "bets_days_1_60": 12,
+     "xroi_pct_days_61_90": -0.31,
+     "bets_days_61_90": 5
+    }
+   },
+   "price": {
+    "<35c": {
+     "bets": 17,
+     "roi_pct": 28.86,
+     "roi_se": 54.48,
+     "xroi_pct": -3.88,
+     "xroi_se": 4.12,
+     "clv_after_fee_pts": -1.02,
+     "clv_after_fee_se": 1.1,
+     "avg_price": 0.256,
+     "xroi_pct_days_1_60": -3.84,
+     "bets_days_1_60": 13,
+     "xroi_pct_days_61_90": -4.01,
+     "bets_days_61_90": 4
+    },
+    "35-45c": {
+     "bets": 23,
+     "roi_pct": -6.92,
+     "roi_se": 32.97,
+     "xroi_pct": 9.94,
+     "xroi_se": 9.41,
+     "clv_after_fee_pts": 4.04,
+     "clv_after_fee_se": 3.87,
+     "avg_price": 0.405,
+     "xroi_pct_days_1_60": 11.21,
+     "bets_days_1_60": 21,
+     "xroi_pct_days_61_90": -3.34,
+     "bets_days_61_90": 2
+    },
+    "45-55c": {
+     "bets": 52,
+     "roi_pct": -15.1,
+     "roi_se": 12.42,
+     "xroi_pct": 5.8,
+     "xroi_se": 7.07,
+     "clv_after_fee_pts": 2.97,
+     "clv_after_fee_se": 3.59,
+     "avg_price": 0.505,
+     "xroi_pct_days_1_60": 6.32,
+     "bets_days_1_60": 40,
+     "xroi_pct_days_61_90": 4.09,
+     "bets_days_61_90": 12
+    },
+    "55-65c": {
+     "bets": 20,
+     "roi_pct": -17.59,
+     "roi_se": 20.0,
+     "xroi_pct": -1.09,
+     "xroi_se": 6.84,
+     "clv_after_fee_pts": -0.49,
+     "clv_after_fee_se": 4.15,
+     "avg_price": 0.578,
+     "xroi_pct_days_1_60": -0.94,
+     "bets_days_1_60": 19,
+     "xroi_pct_days_61_90": -3.86,
+     "bets_days_61_90": 1
+    },
+    ">65c": {
+     "bets": 19,
+     "roi_pct": -4.33,
+     "roi_se": 15.37,
+     "xroi_pct": -1.74,
+     "xroi_se": 0.69,
+     "clv_after_fee_pts": -1.27,
+     "clv_after_fee_se": 0.49,
+     "avg_price": 0.7,
+     "xroi_pct_days_1_60": -2.84,
+     "bets_days_1_60": 12,
+     "xroi_pct_days_61_90": 0.13,
+     "bets_days_61_90": 7
+    }
+   },
+   "hours_to_start": {
+    "0.5-3h": {
+     "bets": 21,
+     "roi_pct": 45.4,
+     "roi_se": 36.63,
+     "xroi_pct": -4.3,
+     "xroi_se": 1.94,
+     "clv_after_fee_pts": -1.86,
+     "clv_after_fee_se": 0.65,
+     "avg_price": 0.513,
+     "xroi_pct_days_1_60": -5.13,
+     "bets_days_1_60": 14,
+     "xroi_pct_days_61_90": -2.64,
+     "bets_days_61_90": 7
+    },
+    "3-8h": {
+     "bets": 42,
+     "roi_pct": -42.25,
+     "roi_se": 10.51,
+     "xroi_pct": -1.79,
+     "xroi_se": 1.74,
+     "clv_after_fee_pts": -0.52,
+     "clv_after_fee_se": 1.02,
+     "avg_price": 0.496,
+     "xroi_pct_days_1_60": -1.7,
+     "bets_days_1_60": 38,
+     "xroi_pct_days_61_90": -2.62,
+     "bets_days_61_90": 4
+    },
+    "8-16h": {
+     "bets": 45,
+     "roi_pct": -3.48,
+     "roi_se": 15.42,
+     "xroi_pct": 14.33,
+     "xroi_se": 9.23,
+     "clv_after_fee_pts": 6.52,
+     "clv_after_fee_se": 4.51,
+     "avg_price": 0.499,
+     "xroi_pct_days_1_60": 16.47,
+     "bets_days_1_60": 35,
+     "xroi_pct_days_61_90": 6.85,
+     "bets_days_61_90": 10
+    },
+    "16-24h": {
+     "bets": 5,
+     "roi_pct": -34.51,
+     "roi_se": 65.49,
+     "xroi_pct": -4.28,
+     "xroi_se": 1.63,
+     "clv_after_fee_pts": -2.15,
+     "clv_after_fee_se": 0.88,
+     "avg_price": 0.431,
+     "xroi_pct_days_1_60": -4.37,
+     "bets_days_1_60": 4,
+     "xroi_pct_days_61_90": -3.94,
+     "bets_days_61_90": 1
+    },
+    "24-36h": {
+     "bets": 18,
+     "roi_pct": 14.57,
+     "roi_se": 31.86,
+     "xroi_pct": -2.71,
+     "xroi_se": 8.2,
+     "clv_after_fee_pts": -1.41,
+     "clv_after_fee_se": 4.52,
+     "avg_price": 0.478,
+     "xroi_pct_days_1_60": -2.6,
+     "bets_days_1_60": 14,
+     "xroi_pct_days_61_90": -3.07,
+     "bets_days_61_90": 4
+    }
+   },
+   "tails_behind": {
+    "1": {
+     "bets": 49,
+     "roi_pct": -29.46,
+     "roi_se": 17.74,
+     "xroi_pct": 2.75,
+     "xroi_se": 7.05,
+     "clv_after_fee_pts": 1.31,
+     "clv_after_fee_se": 3.39,
+     "avg_price": 0.455,
+     "xroi_pct_days_1_60": 3.05,
+     "bets_days_1_60": 42,
+     "xroi_pct_days_61_90": 0.94,
+     "bets_days_61_90": 7
+    },
+    "2": {
+     "bets": 54,
+     "roi_pct": 5.26,
+     "roi_se": 14.66,
+     "xroi_pct": 4.75,
+     "xroi_se": 4.26,
+     "clv_after_fee_pts": 2.1,
+     "clv_after_fee_se": 2.14,
+     "avg_price": 0.538,
+     "xroi_pct_days_1_60": 5.68,
+     "bets_days_1_60": 47,
+     "xroi_pct_days_61_90": -1.46,
+     "bets_days_61_90": 7
+    },
+    "3+": {
+     "bets": 28,
+     "roi_pct": 9.69,
+     "roi_se": 29.26,
+     "xroi_pct": 0.66,
+     "xroi_se": 3.14,
+     "clv_after_fee_pts": 0.67,
+     "clv_after_fee_se": 1.68,
+     "avg_price": 0.481,
+     "xroi_pct_days_1_60": -0.53,
+     "bets_days_1_60": 16,
+     "xroi_pct_days_61_90": 2.25,
+     "bets_days_61_90": 12
+    }
+   },
+   "wallets_against": {
+    "0": {
+     "bets": 113,
+     "roi_pct": -8.4,
+     "roi_se": 11.89,
+     "xroi_pct": 3.05,
+     "xroi_se": 3.89,
+     "clv_after_fee_pts": 1.44,
+     "clv_after_fee_se": 1.9,
+     "avg_price": 0.489,
+     "xroi_pct_days_1_60": 3.41,
+     "bets_days_1_60": 94,
+     "xroi_pct_days_61_90": 1.29,
+     "bets_days_61_90": 19
+    },
+    "1": {
+     "bets": 16,
+     "roi_pct": -7.19,
+     "roi_se": 24.87,
+     "xroi_pct": 4.34,
+     "xroi_se": 5.66,
+     "clv_after_fee_pts": 2.25,
+     "clv_after_fee_se": 3.03,
+     "avg_price": 0.532,
+     "xroi_pct_days_1_60": 5.99,
+     "bets_days_1_60": 11,
+     "xroi_pct_days_61_90": 0.7,
+     "bets_days_61_90": 5
+    },
+    "2+": {
+     "bets": 2,
+     "roi_pct": 87.82,
+     "roi_se": 1.76,
+     "xroi_pct": -2.36,
+     "xroi_se": 1.9,
+     "clv_after_fee_pts": -1.25,
+     "clv_after_fee_se": 1.0,
+     "avg_price": 0.51,
+     "xroi_pct_days_1_60": null,
+     "bets_days_1_60": 0,
+     "xroi_pct_days_61_90": -2.36,
+     "bets_days_61_90": 2
+    }
+   },
+   "push": {
+    "0.1-0.2": {
+     "bets": 70,
+     "roi_pct": -25.79,
+     "roi_se": 14.1,
+     "xroi_pct": 4.62,
+     "xroi_se": 5.64,
+     "clv_after_fee_pts": 2.2,
+     "clv_after_fee_se": 2.76,
+     "avg_price": 0.485,
+     "xroi_pct_days_1_60": 5.77,
+     "bets_days_1_60": 58,
+     "xroi_pct_days_61_90": -0.97,
+     "bets_days_61_90": 12
+    },
+    ">0.2": {
+     "bets": 61,
+     "roi_pct": 15.04,
+     "roi_se": 17.66,
+     "xroi_pct": 1.42,
+     "xroi_se": 3.45,
+     "clv_after_fee_pts": 0.69,
+     "clv_after_fee_se": 1.7,
+     "avg_price": 0.505,
+     "xroi_pct_days_1_60": 1.09,
+     "bets_days_1_60": 47,
+     "xroi_pct_days_61_90": 2.5,
+     "bets_days_61_90": 14
+    }
+   }
+  }
+ },
+ "filters": {
+  "drop NFL": {
+   "margin_0": {
+    "bets": 1228,
+    "of": 1373,
+    "d_roi_pct": 0.96,
+    "d_roi_se": 1.01,
+    "d_xroi_pct": -0.35,
+    "d_xroi_se": 0.43,
+    "d_xroi_pct_days_1_60": -1.17,
+    "d_roi_pct_days_1_60": 2.75,
+    "bets_days_1_60": 550,
+    "d_xroi_pct_days_61_90": 0.21,
+    "d_roi_pct_days_61_90": 0.02,
+    "bets_days_61_90": 678,
+    "helps_both_halves": false,
+    "after": {
+     "bets": 1228,
+     "roi_pct": 1.81,
+     "roi_se": 3.6,
+     "xroi_pct": -1.06,
+     "xroi_se": 0.93,
+     "clv_after_fee_pts": -0.41,
+     "clv_after_fee_se": 0.38,
+     "avg_price": 0.534
+    }
+   },
+   "margin_2": {
+    "bets": 80,
+    "of": 131,
+    "d_roi_pct": 5.28,
+    "d_roi_se": 8.63,
+    "d_xroi_pct": -3.58,
+    "d_xroi_se": 3.46,
+    "d_xroi_pct_days_1_60": -4.58,
+    "d_roi_pct_days_1_60": 5.16,
+    "bets_days_1_60": 59,
+    "d_xroi_pct_days_61_90": -0.11,
+    "d_roi_pct_days_61_90": 2.08,
+    "bets_days_61_90": 21,
+    "helps_both_halves": false,
+    "after": {
+     "bets": 80,
+     "roi_pct": -1.5,
+     "roi_se": 14.62,
+     "xroi_pct": -0.46,
+     "xroi_se": 2.19,
+     "clv_after_fee_pts": -0.18,
+     "clv_after_fee_se": 1.16,
+     "avg_price": 0.499
+    }
+   }
+  },
+  "drop NFL, Champions League, NHL": {
+   "margin_0": {
+    "bets": 1175,
+    "of": 1373,
+    "d_roi_pct": 2.15,
+    "d_roi_se": 1.2,
+    "d_xroi_pct": -0.07,
+    "d_xroi_se": 0.45,
+    "d_xroi_pct_days_1_60": -0.82,
+    "d_roi_pct_days_1_60": 5.85,
+    "bets_days_1_60": 506,
+    "d_xroi_pct_days_61_90": 0.34,
+    "d_roi_pct_days_61_90": 0.06,
+    "bets_days_61_90": 669,
+    "helps_both_halves": false,
+    "after": {
+     "bets": 1175,
+     "roi_pct": 3.0,
+     "roi_se": 3.73,
+     "xroi_pct": -0.78,
+     "xroi_se": 0.96,
+     "clv_after_fee_pts": -0.28,
+     "clv_after_fee_se": 0.4,
+     "avg_price": 0.535
+    }
+   },
+   "margin_2": {
+    "bets": 73,
+    "of": 131,
+    "d_roi_pct": 12.79,
+    "d_roi_se": 9.7,
+    "d_xroi_pct": -3.2,
+    "d_xroi_se": 3.52,
+    "d_xroi_pct_days_1_60": -4.1,
+    "d_roi_pct_days_1_60": 15.29,
+    "bets_days_1_60": 52,
+    "d_xroi_pct_days_61_90": -0.11,
+    "d_roi_pct_days_61_90": 2.08,
+    "bets_days_61_90": 21,
+    "helps_both_halves": false,
+    "after": {
+     "bets": 73,
+     "roi_pct": 6.01,
+     "roi_se": 15.65,
+     "xroi_pct": -0.07,
+     "xroi_se": 2.39,
+     "clv_after_fee_pts": 0.03,
+     "clv_after_fee_se": 1.27,
+     "avg_price": 0.498
+    }
+   }
+  },
+  "drop esports": {
+   "margin_0": {
+    "bets": 1192,
+    "of": 1373,
+    "d_roi_pct": 0.0,
+    "d_roi_se": 1.38,
+    "d_xroi_pct": 0.31,
+    "d_xroi_se": 0.24,
+    "d_xroi_pct_days_1_60": 0.23,
+    "d_roi_pct_days_1_60": -1.31,
+    "bets_days_1_60": 535,
+    "d_xroi_pct_days_61_90": 0.27,
+    "d_roi_pct_days_61_90": 1.66,
+    "bets_days_61_90": 657,
+    "helps_both_halves": true,
+    "after": {
+     "bets": 1192,
+     "roi_pct": 0.85,
+     "roi_se": 3.55,
+     "xroi_pct": -0.4,
+     "xroi_se": 1.05,
+     "clv_after_fee_pts": -0.07,
+     "clv_after_fee_se": 0.45,
+     "avg_price": 0.532
+    }
+   },
+   "margin_2": {
+    "bets": 91,
+    "of": 131,
+    "d_roi_pct": -3.35,
+    "d_roi_se": 7.96,
+    "d_xroi_pct": 2.61,
+    "d_xroi_se": 2.11,
+    "d_xroi_pct_days_1_60": 2.85,
+    "d_roi_pct_days_1_60": -8.58,
+    "bets_days_1_60": 73,
+    "d_xroi_pct_days_61_90": 1.59,
+    "d_roi_pct_days_61_90": 17.92,
+    "bets_days_61_90": 18,
+    "helps_both_halves": true,
+    "after": {
+     "bets": 91,
+     "roi_pct": -10.13,
+     "roi_se": 12.5,
+     "xroi_pct": 5.73,
+     "xroi_se": 5.18,
+     "clv_after_fee_pts": 2.59,
+     "clv_after_fee_se": 2.54,
+     "avg_price": 0.489
+    }
+   }
+  },
+  "drop college basketball (2c spreads)": {
+   "margin_0": {
+    "bets": 1370,
+    "of": 1373,
+    "d_roi_pct": -0.1,
+    "d_roi_se": 0.07,
+    "d_xroi_pct": 0.01,
+    "d_xroi_se": 0.01,
+    "d_xroi_pct_days_1_60": 0.01,
+    "d_roi_pct_days_1_60": -0.2,
+    "bets_days_1_60": 663,
+    "d_xroi_pct_days_61_90": 0.01,
+    "d_roi_pct_days_61_90": 0.0,
+    "bets_days_61_90": 707,
+    "helps_both_halves": true,
+    "after": {
+     "bets": 1370,
+     "roi_pct": 0.75,
+     "roi_se": 3.34,
+     "xroi_pct": -0.7,
+     "xroi_se": 0.93,
+     "clv_after_fee_pts": -0.21,
+     "clv_after_fee_se": 0.4,
+     "avg_price": 0.53
+    }
+   },
+   "margin_2": {
+    "bets": 131,
+    "of": 131,
+    "d_roi_pct": 0.0,
+    "d_roi_se": 0.0,
+    "d_xroi_pct": 0.0,
+    "d_xroi_se": 0.0,
+    "d_xroi_pct_days_1_60": 0.0,
+    "d_roi_pct_days_1_60": 0.0,
+    "bets_days_1_60": 105,
+    "d_xroi_pct_days_61_90": 0.0,
+    "d_roi_pct_days_61_90": 0.0,
+    "bets_days_61_90": 26,
+    "helps_both_halves": false,
+    "after": {
+     "bets": 131,
+     "roi_pct": -6.78,
+     "roi_se": 11.11,
+     "xroi_pct": 3.13,
+     "xroi_se": 3.57,
+     "clv_after_fee_pts": 1.5,
+     "clv_after_fee_se": 1.76,
+     "avg_price": 0.495
+    }
+   }
+  },
+  "drop totals": {
+   "margin_0": {
+    "bets": 1099,
+    "of": 1373,
+    "d_roi_pct": 0.31,
+    "d_roi_se": 1.79,
+    "d_xroi_pct": -0.29,
+    "d_xroi_se": 0.34,
+    "d_xroi_pct_days_1_60": -1.11,
+    "d_roi_pct_days_1_60": -0.27,
+    "bets_days_1_60": 575,
+    "d_xroi_pct_days_61_90": 0.76,
+    "d_roi_pct_days_61_90": 0.23,
+    "bets_days_61_90": 524,
+    "helps_both_halves": false,
+    "after": {
+     "bets": 1099,
+     "roi_pct": 1.16,
+     "roi_se": 3.91,
+     "xroi_pct": -1.0,
+     "xroi_se": 1.12,
+     "clv_after_fee_pts": -0.35,
+     "clv_after_fee_se": 0.47,
+     "avg_price": 0.529
+    }
+   },
+   "margin_2": {
+    "bets": 114,
+    "of": 131,
+    "d_roi_pct": 0.39,
+    "d_roi_se": 3.25,
+    "d_xroi_pct": -1.5,
+    "d_xroi_se": 1.31,
+    "d_xroi_pct_days_1_60": -1.96,
+    "d_roi_pct_days_1_60": -4.91,
+    "bets_days_1_60": 93,
+    "d_xroi_pct_days_61_90": 0.29,
+    "d_roi_pct_days_61_90": 24.97,
+    "bets_days_61_90": 21,
+    "helps_both_halves": false,
+    "after": {
+     "bets": 114,
+     "roi_pct": -6.39,
+     "roi_se": 12.52,
+     "xroi_pct": 1.62,
+     "xroi_se": 3.83,
+     "clv_after_fee_pts": 0.77,
+     "clv_after_fee_se": 1.9,
+     "avg_price": 0.493
+    }
+   }
+  },
+  "drop spreads": {
+   "margin_0": {
+    "bets": 1101,
+    "of": 1373,
+    "d_roi_pct": 5.38,
+    "d_roi_se": 1.79,
+    "d_xroi_pct": 0.71,
+    "d_xroi_se": 0.31,
+    "d_xroi_pct_days_1_60": 0.54,
+    "d_roi_pct_days_1_60": 6.68,
+    "bets_days_1_60": 532,
+    "d_xroi_pct_days_61_90": 0.87,
+    "d_roi_pct_days_61_90": 4.22,
+    "bets_days_61_90": 569,
+    "helps_both_halves": true,
+    "after": {
+     "bets": 1101,
+     "roi_pct": 6.23,
+     "roi_se": 3.53,
+     "xroi_pct": 0.0,
+     "xroi_se": 1.09,
+     "clv_after_fee_pts": 0.16,
+     "clv_after_fee_se": 0.45,
+     "avg_price": 0.539
+    }
+   },
+   "margin_2": {
+    "bets": 101,
+    "of": 131,
+    "d_roi_pct": 10.66,
+    "d_roi_se": 5.1,
+    "d_xroi_pct": 1.74,
+    "d_xroi_se": 1.61,
+    "d_xroi_pct_days_1_60": 2.35,
+    "d_roi_pct_days_1_60": 15.18,
+    "bets_days_1_60": 77,
+    "d_xroi_pct_days_61_90": 0.25,
+    "d_roi_pct_days_61_90": -6.23,
+    "bets_days_61_90": 24,
+    "helps_both_halves": true,
+    "after": {
+     "bets": 101,
+     "roi_pct": 3.88,
+     "roi_se": 12.18,
+     "xroi_pct": 4.87,
+     "xroi_se": 3.57,
+     "clv_after_fee_pts": 2.29,
+     "clv_after_fee_se": 1.75,
+     "avg_price": 0.499
+    }
+   }
+  },
+  "moneylines only": {
+   "margin_0": {
+    "bets": 827,
+    "of": 1373,
+    "d_roi_pct": 7.56,
+    "d_roi_se": 2.62,
+    "d_xroi_pct": 0.57,
+    "d_xroi_se": 0.63,
+    "d_xroi_pct_days_1_60": -0.8,
+    "d_roi_pct_days_1_60": 7.69,
+    "bets_days_1_60": 442,
+    "d_xroi_pct_days_61_90": 2.32,
+    "d_roi_pct_days_61_90": 6.54,
+    "bets_days_61_90": 385,
+    "helps_both_halves": false,
+    "after": {
+     "bets": 827,
+     "roi_pct": 8.41,
+     "roi_se": 4.08,
+     "xroi_pct": -0.14,
+     "xroi_se": 1.38,
+     "clv_after_fee_pts": 0.11,
+     "clv_after_fee_se": 0.56,
+     "avg_price": 0.54
+    }
+   },
+   "margin_2": {
+    "bets": 84,
+    "of": 131,
+    "d_roi_pct": 13.34,
+    "d_roi_se": 6.86,
+    "d_xroi_pct": 0.05,
+    "d_xroi_se": 2.21,
+    "d_xroi_pct_days_1_60": -0.02,
+    "d_roi_pct_days_1_60": 10.96,
+    "bets_days_1_60": 65,
+    "d_xroi_pct_days_61_90": 0.64,
+    "d_roi_pct_days_61_90": 19.72,
+    "bets_days_61_90": 19,
+    "helps_both_halves": false,
+    "after": {
+     "bets": 84,
+     "roi_pct": 6.56,
+     "roi_se": 14.05,
+     "xroi_pct": 3.18,
+     "xroi_se": 3.9,
+     "clv_after_fee_pts": 1.45,
+     "clv_after_fee_se": 1.92,
+     "avg_price": 0.498
+    }
+   }
+  },
+  "drop longshots (price under 35c)": {
+   "margin_0": {
+    "bets": 1207,
+    "of": 1373,
+    "d_roi_pct": -1.84,
+    "d_roi_se": 1.98,
+    "d_xroi_pct": 0.77,
+    "d_xroi_se": 0.58,
+    "d_xroi_pct_days_1_60": 1.22,
+    "d_roi_pct_days_1_60": -5.54,
+    "bets_days_1_60": 563,
+    "d_xroi_pct_days_61_90": 0.32,
+    "d_roi_pct_days_61_90": 1.8,
+    "bets_days_61_90": 644,
+    "helps_both_halves": true,
+    "after": {
+     "bets": 1207,
+     "roi_pct": -0.99,
+     "roi_se": 3.07,
+     "xroi_pct": 0.06,
+     "xroi_se": 0.84,
+     "clv_after_fee_pts": -0.01,
+     "clv_after_fee_se": 0.45,
+     "avg_price": 0.57
+    }
+   },
+   "margin_2": {
+    "bets": 114,
+    "of": 131,
+    "d_roi_pct": -5.31,
+    "d_roi_se": 7.25,
+    "d_xroi_pct": 1.04,
+    "d_xroi_se": 0.84,
+    "d_xroi_pct_days_1_60": 1.06,
+    "d_roi_pct_days_1_60": -5.24,
+    "bets_days_1_60": 92,
+    "d_xroi_pct_days_61_90": 0.89,
+    "d_roi_pct_days_61_90": -5.19,
+    "bets_days_61_90": 22,
+    "helps_both_halves": true,
+    "after": {
+     "bets": 114,
+     "roi_pct": -12.09,
+     "roi_se": 9.11,
+     "xroi_pct": 4.17,
+     "xroi_se": 4.06,
+     "clv_after_fee_pts": 1.87,
+     "clv_after_fee_se": 2.02,
+     "avg_price": 0.53
+    }
+   }
+  },
+  "drop favourites (price over 65c)": {
+   "margin_0": {
+    "bets": 1051,
+    "of": 1373,
+    "d_roi_pct": -0.98,
+    "d_roi_se": 1.23,
+    "d_xroi_pct": -0.24,
+    "d_xroi_se": 0.35,
+    "d_xroi_pct_days_1_60": -0.01,
+    "d_roi_pct_days_1_60": 0.16,
+    "bets_days_1_60": 534,
+    "d_xroi_pct_days_61_90": -0.39,
+    "d_roi_pct_days_61_90": -2.69,
+    "bets_days_61_90": 517,
+    "helps_both_halves": false,
+    "after": {
+     "bets": 1051,
+     "roi_pct": -0.13,
+     "roi_se": 4.27,
+     "xroi_pct": -0.95,
+     "xroi_se": 1.18,
+     "clv_after_fee_pts": -0.31,
+     "clv_after_fee_se": 0.48,
+     "avg_price": 0.461
+    }
+   },
+   "margin_2": {
+    "bets": 112,
+    "of": 131,
+    "d_roi_pct": -0.42,
+    "d_roi_se": 3.18,
+    "d_xroi_pct": 0.83,
+    "d_xroi_se": 0.73,
+    "d_xroi_pct_days_1_60": 0.84,
+    "d_roi_pct_days_1_60": -1.63,
+    "bets_days_1_60": 93,
+    "d_xroi_pct_days_61_90": 0.28,
+    "d_roi_pct_days_61_90": 7.98,
+    "bets_days_61_90": 19,
+    "helps_both_halves": true,
+    "after": {
+     "bets": 112,
+     "roi_pct": -7.19,
+     "roi_se": 12.92,
+     "xroi_pct": 3.95,
+     "xroi_se": 4.19,
+     "clv_after_fee_pts": 1.97,
+     "clv_after_fee_se": 2.07,
+     "avg_price": 0.46
+    }
+   }
+  },
+  "drop bets more than 24 h out": {
+   "margin_0": {
+    "bets": 1200,
+    "of": 1373,
+    "d_roi_pct": -1.15,
+    "d_roi_se": 1.4,
+    "d_xroi_pct": 0.44,
+    "d_xroi_se": 0.29,
+    "d_xroi_pct_days_1_60": 0.06,
+    "d_roi_pct_days_1_60": -2.29,
+    "bets_days_1_60": 554,
+    "d_xroi_pct_days_61_90": 0.69,
+    "d_roi_pct_days_61_90": 0.22,
+    "bets_days_61_90": 646,
+    "helps_both_halves": true,
+    "after": {
+     "bets": 1200,
+     "roi_pct": -0.3,
+     "roi_se": 3.54,
+     "xroi_pct": -0.27,
+     "xroi_se": 1.01,
+     "clv_after_fee_pts": -0.09,
+     "clv_after_fee_se": 0.43,
+     "avg_price": 0.534
+    }
+   },
+   "margin_2": {
+    "bets": 113,
+    "of": 131,
+    "d_roi_pct": -3.4,
+    "d_roi_se": 4.45,
+    "d_xroi_pct": 0.93,
+    "d_xroi_se": 1.28,
+    "d_xroi_pct_days_1_60": 0.97,
+    "d_roi_pct_days_1_60": 0.78,
+    "bets_days_1_60": 91,
+    "d_xroi_pct_days_61_90": 0.72,
+    "d_roi_pct_days_61_90": -20.42,
+    "bets_days_61_90": 22,
+    "helps_both_halves": true,
+    "after": {
+     "bets": 113,
+     "roi_pct": -10.18,
+     "roi_se": 11.68,
+     "xroi_pct": 4.05,
+     "xroi_se": 3.93,
+     "clv_after_fee_pts": 1.96,
+     "clv_after_fee_se": 1.91,
+     "avg_price": 0.497
+    }
+   }
+  },
+  "drop bets under 3 h out": {
+   "margin_0": {
+    "bets": 1240,
+    "of": 1373,
+    "d_roi_pct": -3.42,
+    "d_roi_se": 1.33,
+    "d_xroi_pct": -0.0,
+    "d_xroi_se": 0.33,
+    "d_xroi_pct_days_1_60": -0.07,
+    "d_roi_pct_days_1_60": -6.22,
+    "bets_days_1_60": 607,
+    "d_xroi_pct_days_61_90": 0.08,
+    "d_roi_pct_days_61_90": -0.74,
+    "bets_days_61_90": 633,
+    "helps_both_halves": false,
+    "after": {
+     "bets": 1240,
+     "roi_pct": -2.57,
+     "roi_se": 3.39,
+     "xroi_pct": -0.71,
+     "xroi_se": 0.98,
+     "clv_after_fee_pts": -0.3,
+     "clv_after_fee_se": 0.41,
+     "avg_price": 0.53
+    }
+   },
+   "margin_2": {
+    "bets": 113,
+    "of": 131,
+    "d_roi_pct": -9.5,
+    "d_roi_se": 6.46,
+    "d_xroi_pct": 1.23,
+    "d_xroi_se": 0.83,
+    "d_xroi_pct_days_1_60": 1.21,
+    "d_roi_pct_days_1_60": -12.37,
+    "bets_days_1_60": 93,
+    "d_xroi_pct_days_61_90": 1.0,
+    "d_roi_pct_days_61_90": 5.64,
+    "bets_days_61_90": 20,
+    "helps_both_halves": true,
+    "after": {
+     "bets": 113,
+     "roi_pct": -16.27,
+     "roi_se": 10.34,
+     "xroi_pct": 4.36,
+     "xroi_se": 4.16,
+     "clv_after_fee_pts": 2.04,
+     "clv_after_fee_se": 2.05,
+     "avg_price": 0.496
+    }
+   }
+  },
+  "need 2+ tails behind the side": {
+   "margin_0": {
+    "bets": 211,
+    "of": 1373,
+    "d_roi_pct": -7.65,
+    "d_roi_se": 7.02,
+    "d_xroi_pct": -0.7,
+    "d_xroi_se": 1.42,
+    "d_xroi_pct_days_1_60": 0.68,
+    "d_roi_pct_days_1_60": -4.71,
+    "bets_days_1_60": 129,
+    "d_xroi_pct_days_61_90": -2.32,
+    "d_roi_pct_days_61_90": -15.01,
+    "bets_days_61_90": 82,
+    "helps_both_halves": false,
+    "after": {
+     "bets": 211,
+     "roi_pct": -6.8,
+     "roi_se": 7.69,
+     "xroi_pct": -1.42,
+     "xroi_se": 1.36,
+     "clv_after_fee_pts": -0.35,
+     "clv_after_fee_se": 0.62,
+     "avg_price": 0.528
+    }
+   },
+   "margin_2": {
+    "bets": 82,
+    "of": 131,
+    "d_roi_pct": 13.56,
+    "d_roi_se": 8.78,
+    "d_xroi_pct": 0.23,
+    "d_xroi_se": 2.55,
+    "d_xroi_pct_days_1_60": 0.42,
+    "d_roi_pct_days_1_60": 8.37,
+    "bets_days_1_60": 63,
+    "d_xroi_pct_days_61_90": -0.01,
+    "d_roi_pct_days_61_90": 28.65,
+    "bets_days_61_90": 19,
+    "helps_both_halves": false,
+    "after": {
+     "bets": 82,
+     "roi_pct": 6.78,
+     "roi_se": 13.76,
+     "xroi_pct": 3.35,
+     "xroi_se": 2.99,
+     "clv_after_fee_pts": 1.61,
+     "clv_after_fee_se": 1.51,
+     "avg_price": 0.519
+    }
+   }
+  },
+  "skip when any rated wallet is against": {
+   "margin_0": {
+    "bets": 1268,
+    "of": 1373,
+    "d_roi_pct": -0.14,
+    "d_roi_se": 0.83,
+    "d_xroi_pct": 0.03,
+    "d_xroi_se": 0.18,
+    "d_xroi_pct_days_1_60": -0.14,
+    "d_roi_pct_days_1_60": -0.62,
+    "bets_days_1_60": 623,
+    "d_xroi_pct_days_61_90": 0.21,
+    "d_roi_pct_days_61_90": 0.21,
+    "bets_days_61_90": 645,
+    "helps_both_halves": false,
+    "after": {
+     "bets": 1268,
+     "roi_pct": 0.71,
+     "roi_se": 3.4,
+     "xroi_pct": -0.68,
+     "xroi_se": 0.99,
+     "clv_after_fee_pts": -0.18,
+     "clv_after_fee_se": 0.42,
+     "avg_price": 0.531
+    }
+   },
+   "margin_2": {
+    "bets": 113,
+    "of": 131,
+    "d_roi_pct": -1.62,
+    "d_roi_se": 3.58,
+    "d_xroi_pct": -0.07,
+    "d_xroi_se": 0.8,
+    "d_xroi_pct_days_1_60": -0.27,
+    "d_roi_pct_days_1_60": 1.38,
+    "bets_days_1_60": 94,
+    "d_xroi_pct_days_61_90": 0.4,
+    "d_roi_pct_days_61_90": -13.84,
+    "bets_days_61_90": 19,
+    "helps_both_halves": false,
+    "after": {
+     "bets": 113,
+     "roi_pct": -8.4,
+     "roi_se": 11.89,
+     "xroi_pct": 3.05,
+     "xroi_se": 3.89,
+     "clv_after_fee_pts": 1.44,
+     "clv_after_fee_se": 1.9,
+     "avg_price": 0.489
+    }
+   }
+  },
+  "skip when a top-20 tail is against": {
+   "margin_0": {
+    "bets": 1334,
+    "of": 1373,
+    "d_roi_pct": -0.11,
+    "d_roi_se": 0.51,
+    "d_xroi_pct": -0.05,
+    "d_xroi_se": 0.16,
+    "d_xroi_pct_days_1_60": -0.32,
+    "d_roi_pct_days_1_60": -0.13,
+    "bets_days_1_60": 634,
+    "d_xroi_pct_days_61_90": 0.17,
+    "d_roi_pct_days_61_90": 0.07,
+    "bets_days_61_90": 700,
+    "helps_both_halves": false,
+    "after": {
+     "bets": 1334,
+     "roi_pct": 0.74,
+     "roi_se": 3.36,
+     "xroi_pct": -0.76,
+     "xroi_se": 0.93,
+     "clv_after_fee_pts": -0.22,
+     "clv_after_fee_se": 0.4,
+     "avg_price": 0.531
+    }
+   },
+   "margin_2": {
+    "bets": 124,
+    "of": 131,
+    "d_roi_pct": 1.3,
+    "d_roi_se": 1.75,
+    "d_xroi_pct": -0.46,
+    "d_xroi_se": 0.63,
+    "d_xroi_pct_days_1_60": -0.54,
+    "d_roi_pct_days_1_60": 1.44,
+    "bets_days_1_60": 98,
+    "d_xroi_pct_days_61_90": 0.0,
+    "d_roi_pct_days_61_90": 0.0,
+    "bets_days_61_90": 26,
+    "helps_both_halves": false,
+    "after": {
+     "bets": 124,
+     "roi_pct": -5.48,
+     "roi_se": 11.3,
+     "xroi_pct": 2.67,
+     "xroi_se": 3.53,
+     "clv_after_fee_pts": 1.25,
+     "clv_after_fee_se": 1.73,
+     "avg_price": 0.491
+    }
+   }
+  },
+  "fade veto: skip sides the fades hold": {
+   "margin_0": {
+    "bets": 1218,
+    "of": 1373,
+    "d_roi_pct": 2.48,
+    "d_roi_se": 0.92,
+    "d_xroi_pct": 0.75,
+    "d_xroi_se": 0.29,
+    "d_xroi_pct_days_1_60": 1.39,
+    "d_roi_pct_days_1_60": 3.39,
+    "bets_days_1_60": 563,
+    "d_xroi_pct_days_61_90": 0.13,
+    "d_roi_pct_days_61_90": 2.02,
+    "bets_days_61_90": 655,
+    "helps_both_halves": true,
+    "after": {
+     "bets": 1218,
+     "roi_pct": 3.33,
+     "roi_se": 3.59,
+     "xroi_pct": 0.04,
+     "xroi_se": 1.01,
+     "clv_after_fee_pts": 0.2,
+     "clv_after_fee_se": 0.43,
+     "avg_price": 0.528
+    }
+   },
+   "margin_2": {
+    "bets": 104,
+    "of": 131,
+    "d_roi_pct": -0.41,
+    "d_roi_se": 5.03,
+    "d_xroi_pct": 2.56,
+    "d_xroi_se": 1.57,
+    "d_xroi_pct_days_1_60": 3.34,
+    "d_roi_pct_days_1_60": 2.04,
+    "bets_days_1_60": 82,
+    "d_xroi_pct_days_61_90": -0.16,
+    "d_roi_pct_days_61_90": -10.45,
+    "bets_days_61_90": 22,
+    "helps_both_halves": false,
+    "after": {
+     "bets": 104,
+     "roi_pct": -7.19,
+     "roi_se": 12.65,
+     "xroi_pct": 5.69,
+     "xroi_se": 3.97,
+     "clv_after_fee_pts": 2.83,
+     "clv_after_fee_se": 1.91,
+     "avg_price": 0.494
+    }
+   }
+  }
+ },
+ "sport_selection_out_of_sample": {
+  "rule": "cut a sport if its margin-0 bets on days 1-60 had CLV after the fee < 0 over 20+ bets",
+  "cut": [
+   "cfb",
+   "cs2",
+   "nhl",
+   "other"
+  ],
+  "kept": [
+   "atp",
+   "bun",
+   "cbb",
+   "dota2",
+   "epl",
+   "fl1",
+   "lal",
+   "lol",
+   "mlb",
+   "mls",
+   "nba",
+   "nfl",
+   "sea",
+   "ucl",
+   "ufc",
+   "wta"
+  ],
+  "margin_0_days_61_90": {
+   "before": {
+    "bets": 708,
+    "roi_pct": -3.37,
+    "roi_se": 4.5,
+    "xroi_pct": 0.12,
+    "xroi_se": 1.47,
+    "clv_after_fee_pts": 0.11,
+    "clv_after_fee_se": 0.59,
+    "avg_price": 0.549
+   },
+   "change": {
+    "bets": 467,
+    "of": 708,
+    "d_roi_pct": -4.63,
+    "d_roi_se": 3.08,
+    "d_xroi_pct": -2.73,
+    "d_xroi_se": 1.44,
+    "d_xroi_pct_days_1_60": null,
+    "d_roi_pct_days_1_60": null,
+    "bets_days_1_60": 0,
+    "d_xroi_pct_days_61_90": -2.73,
+    "d_roi_pct_days_61_90": -4.63,
+    "bets_days_61_90": 467,
+    "helps_both_halves": false,
+    "after": {
+     "bets": 467,
+     "roi_pct": -8.0,
+     "roi_se": 5.92,
+     "xroi_pct": -2.61,
+     "xroi_se": 0.57,
+     "clv_after_fee_pts": -1.24,
+     "clv_after_fee_se": 0.28,
+     "avg_price": 0.533
+    }
+   }
+  },
+  "margin_2_days_61_90": {
+   "before": {
+    "bets": 26,
+    "roi_pct": 4.86,
+    "roi_se": 25.02,
+    "xroi_pct": 0.9,
+    "xroi_se": 2.08,
+    "clv_after_fee_pts": 0.69,
+    "clv_after_fee_se": 0.93,
+    "avg_price": 0.506
+   },
+   "change": {
+    "bets": 16,
+    "of": 26,
+    "d_roi_pct": 22.05,
+    "d_roi_se": 19.76,
+    "d_xroi_pct": 1.26,
+    "d_xroi_se": 1.61,
+    "d_xroi_pct_days_1_60": null,
+    "d_roi_pct_days_1_60": null,
+    "bets_days_1_60": 0,
+    "d_xroi_pct_days_61_90": 1.26,
+    "d_roi_pct_days_61_90": 22.05,
+    "bets_days_61_90": 16,
+    "helps_both_halves": false,
+    "after": {
+     "bets": 16,
+     "roi_pct": 26.91,
+     "roi_se": 36.15,
+     "xroi_pct": 2.16,
+     "xroi_se": 3.09,
+     "clv_after_fee_pts": 1.25,
+     "clv_after_fee_se": 1.32,
+     "avg_price": 0.481
+    }
+   }
+  }
+ },
+ "why_spreads": {
+  "moneyline": {
+   "bets": 827,
+   "line_move_pts": 2.07,
+   "line_move_se": 0.56,
+   "cost_over_mid_pts": 1.96,
+   "all_pushed_sides": 4849,
+   "all_sides_line_move_pts": 1.12,
+   "all_sides_line_move_se": 0.19,
+   "all_sides_line_move_pts_days_1_60": 0.59,
+   "all_sides_line_move_pts_days_61_90": 1.45
+  },
+  "spreads": {
+   "bets": 272,
+   "line_move_pts": 0.07,
+   "line_move_se": 0.61,
+   "cost_over_mid_pts": 1.82,
+   "all_pushed_sides": 1769,
+   "all_sides_line_move_pts": 0.54,
+   "all_sides_line_move_se": 0.23,
+   "all_sides_line_move_pts_days_1_60": 0.17,
+   "all_sides_line_move_pts_days_61_90": 0.77
+  },
+  "totals": {
+   "bets": 274,
+   "line_move_pts": 2.33,
+   "line_move_se": 0.65,
+   "cost_over_mid_pts": 2.04,
+   "all_pushed_sides": 2031,
+   "all_sides_line_move_pts": 0.98,
+   "all_sides_line_move_se": 0.21,
+   "all_sides_line_move_pts_days_1_60": 1.71,
+   "all_sides_line_move_pts_days_61_90": 0.68
+  },
+  "both_teams_to_score": {
+   "all_pushed_sides": 231,
+   "all_sides_line_move_pts": -0.12,
+   "all_sides_line_move_se": 0.43,
+   "all_sides_line_move_pts_days_1_60": 0.28,
+   "all_sides_line_move_pts_days_61_90": -0.38
+  },
+  "child_moneyline": {
+   "all_pushed_sides": 61,
+   "all_sides_line_move_pts": 0.41,
+   "all_sides_line_move_se": 1.05,
+   "all_sides_line_move_pts_days_1_60": -1.83,
+   "all_sides_line_move_pts_days_61_90": 3.05
+  },
+  "map_handicap": {
+   "all_pushed_sides": 140,
+   "all_sides_line_move_pts": -0.58,
+   "all_sides_line_move_se": 1.36,
+   "all_sides_line_move_pts_days_1_60": 0.69,
+   "all_sides_line_move_pts_days_61_90": -2.67
+  }
+ },
+ "packages_in_sample": {
+  "drop spreads + fade veto": {
+   "margin_0": {
+    "bets": 967,
+    "of": 1373,
+    "d_roi_pct": 8.75,
+    "d_roi_se": 2.21,
+    "d_xroi_pct": 1.51,
+    "d_xroi_se": 0.48,
+    "d_xroi_pct_days_1_60": 1.93,
+    "d_roi_pct_days_1_60": 11.69,
+    "bets_days_1_60": 445,
+    "d_xroi_pct_days_61_90": 1.07,
+    "d_roi_pct_days_61_90": 6.62,
+    "bets_days_61_90": 522,
+    "helps_both_halves": true,
+    "after": {
+     "bets": 967,
+     "roi_pct": 9.6,
+     "roi_se": 3.82,
+     "xroi_pct": 0.8,
+     "xroi_se": 1.2,
+     "clv_after_fee_pts": 0.61,
+     "clv_after_fee_se": 0.49,
+     "avg_price": 0.537
+    }
+   },
+   "margin_2": {
+    "bets": 79,
+    "of": 131,
+    "d_roi_pct": 17.06,
+    "d_roi_se": 8.02,
+    "d_xroi_pct": 6.49,
+    "d_xroi_se": 2.74,
+    "d_xroi_pct_days_1_60": 9.13,
+    "d_roi_pct_days_1_60": 27.27,
+    "bets_days_1_60": 58,
+    "d_xroi_pct_days_61_90": -0.1,
+    "d_roi_pct_days_61_90": -14.82,
+    "bets_days_61_90": 21,
+    "helps_both_halves": false,
+    "after": {
+     "bets": 79,
+     "roi_pct": 10.28,
+     "roi_se": 14.2,
+     "xroi_pct": 9.62,
+     "xroi_se": 4.13,
+     "clv_after_fee_pts": 4.73,
+     "clv_after_fee_se": 1.95,
+     "avg_price": 0.5
+    }
+   }
+  },
+  "drop spreads + fade veto + drop esports": {
+   "margin_0": {
+    "bets": 820,
+    "of": 1373,
+    "d_roi_pct": 9.76,
+    "d_roi_se": 2.8,
+    "d_xroi_pct": 1.98,
+    "d_xroi_se": 0.66,
+    "d_xroi_pct_days_1_60": 2.34,
+    "d_roi_pct_days_1_60": 11.48,
+    "bets_days_1_60": 343,
+    "d_xroi_pct_days_61_90": 1.52,
+    "d_roi_pct_days_61_90": 9.51,
+    "bets_days_61_90": 477,
+    "helps_both_halves": true,
+    "after": {
+     "bets": 820,
+     "roi_pct": 10.61,
+     "roi_se": 4.02,
+     "xroi_pct": 1.26,
+     "xroi_se": 1.38,
+     "clv_after_fee_pts": 0.84,
+     "clv_after_fee_se": 0.57,
+     "avg_price": 0.54
+    }
+   },
+   "margin_2": {
+    "bets": 51,
+    "of": 131,
+    "d_roi_pct": 20.33,
+    "d_roi_se": 12.5,
+    "d_xroi_pct": 12.9,
+    "d_xroi_se": 4.49,
+    "d_xroi_pct_days_1_60": 17.46,
+    "d_roi_pct_days_1_60": 25.03,
+    "bets_days_1_60": 37,
+    "d_xroi_pct_days_61_90": 1.61,
+    "d_roi_pct_days_61_90": 3.88,
+    "bets_days_61_90": 14,
+    "helps_both_halves": true,
+    "after": {
+     "bets": 51,
+     "roi_pct": 13.55,
+     "roi_se": 15.3,
+     "xroi_pct": 16.02,
+     "xroi_se": 6.26,
+     "clv_after_fee_pts": 7.6,
+     "clv_after_fee_se": 2.94,
+     "avg_price": 0.491
+    }
+   }
+  },
+  "drop spreads + fade veto + drop esports + drop longshots": {
+   "margin_0": {
+    "bets": 712,
+    "of": 1373,
+    "d_roi_pct": 8.14,
+    "d_roi_se": 3.32,
+    "d_xroi_pct": 3.12,
+    "d_xroi_se": 0.88,
+    "d_xroi_pct_days_1_60": 4.46,
+    "d_roi_pct_days_1_60": 6.54,
+    "bets_days_1_60": 283,
+    "d_xroi_pct_days_61_90": 2.0,
+    "d_roi_pct_days_61_90": 10.5,
+    "bets_days_61_90": 429,
+    "helps_both_halves": true,
+    "after": {
+     "bets": 712,
+     "roi_pct": 8.99,
+     "roi_se": 3.68,
+     "xroi_pct": 2.41,
+     "xroi_se": 1.16,
+     "clv_after_fee_pts": 1.26,
+     "clv_after_fee_se": 0.63,
+     "avg_price": 0.586
+    }
+   },
+   "margin_2": {
+    "bets": 46,
+    "of": 131,
+    "d_roi_pct": 21.07,
+    "d_roi_se": 12.86,
+    "d_xroi_pct": 14.03,
+    "d_xroi_se": 4.93,
+    "d_xroi_pct_days_1_60": 17.56,
+    "d_roi_pct_days_1_60": 31.62,
+    "bets_days_1_60": 35,
+    "d_xroi_pct_days_61_90": 3.27,
+    "d_roi_pct_days_61_90": -14.98,
+    "bets_days_61_90": 11,
+    "helps_both_halves": true,
+    "after": {
+     "bets": 46,
+     "roi_pct": 14.29,
+     "roi_se": 12.98,
+     "xroi_pct": 17.16,
+     "xroi_se": 6.74,
+     "clv_after_fee_pts": 8.2,
+     "clv_after_fee_se": 3.2,
+     "avg_price": 0.515
+    }
+   }
+  }
+ },
+ "adds": {
+  "margin 0 instead of 2": {
+   "all": {
+    "bets": 1373,
+    "roi_pct": 0.85,
+    "roi_se": 3.34,
+    "xroi_pct": -0.71,
+    "xroi_se": 0.93,
+    "clv_after_fee_pts": -0.22,
+    "clv_after_fee_se": 0.4,
+    "avg_price": 0.53
+   },
+   "days_1_60": {
+    "bets": 665,
+    "roi_pct": 5.19,
+    "roi_se": 4.9,
+    "xroi_pct": -1.59,
+    "xroi_se": 1.14,
+    "clv_after_fee_pts": -0.57,
+    "clv_after_fee_se": 0.55,
+    "avg_price": 0.509
+   },
+   "days_61_90": {
+    "bets": 708,
+    "roi_pct": -3.37,
+    "roi_se": 4.5,
+    "xroi_pct": 0.12,
+    "xroi_se": 1.47,
+    "clv_after_fee_pts": 0.11,
+    "clv_after_fee_se": 0.59,
+    "avg_price": 0.549
+   }
+  },
+  "margin 1 instead of 2": {
+   "all": {
+    "bets": 634,
+    "roi_pct": -5.34,
+    "roi_se": 4.86,
+    "xroi_pct": -1.44,
+    "xroi_se": 1.13,
+    "clv_after_fee_pts": -0.7,
+    "clv_after_fee_se": 0.55,
+    "avg_price": 0.499
+   },
+   "days_1_60": {
+    "bets": 313,
+    "roi_pct": -3.6,
+    "roi_se": 6.44,
+    "xroi_pct": -0.01,
+    "xroi_se": 2.04,
+    "clv_after_fee_pts": 0.07,
+    "clv_after_fee_se": 0.99,
+    "avg_price": 0.5
+   },
+   "days_61_90": {
+    "bets": 321,
+    "roi_pct": -7.12,
+    "roi_se": 7.31,
+    "xroi_pct": -2.83,
+    "xroi_se": 1.02,
+    "clv_after_fee_pts": -1.45,
+    "clv_after_fee_se": 0.5,
+    "avg_price": 0.498
+   }
+  },
+  "margin 1.5 instead of 2": {
+   "all": {
+    "bets": 231,
+    "roi_pct": -4.11,
+    "roi_se": 7.91,
+    "xroi_pct": 1.27,
+    "xroi_se": 2.28,
+    "clv_after_fee_pts": 0.67,
+    "clv_after_fee_se": 1.12,
+    "avg_price": 0.492
+   },
+   "days_1_60": {
+    "bets": 180,
+    "roi_pct": -6.75,
+    "roi_se": 8.82,
+    "xroi_pct": 1.64,
+    "xroi_se": 2.91,
+    "clv_after_fee_pts": 0.8,
+    "clv_after_fee_se": 1.43,
+    "avg_price": 0.496
+   },
+   "days_61_90": {
+    "bets": 51,
+    "roi_pct": 5.4,
+    "roi_se": 17.4,
+    "xroi_pct": -0.05,
+    "xroi_se": 1.14,
+    "clv_after_fee_pts": 0.2,
+    "clv_after_fee_se": 0.56,
+    "avg_price": 0.481
+   }
+  },
+  "margin 3 instead of 2": {
+   "all": {
+    "bets": 43,
+    "roi_pct": -3.88,
+    "roi_se": 15.61,
+    "xroi_pct": 2.57,
+    "xroi_se": 4.73,
+    "clv_after_fee_pts": 1.3,
+    "clv_after_fee_se": 2.4,
+    "avg_price": 0.508
+   },
+   "days_1_60": {
+    "bets": 35,
+    "roi_pct": -4.1,
+    "roi_se": 17.33,
+    "xroi_pct": 2.0,
+    "xroi_se": 5.73,
+    "clv_after_fee_pts": 1.05,
+    "clv_after_fee_se": 2.91,
+    "avg_price": 0.51
+   },
+   "days_61_90": {
+    "bets": 8,
+    "roi_pct": -2.9,
+    "roi_se": 38.53,
+    "xroi_pct": 5.05,
+    "xroi_se": 4.79,
+    "clv_after_fee_pts": 2.4,
+    "clv_after_fee_se": 2.32,
+    "avg_price": 0.499
+   }
+  },
+  "push 0.5 in the bet rule, margin 0": {
+   "all": {
+    "bets": 205,
+    "roi_pct": -4.94,
+    "roi_se": 8.18,
+    "xroi_pct": 1.06,
+    "xroi_se": 2.79,
+    "clv_after_fee_pts": 0.81,
+    "clv_after_fee_se": 1.39,
+    "avg_price": 0.5
+   },
+   "days_1_60": {
+    "bets": 179,
+    "roi_pct": -8.67,
+    "roi_se": 8.5,
+    "xroi_pct": 0.97,
+    "xroi_se": 3.18,
+    "clv_after_fee_pts": 0.77,
+    "clv_after_fee_se": 1.59,
+    "avg_price": 0.499
+   },
+   "days_61_90": {
+    "bets": 26,
+    "roi_pct": 20.74,
+    "roi_se": 25.37,
+    "xroi_pct": 1.7,
+    "xroi_se": 2.02,
+    "clv_after_fee_pts": 1.11,
+    "clv_after_fee_se": 0.89,
+    "avg_price": 0.505
+   }
+  },
+  "push 0.5 in the bet rule, margin 0.5": {
+   "all": {
+    "bets": 84,
+    "roi_pct": -8.06,
+    "roi_se": 14.57,
+    "xroi_pct": 4.25,
+    "xroi_se": 5.46,
+    "clv_after_fee_pts": 1.94,
+    "clv_after_fee_se": 2.7,
+    "avg_price": 0.491
+   },
+   "days_1_60": {
+    "bets": 79,
+    "roi_pct": -9.81,
+    "roi_se": 15.05,
+    "xroi_pct": 4.55,
+    "xroi_se": 5.82,
+    "clv_after_fee_pts": 2.09,
+    "clv_after_fee_se": 2.88,
+    "avg_price": 0.491
+   },
+   "days_61_90": {
+    "bets": 5,
+    "roi_pct": 19.48,
+    "roi_se": 52.44,
+    "xroi_pct": -0.58,
+    "xroi_se": 2.19,
+    "clv_after_fee_pts": -0.42,
+    "clv_after_fee_se": 0.87,
+    "avg_price": 0.492
+   }
+  },
+  "push 0.5 in the bet rule, margin 1": {
+   "all": {
+    "bets": 21,
+    "roi_pct": 4.63,
+    "roi_se": 19.83,
+    "xroi_pct": 6.97,
+    "xroi_se": 9.57,
+    "clv_after_fee_pts": 3.49,
+    "clv_after_fee_se": 4.89,
+    "avg_price": 0.513
+   },
+   "days_1_60": {
+    "bets": 21,
+    "roi_pct": 4.63,
+    "roi_se": 19.83,
+    "xroi_pct": 6.97,
+    "xroi_se": 9.57,
+    "clv_after_fee_pts": 3.49,
+    "clv_after_fee_se": 4.89,
+    "avg_price": 0.513
+   },
+   "days_61_90": {
+    "bets": 0,
+    "roi_pct": null,
+    "roi_se": null,
+    "xroi_pct": null,
+    "xroi_se": null,
+    "clv_after_fee_pts": null,
+    "clv_after_fee_se": null,
+    "avg_price": null
+   }
+  },
+  "the live rule's own bets bought at the bid (upper bound), margin 0": {
+   "all": {
+    "bets": 1373,
+    "roi_pct": 7.8,
+    "roi_se": 3.7,
+    "xroi_pct": 5.86,
+    "xroi_se": 1.05,
+    "clv_after_fee_pts": 2.73,
+    "clv_after_fee_se": 0.4,
+    "avg_price": 0.53
+   },
+   "days_1_60": {
+    "bets": 665,
+    "roi_pct": 12.98,
+    "roi_se": 5.53,
+    "xroi_pct": 4.9,
+    "xroi_se": 1.2,
+    "clv_after_fee_pts": 2.22,
+    "clv_after_fee_se": 0.55,
+    "avg_price": 0.509
+   },
+   "days_61_90": {
+    "bets": 708,
+    "roi_pct": 2.77,
+    "roi_se": 4.88,
+    "xroi_pct": 6.76,
+    "xroi_se": 1.71,
+    "clv_after_fee_pts": 3.21,
+    "clv_after_fee_se": 0.59,
+    "avg_price": 0.549
+   }
+  },
+  "the live rule's own bets bought at the bid (upper bound), margin 2": {
+   "all": {
+    "bets": 131,
+    "roi_pct": -0.04,
+    "roi_se": 12.49,
+    "xroi_pct": 9.38,
+    "xroi_se": 3.79,
+    "clv_after_fee_pts": 4.14,
+    "clv_after_fee_se": 1.78,
+    "avg_price": 0.495
+   },
+   "days_1_60": {
+    "bets": 105,
+    "roi_pct": -3.46,
+    "roi_se": 13.76,
+    "xroi_pct": 9.74,
+    "xroi_se": 4.72,
+    "clv_after_fee_pts": 4.22,
+    "clv_after_fee_se": 2.22,
+    "avg_price": 0.492
+   },
+   "days_61_90": {
+    "bets": 26,
+    "roi_pct": 13.79,
+    "roi_se": 28.27,
+    "xroi_pct": 7.88,
+    "xroi_se": 2.15,
+    "clv_after_fee_pts": 3.81,
+    "clv_after_fee_se": 0.93,
+    "avg_price": 0.506
+   }
+  }
+ },
+ "wallets": {
+  "light tails at 0 (now 0.5)": {
+   "all_pushed_sides": {
+    "line_move": {
+     "A": 1.296,
+     "B": 1.283,
+     "diff": -0.013,
+     "diff_se": 0.03,
+     "share_B_better": 0.355,
+     "games": 4232
+    },
+    "win_minus_mid": {
+     "A": 2.203,
+     "B": 2.31,
+     "diff": 0.106,
+     "diff_se": 0.169,
+     "share_B_better": 0.745,
+     "games": 4232
+    },
+    "markets": [
+     9262,
+     6963
+    ]
+   },
+   "line_move_by_half": {
+    "days_1_60": {
+     "A": 1.121,
+     "B": 1.089,
+     "diff": -0.031,
+     "diff_se": 0.048,
+     "share_B_better": 0.264,
+     "games": 1729
+    },
+    "days_61_90": {
+     "A": 1.446,
+     "B": 1.453,
+     "diff": 0.007,
+     "diff_se": 0.039,
+     "share_B_better": 0.571,
+     "games": 2506
+    }
+   },
+   "margin_0": {
+    "all": {
+     "bets": 1355,
+     "roi_pct": 1.06,
+     "roi_se": 3.33,
+     "xroi_pct": -0.62,
+     "xroi_se": 0.94,
+     "clv_after_fee_pts": -0.19,
+     "clv_after_fee_se": 0.41,
+     "avg_price": 0.532
+    },
+    "days_1_60": {
+     "bets": 651,
+     "roi_pct": 5.94,
+     "roi_se": 4.9,
+     "xroi_pct": -1.43,
+     "xroi_se": 1.15,
+     "clv_after_fee_pts": -0.51,
+     "clv_after_fee_se": 0.55,
+     "avg_price": 0.512
+    },
+    "days_61_90": {
+     "bets": 704,
+     "roi_pct": -3.61,
+     "roi_se": 4.5,
+     "xroi_pct": 0.12,
+     "xroi_se": 1.47,
+     "clv_after_fee_pts": 0.1,
+     "clv_after_fee_se": 0.59,
+     "avg_price": 0.55
+    },
+    "d_xroi_vs_base": {
+     "d_pct": 0.09,
+     "se": 0.09
+    }
+   },
+   "margin_2": {
+    "all": {
+     "bets": 120,
+     "roi_pct": -1.62,
+     "roi_se": 11.96,
+     "xroi_pct": 3.61,
+     "xroi_se": 3.9,
+     "clv_after_fee_pts": 1.65,
+     "clv_after_fee_se": 1.93,
+     "avg_price": 0.507
+    },
+    "days_1_60": {
+     "bets": 101,
+     "roi_pct": -8.23,
+     "roi_se": 12.49,
+     "xroi_pct": 4.13,
+     "xroi_se": 4.63,
+     "clv_after_fee_pts": 1.79,
+     "clv_after_fee_se": 2.29,
+     "avg_price": 0.504
+    },
+    "days_61_90": {
+     "bets": 19,
+     "roi_pct": 33.51,
+     "roi_se": 30.77,
+     "xroi_pct": 0.88,
+     "xroi_se": 2.66,
+     "clv_after_fee_pts": 0.89,
+     "clv_after_fee_se": 1.18,
+     "avg_price": 0.524
+    },
+    "d_xroi_vs_base": {
+     "d_pct": 0.49,
+     "se": 0.5
+    }
+   }
+  },
+  "no conviction weighting (stake vs usual)": {
+   "all_pushed_sides": {
+    "line_move": {
+     "A": 1.296,
+     "B": 1.33,
+     "diff": 0.034,
+     "diff_se": 0.143,
+     "share_B_better": 0.571,
+     "games": 4232
+    },
+    "win_minus_mid": {
+     "A": 2.203,
+     "B": 1.911,
+     "diff": -0.292,
+     "diff_se": 0.456,
+     "share_B_better": 0.264,
+     "games": 4232
+    },
+    "markets": [
+     9262,
+     9220
+    ]
+   },
+   "line_move_by_half": {
+    "days_1_60": {
+     "A": 1.121,
+     "B": 1.153,
+     "diff": 0.032,
+     "diff_se": 0.233,
+     "share_B_better": 0.548,
+     "games": 1729
+    },
+    "days_61_90": {
+     "A": 1.446,
+     "B": 1.496,
+     "diff": 0.051,
+     "diff_se": 0.165,
+     "share_B_better": 0.615,
+     "games": 2506
+    }
+   },
+   "margin_0": {
+    "all": {
+     "bets": 382,
+     "roi_pct": -2.58,
+     "roi_se": 6.81,
+     "xroi_pct": 0.29,
+     "xroi_se": 2.95,
+     "clv_after_fee_pts": 0.22,
+     "clv_after_fee_se": 1.06,
+     "avg_price": 0.481
+    },
+    "days_1_60": {
+     "bets": 325,
+     "roi_pct": -0.7,
+     "roi_se": 7.47,
+     "xroi_pct": 1.22,
+     "xroi_se": 3.37,
+     "clv_after_fee_pts": 0.59,
+     "clv_after_fee_se": 1.21,
+     "avg_price": 0.481
+    },
+    "days_61_90": {
+     "bets": 57,
+     "roi_pct": -13.31,
+     "roi_se": 16.67,
+     "xroi_pct": -5.0,
+     "xroi_se": 4.98,
+     "clv_after_fee_pts": -1.92,
+     "clv_after_fee_se": 1.87,
+     "avg_price": 0.477
+    },
+    "d_xroi_vs_base": {
+     "d_pct": 1.0,
+     "se": 2.85
+    }
+   },
+   "margin_2": {
+    "all": {
+     "bets": 51,
+     "roi_pct": 4.92,
+     "roi_se": 20.14,
+     "xroi_pct": 7.88,
+     "xroi_se": 5.01,
+     "clv_after_fee_pts": 3.92,
+     "clv_after_fee_se": 2.45,
+     "avg_price": 0.477
+    },
+    "days_1_60": {
+     "bets": 49,
+     "roi_pct": 6.23,
+     "roi_se": 20.95,
+     "xroi_pct": 8.09,
+     "xroi_se": 5.24,
+     "clv_after_fee_pts": 4.03,
+     "clv_after_fee_se": 2.56,
+     "avg_price": 0.473
+    },
+    "days_61_90": {
+     "bets": 2,
+     "roi_pct": -27.11,
+     "roi_se": 72.89,
+     "xroi_pct": 2.88,
+     "xroi_se": 5.93,
+     "clv_after_fee_pts": 1.08,
+     "clv_after_fee_se": 3.17,
+     "avg_price": 0.565
+    },
+    "d_xroi_vs_base": {
+     "d_pct": 4.76,
+     "se": 4.56
+    }
+   }
+  },
+  "only the 30 best-rated tails": {
+   "all_pushed_sides": {
+    "line_move": {
+     "A": 1.296,
+     "B": 1.354,
+     "diff": 0.058,
+     "diff_se": 0.054,
+     "share_B_better": 0.862,
+     "games": 4232
+    },
+    "win_minus_mid": {
+     "A": 2.203,
+     "B": 2.163,
+     "diff": -0.041,
+     "diff_se": 0.435,
+     "share_B_better": 0.466,
+     "games": 4232
+    },
+    "markets": [
+     9262,
+     7322
+    ]
+   },
+   "line_move_by_half": {
+    "days_1_60": {
+     "A": 1.121,
+     "B": 1.139,
+     "diff": 0.019,
+     "diff_se": 0.014,
+     "share_B_better": 0.917,
+     "games": 1729
+    },
+    "days_61_90": {
+     "A": 1.446,
+     "B": 1.59,
+     "diff": 0.144,
+     "diff_se": 0.122,
+     "share_B_better": 0.881,
+     "games": 2506
+    }
+   },
+   "margin_0": {
+    "all": {
+     "bets": 1248,
+     "roi_pct": 1.41,
+     "roi_se": 3.46,
+     "xroi_pct": -0.69,
+     "xroi_se": 1.02,
+     "clv_after_fee_pts": -0.17,
+     "clv_after_fee_se": 0.44,
+     "avg_price": 0.53
+    },
+    "days_1_60": {
+     "bets": 665,
+     "roi_pct": 5.17,
+     "roi_se": 4.9,
+     "xroi_pct": -1.59,
+     "xroi_se": 1.14,
+     "clv_after_fee_pts": -0.57,
+     "clv_after_fee_se": 0.55,
+     "avg_price": 0.509
+    },
+    "days_61_90": {
+     "bets": 583,
+     "roi_pct": -3.06,
+     "roi_se": 4.8,
+     "xroi_pct": 0.35,
+     "xroi_se": 1.77,
+     "clv_after_fee_pts": 0.29,
+     "clv_after_fee_se": 0.71,
+     "avg_price": 0.554
+    },
+    "d_xroi_vs_base": {
+     "d_pct": 0.02,
+     "se": 0.12
+    }
+   },
+   "margin_2": {
+    "all": {
+     "bets": 119,
+     "roi_pct": -11.8,
+     "roi_se": 11.07,
+     "xroi_pct": 3.51,
+     "xroi_se": 3.92,
+     "clv_after_fee_pts": 1.64,
+     "clv_after_fee_se": 1.94,
+     "avg_price": 0.496
+    },
+    "days_1_60": {
+     "bets": 105,
+     "roi_pct": -9.66,
+     "roi_se": 12.28,
+     "xroi_pct": 3.68,
+     "xroi_se": 4.45,
+     "clv_after_fee_pts": 1.7,
+     "clv_after_fee_se": 2.2,
+     "avg_price": 0.492
+    },
+    "days_61_90": {
+     "bets": 14,
+     "roi_pct": -27.83,
+     "roi_se": 23.52,
+     "xroi_pct": 2.27,
+     "xroi_se": 1.57,
+     "clv_after_fee_pts": 1.21,
+     "clv_after_fee_se": 0.77,
+     "avg_price": 0.523
+    },
+    "d_xroi_vs_base": {
+     "d_pct": 0.39,
+     "se": 0.59
+    }
+   }
+  },
+  "only the 20 best-rated tails": {
+   "all_pushed_sides": {
+    "line_move": {
+     "A": 1.296,
+     "B": 1.636,
+     "diff": 0.34,
+     "diff_se": 0.154,
+     "share_B_better": 0.987,
+     "games": 4232
+    },
+    "win_minus_mid": {
+     "A": 2.203,
+     "B": 3.869,
+     "diff": 1.666,
+     "diff_se": 0.799,
+     "share_B_better": 0.985,
+     "games": 4232
+    },
+    "markets": [
+     9262,
+     6003
+    ]
+   },
+   "line_move_by_half": {
+    "days_1_60": {
+     "A": 1.121,
+     "B": 1.246,
+     "diff": 0.126,
+     "diff_se": 0.069,
+     "share_B_better": 0.965,
+     "games": 1729
+    },
+    "days_61_90": {
+     "A": 1.446,
+     "B": 2.245,
+     "diff": 0.799,
+     "diff_se": 0.361,
+     "share_B_better": 0.986,
+     "games": 2506
+    }
+   },
+   "margin_0": {
+    "all": {
+     "bets": 901,
+     "roi_pct": 7.91,
+     "roi_se": 3.99,
+     "xroi_pct": 0.38,
+     "xroi_se": 1.36,
+     "clv_after_fee_pts": 0.34,
+     "clv_after_fee_se": 0.58,
+     "avg_price": 0.531
+    },
+    "days_1_60": {
+     "bets": 592,
+     "roi_pct": 6.12,
+     "roi_se": 5.25,
+     "xroi_pct": -1.15,
+     "xroi_se": 1.25,
+     "clv_after_fee_pts": -0.45,
+     "clv_after_fee_se": 0.61,
+     "avg_price": 0.503
+    },
+    "days_61_90": {
+     "bets": 309,
+     "roi_pct": 11.42,
+     "roi_se": 5.76,
+     "xroi_pct": 3.3,
+     "xroi_se": 3.16,
+     "clv_after_fee_pts": 1.87,
+     "clv_after_fee_se": 1.23,
+     "avg_price": 0.584
+    },
+    "d_xroi_vs_base": {
+     "d_pct": 1.09,
+     "se": 0.55
+    }
+   },
+   "margin_2": {
+    "all": {
+     "bets": 96,
+     "roi_pct": -10.64,
+     "roi_se": 12.96,
+     "xroi_pct": 4.29,
+     "xroi_se": 4.89,
+     "clv_after_fee_pts": 2.04,
+     "clv_after_fee_se": 2.41,
+     "avg_price": 0.48
+    },
+    "days_1_60": {
+     "bets": 92,
+     "roi_pct": -10.4,
+     "roi_se": 13.42,
+     "xroi_pct": 4.39,
+     "xroi_se": 5.11,
+     "clv_after_fee_pts": 2.08,
+     "clv_after_fee_se": 2.52,
+     "avg_price": 0.48
+    },
+    "days_61_90": {
+     "bets": 4,
+     "roi_pct": -16.27,
+     "roi_se": 48.94,
+     "xroi_pct": 2.14,
+     "xroi_se": 2.36,
+     "clv_after_fee_pts": 1.19,
+     "clv_after_fee_se": 1.1,
+     "avg_price": 0.485
+    },
+    "d_xroi_vs_base": {
+     "d_pct": 1.17,
+     "se": 1.63
+    }
+   }
+  },
+  "only the 15 best-rated tails": {
+   "all_pushed_sides": {
+    "line_move": {
+     "A": 1.296,
+     "B": 1.8,
+     "diff": 0.504,
+     "diff_se": 0.221,
+     "share_B_better": 0.99,
+     "games": 4232
+    },
+    "win_minus_mid": {
+     "A": 2.203,
+     "B": 4.28,
+     "diff": 2.077,
+     "diff_se": 0.941,
+     "share_B_better": 0.99,
+     "games": 4232
+    },
+    "markets": [
+     9262,
+     5157
+    ]
+   },
+   "line_move_by_half": {
+    "days_1_60": {
+     "A": 1.121,
+     "B": 1.319,
+     "diff": 0.198,
+     "diff_se": 0.187,
+     "share_B_better": 0.86,
+     "games": 1729
+    },
+    "days_61_90": {
+     "A": 1.446,
+     "B": 2.483,
+     "diff": 1.037,
+     "diff_se": 0.432,
+     "share_B_better": 0.993,
+     "games": 2506
+    }
+   },
+   "margin_0": {
+    "all": {
+     "bets": 720,
+     "roi_pct": 5.64,
+     "roi_se": 4.18,
+     "xroi_pct": 1.33,
+     "xroi_se": 1.67,
+     "clv_after_fee_pts": 0.83,
+     "clv_after_fee_se": 0.72,
+     "avg_price": 0.543
+    },
+    "days_1_60": {
+     "bets": 453,
+     "roi_pct": 0.84,
+     "roi_se": 5.54,
+     "xroi_pct": -0.53,
+     "xroi_se": 1.56,
+     "clv_after_fee_pts": -0.09,
+     "clv_after_fee_se": 0.77,
+     "avg_price": 0.509
+    },
+    "days_61_90": {
+     "bets": 267,
+     "roi_pct": 13.98,
+     "roi_se": 6.1,
+     "xroi_pct": 4.48,
+     "xroi_se": 3.64,
+     "clv_after_fee_pts": 2.39,
+     "clv_after_fee_se": 1.42,
+     "avg_price": 0.599
+    },
+    "d_xroi_vs_base": {
+     "d_pct": 2.04,
+     "se": 0.86
+    }
+   },
+   "margin_2": {
+    "all": {
+     "bets": 78,
+     "roi_pct": -22.81,
+     "roi_se": 11.48,
+     "xroi_pct": 3.46,
+     "xroi_se": 5.74,
+     "clv_after_fee_pts": 1.85,
+     "clv_after_fee_se": 2.88,
+     "avg_price": 0.491
+    },
+    "days_1_60": {
+     "bets": 75,
+     "roi_pct": -22.2,
+     "roi_se": 11.79,
+     "xroi_pct": 3.52,
+     "xroi_se": 5.97,
+     "clv_after_fee_pts": 1.88,
+     "clv_after_fee_se": 2.99,
+     "avg_price": 0.494
+    },
+    "days_61_90": {
+     "bets": 3,
+     "roi_pct": -37.98,
+     "roi_se": 62.02,
+     "xroi_pct": 2.19,
+     "xroi_se": 3.33,
+     "clv_after_fee_pts": 1.14,
+     "clv_after_fee_se": 1.56,
+     "avg_price": 0.428
+    },
+    "d_xroi_vs_base": {
+     "d_pct": 0.34,
+     "se": 2.82
+    }
+   }
+  },
+  "only the 10 best-rated tails": {
+   "all_pushed_sides": {
+    "line_move": {
+     "A": 1.296,
+     "B": 1.02,
+     "diff": -0.275,
+     "diff_se": 0.408,
+     "share_B_better": 0.243,
+     "games": 4232
+    },
+    "win_minus_mid": {
+     "A": 2.203,
+     "B": 0.438,
+     "diff": -1.765,
+     "diff_se": 1.321,
+     "share_B_better": 0.094,
+     "games": 4232
+    },
+    "markets": [
+     9262,
+     3916
+    ]
+   },
+   "line_move_by_half": {
+    "days_1_60": {
+     "A": 1.121,
+     "B": 1.295,
+     "diff": 0.175,
+     "diff_se": 0.411,
+     "share_B_better": 0.666,
+     "games": 1729
+    },
+    "days_61_90": {
+     "A": 1.446,
+     "B": 0.414,
+     "diff": -1.032,
+     "diff_se": 0.569,
+     "share_B_better": 0.034,
+     "games": 2506
+    }
+   },
+   "margin_0": {
+    "all": {
+     "bets": 406,
+     "roi_pct": -4.93,
+     "roi_se": 5.4,
+     "xroi_pct": -2.45,
+     "xroi_se": 1.75,
+     "clv_after_fee_pts": -0.94,
+     "clv_after_fee_se": 0.88,
+     "avg_price": 0.514
+    },
+    "days_1_60": {
+     "bets": 309,
+     "roi_pct": -7.6,
+     "roi_se": 6.31,
+     "xroi_pct": -0.64,
+     "xroi_se": 2.1,
+     "clv_after_fee_pts": -0.1,
+     "clv_after_fee_se": 1.06,
+     "avg_price": 0.503
+    },
+    "days_61_90": {
+     "bets": 97,
+     "roi_pct": 3.67,
+     "roi_se": 10.39,
+     "xroi_pct": -8.25,
+     "xroi_se": 2.94,
+     "clv_after_fee_pts": -3.62,
+     "clv_after_fee_se": 1.44,
+     "avg_price": 0.551
+    },
+    "d_xroi_vs_base": {
+     "d_pct": -1.74,
+     "se": 1.51
+    }
+   },
+   "margin_2": {
+    "all": {
+     "bets": 63,
+     "roi_pct": -21.76,
+     "roi_se": 13.09,
+     "xroi_pct": 5.84,
+     "xroi_se": 7.28,
+     "clv_after_fee_pts": 2.94,
+     "clv_after_fee_se": 3.65,
+     "avg_price": 0.488
+    },
+    "days_1_60": {
+     "bets": 61,
+     "roi_pct": -19.19,
+     "roi_se": 13.61,
+     "xroi_pct": 5.92,
+     "xroi_se": 7.54,
+     "clv_after_fee_pts": 2.97,
+     "clv_after_fee_se": 3.78,
+     "avg_price": 0.491
+    },
+    "days_61_90": {
+     "bets": 2,
+     "roi_pct": -100.0,
+     "roi_se": 0.0,
+     "xroi_pct": 3.52,
+     "xroi_se": 5.29,
+     "clv_after_fee_pts": 1.84,
+     "clv_after_fee_se": 2.42,
+     "avg_price": 0.385
+    },
+    "d_xroi_vs_base": {
+     "d_pct": 2.71,
+     "se": 4.89
+    }
+   }
+  }
+ }
+}

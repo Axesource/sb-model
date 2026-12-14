@@ -24,6 +24,9 @@ def half_spread(sport: str, mtype: str, extra: float = 0.0) -> float:
 def card_at(T: int, P: pd.DataFrame, sc: pd.DataFrame, prices: Prices, prm: dict) -> pd.DataFrame:
     """Every side the live card would score at run T, with the model's numbers (one row per side)."""
     roles = sc[sc["role"].isin(["tail", "light_tail", "fade"]) & sc["rating"].notna()]
+    if prm.get("max_tail_rank") is not None:
+        # Ask 6: only the best-rated tails count (rank 1 = the highest rating); light tails and fades unchanged.
+        roles = roles[(roles["role"] != "tail") | (roles["role_rank"] <= prm["max_tail_rank"])]
     if prm.get("exclude_wallets") is not None:
         roles = roles[~roles.index.isin(prm["exclude_wallets"])]
     E = T + int(prm.get("entry_offset_h", 0)) * HOUR   # when we read the price and buy
@@ -55,6 +58,8 @@ def card_at(T: int, P: pd.DataFrame, sc: pd.DataFrame, prices: Prices, prm: dict
     stake = pos["buy_usdc"].round()
     med = pos["median_stake"].round()
     conv = np.minimum(3, (stake / med.where(med > 0)).fillna(1.0))
+    if prm.get("conviction") is False:
+        conv = pd.Series(1.0, index=pos.index)   # ask 6: every position counts the same, whatever its stake
     pos = pos.assign(push=sgn * np.maximum(0, r.abs() - moved) * half * conv * prm.get("push_scale", 1.0))
     pos = pos.assign(p0=np.where(pos["outcome_index"] == 0, pos["push"], 0.0),
                      p1=np.where(pos["outcome_index"] == 1, pos["push"], 0.0))
