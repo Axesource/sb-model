@@ -325,12 +325,20 @@ def store_wallet(conn, wallet: str, wallet_id: int, rows: list[dict], capped: bo
 
 def sync_all(conn, client: PolymarketClient, limit: int | None = None, deadline: float | None = None,
              only: list[str] | None = None) -> dict:
-    """Read every active wallet's new trades, or only the wallets named in only."""
+    """Read every active wallet's new trades, or only the wallets named in only. Wallets already read go first,
+    stalest first, so the scored ones stay current. First reads come after them, the likeliest tails first: on a
+    recent profit board (month or week), then by lifetime sports profit, so the ones worth most get the room when
+    the database is near its limit."""
     floor = int(time.time()) - config.LOOKBACK_DAYS * 86400
     wallets = conn.execute(
         """SELECT wallet, id, heavy, GREATEST(last_synced_ts, %s) AS since, last_synced_ts = 0 AS first_read
            FROM sources WHERE active AND (%s::text[] IS NULL OR wallet = ANY(%s::text[]))
-           ORDER BY last_sync_at NULLS FIRST, wallet LIMIT %s""",
+           ORDER BY last_synced_ts = 0,
+                    CASE WHEN last_synced_ts = 0
+                         THEN NOT coalesce(discovered_via && ARRAY['lb:month:pnl', 'lb:week:pnl'], false) END,
+                    CASE WHEN last_synced_ts = 0 THEN lb_pnl END DESC NULLS LAST,
+                    last_sync_at NULLS FIRST, wallet
+           LIMIT %s""",
         (floor, only, only, limit or 1_000_000)).fetchall()
     stats = {"wallets": 0, "fills": 0, "capped": 0, "heavy": 0, "held_back": 0}
     full = [database_mb(conn) >= config.DB_STOP_NEW_MB]

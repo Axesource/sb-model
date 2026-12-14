@@ -1,9 +1,15 @@
 """Take bots, hedgers and wallets that add nothing out of the database.
 
 Removed: wallets dropped at download as bots (too many trades even on games alone), wallets the scoring leaves
-out as bots or hedgers (arbitrage, market making on both sides, flipping, wash trading, high frequency), and,
-off the profit leaderboards, wallets with under 10 bets in 90 days or with no bets that count at all. A wallet on
-a profit leaderboard stays even when it's quiet, so it's tracked again as soon as it bets.
+out as bots or hedgers (arbitrage, market making on both sides, flipping, wash trading, high frequency), settled
+neutral wallets, and, off the profit leaderboards, wallets with under 10 bets in 90 days or with no bets that count
+at all. A wallet on a profit leaderboard stays even when it's quiet, so it's tracked again as soon as it bets.
+
+Settled neutral (Dec 14): 150 or more bets with a closing price in 90 days and lagged CLV within one standard error
+of zero, so it is far from being a tail (1.96 above) or a fade (1.96 below) and only the model's tails, lighter tails
+and fades move the card. Our proven winners ($500k+ lifetime sports profit, whose money the paper log reports) stay
+whatever their record. Over a month, about one such wallet in 50 would cross into a role; it can come back through
+discovery after NEUTRAL_BLOCK_DAYS. This makes room for new wallets on the free plan's 500 MB.
 
 A removed wallet's picks, scores and source row are deleted, then the markets nobody holds a pick in any more;
 all of it goes to the archive first (sbmodel/archive.py).
@@ -24,20 +30,27 @@ log = logging.getLogger(__name__)
 PROFIT_BOARDS = ["lb:all:pnl", "lb:month:pnl", "lb:week:pnl", "lb:month:volume"]
 LOW_ACTIVITY_BETS = 10  # bets with a closing price in 90 days; 50 are needed to be ranked
 QUIET_BLOCK_DAYS = 30   # how long discovery leaves out a wallet removed for too little activity
+SETTLED_BETS = 150      # a neutral wallet with this many bets with CLV, and lagged CLV within 1 SE of zero, is settled
+NEUTRAL_BLOCK_DAYS = 60  # how long discovery leaves out a settled neutral wallet
+PROVEN_LIFETIME_USD = 500_000  # as grading.PROVEN_LIFETIME_USD: our proven winners always stay
+NIGHTLY_MAX_SHARE = 0.05  # the nightly removes at most this share of the wallets in one go; more waits for a look
 
 PLAN = """
 CREATE TEMP TABLE cleanup ON COMMIT DROP AS
-WITH latest AS (SELECT wallet, role, n_clv, flags, n_settled, pnl, roi, lag_clv
+WITH latest AS (SELECT wallet, role, n_clv, flags, n_settled, pnl, roi, lag_clv, lag_clv_se
                 FROM scores WHERE day = (SELECT max(day) FROM scores)),
 w AS (
     SELECT s.wallet, s.id, s.name, s.lb_pnl, s.active, s.last_synced_ts, l.role, l.n_clv, l.flags,
-           l.n_settled, l.pnl, l.roi, l.lag_clv, s.discovered_via && %(boards)s::text[] AS on_board
+           l.n_settled, l.pnl, l.roi, l.lag_clv, l.lag_clv_se, s.discovered_via && %(boards)s::text[] AS on_board
     FROM sources s LEFT JOIN latest l ON l.wallet = s.wallet
 )
 SELECT wallet, id, name, lb_pnl, n_settled, pnl, roi, lag_clv,
        CASE WHEN NOT active THEN 'bot: too many trades even on games'
             WHEN role = 'excluded' THEN 'bot or hedger: ' || array_to_string(
                 ARRAY(SELECT f FROM unnest(flags) f WHERE f = ANY(%(exclude)s::text[]) ORDER BY f), ', ')
+            WHEN role = 'neutral' AND n_clv >= %(settled)s AND lag_clv_se > 0 AND abs(lag_clv) < lag_clv_se
+                 AND coalesce(lb_pnl, 0) < %(proven)s
+                 THEN 'neutral: no edge either way over ' || n_clv || ' bets'
             WHEN on_board THEN NULL
             WHEN role = 'thin' AND n_clv < %(low)s THEN 'low activity: under 10 bets in 90 days'
             WHEN role IS NULL AND last_synced_ts > 0
@@ -47,21 +60,32 @@ FROM w
 """
 
 
-def remove_wallets(conn, compact: bool = True) -> dict:
-    """Returns how many wallets were removed for each reason, how many are left, and the database size."""
-    params = {"boards": PROFIT_BOARDS, "exclude": sorted(EXCLUDE_FLAGS), "low": LOW_ACTIVITY_BETS}
+def remove_wallets(conn, compact: bool = True, max_share: float | None = None, tidy: bool = True) -> dict:
+    """Returns how many wallets were removed for each reason, how many are left, and the database size. With
+    max_share (the nightly), nothing is removed if the plan takes more than that share of the wallets: a jump
+    like that needs a look first (a manual cleanup run has no cap). tidy=False leaves the vacuum to the caller."""
+    params = {"boards": PROFIT_BOARDS, "exclude": sorted(EXCLUDE_FLAGS), "low": LOW_ACTIVITY_BETS,
+              "settled": SETTLED_BETS, "proven": PROVEN_LIFETIME_USD}
     before = conn.execute("SELECT count(*) AS n FROM sources").fetchone()["n"]
     with conn.cursor() as cur:
         cur.execute(PLAN, params)
         cur.execute("DELETE FROM cleanup WHERE reason IS NULL")
         cur.execute("""SELECT split_part(reason, ':', 1) AS why, count(*) AS n FROM cleanup GROUP BY 1""")
         by_reason = {r["why"]: r["n"] for r in cur.fetchall()}
+    planned = sum(by_reason.values())
+    if not planned:
+        conn.commit()
+        return {"before": before, "removed": 0, "by_reason": {}, "left": before}
+    if max_share is not None and planned > max(25, max_share * before):
+        conn.rollback()
+        log.warning("cleanup: %d wallets planned (%s), over the nightly's cap of %.0f%%; left for a manual run",
+                    planned, by_reason, 100 * max_share)
+        return {"before": before, "removed": 0, "held": planned, "by_reason": by_reason, "left": before}
     try:  # the rows go to the archive before anything is deleted; if they can't, nothing is
         archived = archive.keep(conn, "cleanup", {
             "picks": f"{archive.PICKS} JOIN cleanup c ON c.id = p.wallet_id",
             "sources": f"{archive.SOURCES} JOIN cleanup c ON c.id = s.id",
-            "scores": f"{archive.SCORES} JOIN cleanup c ON c.wallet = sc.wallet"
-                      " WHERE sc.day = (SELECT max(day) FROM scores)",
+            "scores": f"{archive.SCORES} JOIN cleanup c ON c.wallet = sc.wallet",  # every day kept, as deleted
         })
     except Exception:
         conn.rollback()
@@ -81,6 +105,7 @@ def remove_wallets(conn, compact: bool = True) -> dict:
     out = {"before": before, "removed": removed, "by_reason": by_reason, "picks_deleted": picks, "archived": archived,
            "left": conn.execute("SELECT count(*) AS n FROM sources").fetchone()["n"]}
     out["pruned"] = prune.prune(conn)  # markets, tokens and price histories nobody holds a pick in any more
-    out["database_mb"] = round(prune.compact(conn) if compact else prune.vacuum(conn), 1)
+    if tidy:
+        out["database_mb"] = round(prune.compact(conn) if compact else prune.vacuum(conn), 1)
     log.info("cleanup: %s", out)
     return out

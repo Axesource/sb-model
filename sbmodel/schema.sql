@@ -204,7 +204,13 @@ INSERT INTO model_params (key, value, note) VALUES
     ('max_game_pct', 0.01, 'most on one game, all its bets together'),
     ('max_day_pct', 0.03, 'most staked in one day, Toronto time'),
     ('golive_picks', 200, 'graded picks needed before the card can go live'),
-    ('pause_picks', 100, 'live betting pauses while CLV over this many latest graded picks is below zero')
+    ('pause_picks', 100, 'live betting pauses while CLV over this many latest graded picks is below zero'),
+    -- Ask 6 (research/results/ask6.json): bets go in as resting buys at the best bid, and three replay finds are
+    -- paper switches, off until the shadow log backs them (dash.switches). 1 turns a switch on.
+    ('resting_bids', 1, 'bets are resting buys at the best bid, cancelled at the start, instead of taking the ask: makers pay no fee (ask 6); 0 takes the ask'),
+    ('skip_spreads', 0, 'paper switch (ask 6): 1 leaves spread markets out of the bet rule'),
+    ('fade_veto', 0, 'paper switch (ask 6): 1 skips any side the fades hold'),
+    ('max_tail_rank', 0, 'paper switch (ask 6): only tails ranked this high or better count on the card (20); 0 counts every tail')
 ON CONFLICT (key) DO NOTHING;
 -- Ask 3, once: the bet rule moves from "confidence 50" to the price check, with the margin from the backtest's
 -- walk-forward (90 days, research/results/ask3.json; the push scale it fitted, 1.20 ± 0.44, leaves 1 as it is).
@@ -271,6 +277,21 @@ CREATE TABLE IF NOT EXISTS paper_picks (
     updated_at      timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS paper_picks_game_start ON paper_picks (game_start);
+-- How a bet goes in (ask 6). Before Dec 14 every bet took the ask: price was the taker's fill and cost added the
+-- fee. Since then a bet (is_pick) is a resting buy at the best bid, cancelled at the start: price and cost are that
+-- bid (makers pay no fee), and the bet only counts if it filled. Watches stay priced at the taker's cost.
+ALTER TABLE paper_picks ADD COLUMN IF NOT EXISTS entry text;               -- 'ask' (took it) or 'bid' (rested)
+ALTER TABLE paper_picks ADD COLUMN IF NOT EXISTS bid double precision;     -- the best bid when logged
+ALTER TABLE paper_picks ADD COLUMN IF NOT EXISTS taker_cost double precision;  -- what taking would cost: fill + fee
+ALTER TABLE paper_picks ADD COLUMN IF NOT EXISTS bid_touched boolean;      -- the price traded at or below the bid
+                                                                           --   after logging, before the start
+ALTER TABLE paper_picks ADD COLUMN IF NOT EXISTS bid_through boolean;      -- ... and a tick below it (stricter)
+ALTER TABLE paper_picks ADD COLUMN IF NOT EXISTS filled boolean;           -- the bet happened: 'ask' always; 'bid'
+                                                                           --   when bid_touched (as the shadow log)
+ALTER TABLE paper_picks ADD COLUMN IF NOT EXISTS clv_taker_pts double precision;  -- 100 x (close - taker_cost)
+UPDATE paper_picks SET entry = 'ask', taker_cost = cost, filled = true,
+                       clv_taker_pts = coalesce(clv_taker_pts, clv_pts)
+WHERE entry IS NULL;
 
 -- The shadow log (sbmodel/grading.py, ask 5): every side the card shows with an edge (our chance above the cost
 -- at the live push size), at every run, whatever the bet rule, with what a taker pays for the full stake and the
@@ -315,6 +336,13 @@ CREATE TABLE IF NOT EXISTS card_shadow (
     UNIQUE (token_id, run_at)
 );
 CREATE INDEX IF NOT EXISTS card_shadow_game_start ON card_shadow (game_start);
+-- What the paper switches need (ask 6, dash.switches), from Dec 14: the fades' push on the side at full weight (in
+-- log-odds, summed like s_raw; below zero, the fades hold the side), and the card with only the 20 best-rated tails.
+ALTER TABLE card_shadow ADD COLUMN IF NOT EXISTS fade_s double precision;
+ALTER TABLE card_shadow ADD COLUMN IF NOT EXISTS fades_hold boolean;
+ALTER TABLE card_shadow ADD COLUMN IF NOT EXISTS s_raw_top20 double precision;
+ALTER TABLE card_shadow ADD COLUMN IF NOT EXISTS p_top20 double precision;
+ALTER TABLE card_shadow ADD COLUMN IF NOT EXISTS edge_top20 double precision;  -- 100 x (p_top20 - cost)
 
 -- One review per 100 graded picks: that block's results out of sample, and what they support changing.
 CREATE TABLE IF NOT EXISTS pick_reviews (
@@ -489,20 +517,29 @@ ORDER BY game_start, event_title, question, outcome;
 --   fill      what our full stake (max_bet_pct of the bankroll) pays, from the side's CLOB order book
 --             (sbmodel.dashboard.fill_check): the average price over the levels it takes. Before the book is read,
 --             the best ask.
---   cost      the fill plus the taker fee, fee_rate × fill × (1 − fill); edge = model − cost.
+--   cost      the fill plus the taker fee, fee_rate × fill × (1 − fill); edge = model − cost. The bet rule and the
+--             stake are worked out at this taker's cost even though bets now rest at the bid (dash.card), so a bet
+--             is the same side the replay chose, and its stake errs small.
 --   Kelly     (p_kelly − cost) / (1 − cost), where p_kelly is our chance at kelly_push_scale (model_params, 0.5)
 --             instead of push_scale: on the replay's bets, the edges push_scale 1 predicted were 1 to 2.5 points
 --             above the CLV the bets got after the fee, and the ones at 0.5 matched it (ask 5). The bet rule
 --             still uses push_scale until the shadow log (card_shadow) can set the margin from live data.
 --   eligible  the bet rule: the whole stake fills with its worst price within max_fill_gap_pts of the midpoint, and
 --             our chance beats the cost by min_edge_pts or more (model_params, 2 points). A side whose book wasn't
---             read isn't bet.
+--             read isn't bet. The paper switches (ask 6), each off until the shadow log backs it (dash.switches):
+--             skip_spreads leaves spread markets out, fade_veto skips a side the fades hold, and max_tail_rank
+--             counts only the tails ranked that high or better in the push.
+--   switches  measured on every side, whichever are on: fade_s, the fades' push on the side at full weight, summed
+--             like s_raw (below zero, the fades hold the side: fades_hold); and p_top20 / edge_top20, the model with
+--             only the 20 best-rated tails (lighter tails and fades as they are). The shadow log keeps them.
 --   points    shown, not the rule: 1 per 0.75 points of edge (at most 5), +1 for 3 or more full tails on this side
---             and +2 for 5 or more, +1 if fades hold the other side, −2 if a top-20 tail holds the other side;
---             kept within 0 to 10. Strength is the whole points (at least 1); confidence is points × 10.
+--             and +2 for 5 or more, +1 if fades hold the other side (at full weight), −2 if a top-20 tail holds the
+--             other side; kept within 0 to 10. Strength is the whole points (at least 1); confidence is points × 10.
 --   max_price the worst average price that still leaves min_edge_pts of edge after the fee.
 -- Wallets that copy each other aren't merged (the backtest found that merging them changed nothing).
-CREATE VIEW dash.best_bets AS
+-- dash.sides_scored is every side the wallets hold, edge or not (the shadow log also keeps the sides only the top-20
+-- model gives an edge); dash.best_bets is the sides with an edge, which the card shows.
+CREATE VIEW dash.sides_scored AS
 WITH prm AS (
     SELECT coalesce(max(value) FILTER (WHERE key = 'push_scale'), 1) AS push_scale,
            coalesce(max(value) FILTER (WHERE key = 'min_edge_pts'), 2) AS min_edge_pts,
@@ -511,7 +548,10 @@ WITH prm AS (
            coalesce(max(value) FILTER (WHERE key = 'kelly_push_scale'),
                     max(value) FILTER (WHERE key = 'push_scale'), 1) AS kelly_push_scale,
            coalesce(max(value) FILTER (WHERE key = 'bankroll'), 10000)
-             * coalesce(max(value) FILTER (WHERE key = 'max_bet_pct'), 0.01) AS full_stake
+             * coalesce(max(value) FILTER (WHERE key = 'max_bet_pct'), 0.01) AS full_stake,
+           coalesce(max(value) FILTER (WHERE key = 'skip_spreads'), 0) AS skip_spreads,
+           coalesce(max(value) FILTER (WHERE key = 'fade_veto'), 0) AS fade_veto,
+           coalesce(max(value) FILTER (WHERE key = 'max_tail_rank'), 0) AS max_tail_rank
     FROM model_params
 ),
 book AS (
@@ -528,21 +568,32 @@ pos AS (
     WHERE p.game_start_ts > now() AND p.game_start_ts < now() + interval '36 hours'
 ),
 pushed AS (
-    SELECT pos.*,
-           sign(rating)
-             * greatest(0, abs(rating) - greatest(0, sign(rating) * 100 * (own_price - avg_price)))
-             * CASE role WHEN 'fade' THEN (SELECT fade_weight FROM prm) WHEN 'light_tail' THEN 0.5 ELSE 1 END
-             * least(3, coalesce(stake / nullif(median_stake, 0), 1)) AS push
-    FROM pos
+    -- full_push is a wallet's push before its role's weight; push is what counts on the card.
+    SELECT x.*,
+           x.full_push * CASE x.role WHEN 'fade' THEN (SELECT fade_weight FROM prm) WHEN 'light_tail' THEN 0.5
+                                     ELSE 1 END AS push,
+           NOT (x.role = 'tail' AND (SELECT max_tail_rank FROM prm) > 0
+                AND x.role_rank > (SELECT max_tail_rank FROM prm)) AS counts,
+           NOT (x.role = 'tail' AND x.role_rank > 20) AS counts_top20
+    FROM (SELECT pos.*,
+                 sign(rating)
+                   * greatest(0, abs(rating) - greatest(0, sign(rating) * 100 * (own_price - avg_price)))
+                   * least(3, coalesce(stake / nullif(median_stake, 0), 1)) AS full_push
+          FROM pos) x
 ),
 per_wallet AS (
     SELECT c.token_id, w.wallet, min(w.role) AS role, min(w.role_rank) AS role_rank,
            min(w.name) || CASE WHEN min(w.role) = 'light_tail' THEN ' (lighter)' ELSE '' END AS name,
+           bool_and(w.counts) AS counts, bool_and(w.counts_top20) AS counts_top20,
            greatest(-0.15, least(0.15, coalesce(sum(CASE WHEN w.token_id = c.token_id THEN w.push ELSE -w.push END), 0)
                                        / 100 / (c.mid * (1 - c.mid)))) AS s,
+           greatest(-0.15, least(0.15, coalesce(sum(CASE WHEN w.token_id = c.token_id THEN w.full_push
+                                                         ELSE -w.full_push END), 0)
+                                       / 100 / (c.mid * (1 - c.mid)))) AS s_full,
            bool_or(w.token_id = c.token_id) AS here,
            coalesce(sum(w.push) FILTER (WHERE w.token_id = c.token_id), 0) AS push_here,
-           coalesce(sum(w.push) FILTER (WHERE w.token_id <> c.token_id), 0) AS push_there
+           coalesce(sum(w.push) FILTER (WHERE w.token_id <> c.token_id), 0) AS push_there,
+           coalesce(sum(w.full_push) FILTER (WHERE w.token_id <> c.token_id), 0) AS full_push_there
     FROM book c
     JOIN pushed w ON w.condition_id = c.condition_id
     GROUP BY c.token_id, c.mid, w.wallet
@@ -550,10 +601,13 @@ per_wallet AS (
 side AS (
     SELECT c.token_id, c.condition_id, c.outcome, c.mid, c.bid, c.ask, c.book_at, c.fill_price, c.fill_worst,
            c.fill_usd,
-           greatest(-0.35, least(0.35, (SELECT push_scale FROM prm) * coalesce(sum(pw.s), 0))) AS s,
-           coalesce(sum(pw.s), 0) AS s_raw,
+           greatest(-0.35, least(0.35, (SELECT push_scale FROM prm)
+                                       * coalesce(sum(pw.s) FILTER (WHERE pw.counts), 0))) AS s,
+           coalesce(sum(pw.s) FILTER (WHERE pw.counts), 0) AS s_raw,
+           coalesce(sum(pw.s) FILTER (WHERE pw.counts_top20), 0) AS s_raw_top20,
+           coalesce(sum(pw.s_full) FILTER (WHERE pw.role = 'fade'), 0) AS fade_s,
            count(*) FILTER (WHERE pw.role = 'tail' AND pw.push_here > 0) AS tails_for,
-           count(*) FILTER (WHERE pw.role = 'fade' AND pw.push_there < 0) AS fades_other_side,
+           count(*) FILTER (WHERE pw.role = 'fade' AND pw.full_push_there < 0) AS fades_other_side,
            coalesce(bool_or(pw.role = 'tail' AND pw.push_there > 0 AND pw.role_rank <= 20), false) AS sharp_against,
            string_agg(pw.name, ', ' ORDER BY pw.s DESC, pw.name) FILTER (WHERE pw.s > 0) AS backed_by,
            string_agg(pw.name, ', ' ORDER BY pw.s, pw.name) FILTER (WHERE pw.s < 0) AS against
@@ -573,6 +627,8 @@ model AS (
            1 / (1 + exp(-(ln(side.mid / (1 - side.mid)) + side.s))) AS p_model,
            1 / (1 + exp(-(ln(side.mid / (1 - side.mid))
                          + greatest(-0.35, least(0.35, (SELECT kelly_push_scale FROM prm) * side.s_raw))))) AS p_kelly,
+           1 / (1 + exp(-(ln(side.mid / (1 - side.mid))
+                         + greatest(-0.35, least(0.35, (SELECT push_scale FROM prm) * side.s_raw_top20))))) AS p_top20,
            coalesce(side.fill_price, side.ask)
              + g.fee_rate * coalesce(side.fill_price, side.ask) * (1 - coalesce(side.fill_price, side.ask)) AS cost
     FROM side JOIN game g USING (condition_id)
@@ -584,13 +640,14 @@ scored AS (
                + CASE WHEN fades_other_side > 0 THEN 1 ELSE 0 END
                - CASE WHEN sharp_against THEN 2 ELSE 0 END)) AS points
     FROM model
-    WHERE p_model > cost
 ),
 final AS (
     SELECT scored.*, prm.min_edge_pts, prm.max_fill_gap_pts, prm.push_scale, prm.kelly_push_scale,
            p_model - prm.min_edge_pts / 100 AS target,
            coalesce(fill_usd >= prm.full_stake - 0.01 AND fill_worst - mid <= prm.max_fill_gap_pts / 100 + 1e-9,
-                    false) AS fill_ok
+                    false) AS fill_ok,
+           NOT (prm.skip_spreads > 0 AND market_type = 'spreads') AND NOT (prm.fade_veto > 0 AND fade_s < 0)
+               AS switches_ok
     FROM scored CROSS JOIN prm
 )
 SELECT game_start, sport, event_title, question, market_type, line, outcome, token_id, condition_id,
@@ -608,22 +665,30 @@ SELECT game_start, sport, event_title, question, market_type, line, outcome, tok
        tails_for::int AS tails_for, fades_other_side::int AS fades_other_side, sharp_against,
        coalesce(backed_by, '') AS backed_by, coalesce(against, '') AS against,
        round(p_model::numeric, 4)::float8 AS p_model, round(cost::numeric, 4)::float8 AS cost,
-       (fill_ok AND 100 * (p_model - cost) >= min_edge_pts) AS eligible,
+       (fill_ok AND 100 * (p_model - cost) >= min_edge_pts AND switches_ok) AS eligible,
        min_edge_pts::float8 AS min_edge_pts, round(s::numeric, 4)::float8 AS shift,
        round(kelly::numeric, 5)::float8 AS kelly, 'price check'::text AS rule, game_key, game_start_ts,
        round(ask::numeric, 3)::float8 AS best_ask, round(fill_worst::numeric, 3)::float8 AS fill_worst,
        round(fill_usd::numeric, 2)::float8 AS fill_usd, fill_ok, max_fill_gap_pts::float8 AS max_fill_gap_pts,
        round(bid::numeric, 3)::float8 AS best_bid, round(fill::numeric, 4)::float8 AS fill, fee_rate::float8 AS fee_rate,
        round(s_raw::numeric, 4)::float8 AS s_raw, push_scale::float8 AS push_scale,
-       kelly_push_scale::float8 AS kelly_push_scale, round(p_kelly::numeric, 4)::float8 AS p_kelly
-FROM final
-ORDER BY (fill_ok AND 100 * (p_model - cost) >= min_edge_pts) DESC, p_model - cost DESC, token_id;
+       kelly_push_scale::float8 AS kelly_push_scale, round(p_kelly::numeric, 4)::float8 AS p_kelly,
+       p_model > cost AS has_edge,
+       round(fade_s::numeric, 4)::float8 AS fade_s, fade_s < 0 AS fades_hold,
+       round(s_raw_top20::numeric, 4)::float8 AS s_raw_top20, round(p_top20::numeric, 4)::float8 AS p_top20,
+       round((100 * (p_top20 - cost))::numeric, 2)::float8 AS edge_top20
+FROM final;
+
+CREATE VIEW dash.best_bets AS
+SELECT * FROM dash.sides_scored WHERE has_edge
+ORDER BY eligible DESC, edge_pts DESC, kelly DESC, token_id;
 
 -- Go-live (ask 6): the card stays on paper until golive_picks (200) or more picks are graded, their average CLV
 -- at our real entry prices (the ask plus the fee) is clearly above zero (the low end of its 95% interval), and
 -- calibration holds: the picks won about as often as our chances said, overall and in each band with 30 or more
 -- picks (within two standard errors). Live means the card's stakes become recommendations, placed by hand. It
--- pauses by itself while CLV over the latest pause_picks (100) graded picks is below zero.
+-- pauses by itself while CLV over the latest pause_picks (100) graded picks is below zero. A pick counts once it
+-- happened: a resting bid that never filled is no bet (since Dec 14, ask 6), and CLV is at the price paid.
 CREATE VIEW dash.golive AS
 WITH prm AS (
     SELECT coalesce(max(value) FILTER (WHERE key = 'golive_picks'), 200) AS need,
@@ -632,7 +697,7 @@ WITH prm AS (
 ),
 g AS (
     SELECT p.*, row_number() OVER (ORDER BY game_start DESC, token_id) AS rk
-    FROM paper_picks p WHERE is_pick AND graded_at IS NOT NULL
+    FROM paper_picks p WHERE is_pick AND graded_at IS NOT NULL AND coalesce(filled, true)
 ),
 t AS (
     SELECT count(*) AS n, avg(clv_pts) AS clv, stddev_samp(clv_pts) / sqrt(nullif(count(*), 0)) AS clv_se,
@@ -670,6 +735,9 @@ SELECT CASE WHEN NOT (n >= need AND clv_ok AND cal_ok) THEN 'paper'
        (SELECT count(*) FROM paper_picks WHERE is_pick)::int AS bets_logged,
        (SELECT count(*) FROM paper_picks)::int AS sides_logged,
        (SELECT count(*) FROM paper_picks WHERE graded_at IS NULL AND game_start < now())::int AS awaiting,
+       (SELECT count(*) FROM paper_picks WHERE is_pick AND entry = 'bid' AND graded_at IS NOT NULL)::int AS bids_graded,
+       (SELECT count(*) FROM paper_picks WHERE is_pick AND entry = 'bid' AND graded_at IS NOT NULL AND filled)::int
+           AS bids_filled,
        CASE WHEN NOT (n >= need AND clv_ok AND cal_ok)
             THEN 'Paper: ' || n || ' of ' || need::int || ' graded picks'
                  || CASE WHEN clv IS NULL THEN ''
@@ -689,6 +757,8 @@ FROM v;
 --             then all bets on one game together at most 1%, cut pro rata when several share a game (bets already
 --             logged on it count); then at most 3% a day (Toronto time; today's logged bets count), the biggest
 --             Kelly first. A side already logged as a bet keeps its logged stake. Nothing while paused.
+--   entry     how a bet goes in (resting_bids, ask 6): 'bid', a resting buy for the stake at the best bid (bid),
+--             cancelled at the start if it hasn't filled; or 'ask', taking the ask up to max_price.
 --   status    bet logged / bet (meets the rule, logged at the next snapshot) / watch (an edge, below the rule)
 CREATE VIEW dash.card AS
 WITH prm AS (
@@ -696,7 +766,8 @@ WITH prm AS (
            max(value) FILTER (WHERE key = 'kelly_fraction') AS kf,
            max(value) FILTER (WHERE key = 'max_bet_pct') AS max_bet,
            max(value) FILTER (WHERE key = 'max_game_pct') AS max_game,
-           max(value) FILTER (WHERE key = 'max_day_pct') AS max_day
+           max(value) FILTER (WHERE key = 'max_day_pct') AS max_day,
+           coalesce(max(value) FILTER (WHERE key = 'resting_bids'), 0) AS resting_bids
     FROM model_params
 ),
 st AS (SELECT mode, reason FROM dash.golive),
@@ -734,6 +805,7 @@ SELECT d.game_start, d.game_start_ts, d.sport, d.event_title, d.question, d.mark
              ELSE round(greatest(0, least(d.want2, prm.max_day * prm.bankroll - td.staked - d.day_before)))
         END)::float8 AS stake,
        CASE WHEN d.logged_bet THEN 'bet logged' WHEN d.eligible THEN 'bet' ELSE 'watch' END AS status,
+       d.best_bid AS bid, CASE WHEN prm.resting_bids > 0 THEN 'bid' ELSE 'ask' END AS entry,
        st.mode, st.reason AS mode_reason,
        d.tails_for, d.fades_other_side, d.sharp_against, d.backed_by, d.against,
        to_char(d.logged_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS logged_at, d.logged_price,
@@ -745,11 +817,13 @@ SELECT d.game_start, d.game_start_ts, d.sport, d.event_title, d.question, d.mark
 FROM d CROSS JOIN prm CROSS JOIN st CROSS JOIN today td
 ORDER BY d.eligible DESC, d.edge_pts DESC, d.kelly DESC, d.token_id;
 
--- Grading (ask 5): bets (picks that met the bet rule) and every side logged with an edge. CLV is at our real
--- entry price: the closing price less the ask and the fee. Units: one unit on every graded pick.
+-- Grading (ask 5): bets (picks that met the bet rule and happened: a resting bid that never filled is left out)
+-- and every side logged with an edge. CLV is at our real entry price: the closing price less what we paid (the
+-- bid for a resting buy; before Dec 14, the ask and the fee). Units: one unit on every graded pick.
 CREATE VIEW dash.grading AS
 WITH x AS (
-    SELECT 1 AS ord, 'Bets (met the bet rule)' AS scope, p.* FROM paper_picks p WHERE is_pick
+    SELECT 1 AS ord, 'Bets (met the bet rule)' AS scope, p.* FROM paper_picks p
+    WHERE is_pick AND coalesce(filled, true)
     UNION ALL
     SELECT 2, 'Every side logged with an edge', p.* FROM paper_picks p
 )
@@ -772,7 +846,7 @@ FROM x GROUP BY ord, scope ORDER BY ord;
 
 -- Results when each outside view agreed with our side, disagreed, or had none (every graded side).
 CREATE VIEW dash.grading_splits AS
-WITH g AS (SELECT * FROM paper_picks WHERE graded_at IS NOT NULL),
+WITH g AS (SELECT * FROM paper_picks WHERE graded_at IS NOT NULL AND coalesce(filled, true)),
 f AS (
     SELECT 1 AS ord, 'Sigorum' AS factor, coalesce(sigorum_view, 'none') AS view, g.* FROM g
     UNION ALL SELECT 2, 'Proven winners ($500k+ lifetime)', coalesce(proven_view, 'none'), g.* FROM g
@@ -848,11 +922,66 @@ SELECT to_char(game_start AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS g
        sigorum ->> 'side' AS sigorum_side, (sigorum ->> 'published')::boolean AS sigorum_published,
        sigorum ->> 'url' AS sigorum_url, sigorum_view,
        (proven ->> 'for_usd')::float8 AS proven_for_usd, (proven ->> 'against_usd')::float8 AS proven_against_usd,
-       proven_view, close_price, clv_pts, payout, round((100 * roi)::numeric, 1)::float8 AS roi_pct, pnl
+       proven_view, close_price, clv_pts, payout, round((100 * roi)::numeric, 1)::float8 AS roi_pct, pnl,
+       entry, bid, round(taker_cost::numeric, 4)::float8 AS taker_cost, filled, bid_through, clv_taker_pts
 FROM paper_picks
 WHERE game_start > now() - interval '14 days'
 ORDER BY paper_picks.game_start DESC, paper_picks.event_title, paper_picks.token_id
 LIMIT 300;
+
+-- Resting bids against taking the ask (ask 6), on the paper log's bets: how often the bid filled (the price
+-- traded down to it before the start, and the stricter test, a tick below it), what the filled ones got at the bid
+-- with no fee, and what taking the ask would have got on every bet, filled or not.
+CREATE VIEW dash.resting_bids AS
+SELECT entry, count(*)::int AS bets, count(*) FILTER (WHERE graded_at IS NOT NULL)::int AS graded,
+       count(*) FILTER (WHERE graded_at IS NOT NULL AND filled)::int AS filled,
+       round((100 * avg(filled::int) FILTER (WHERE graded_at IS NOT NULL))::numeric, 1)::float8 AS fill_pct,
+       round((100 * avg(bid_through::int) FILTER (WHERE graded_at IS NOT NULL))::numeric, 1)::float8
+           AS fill_strict_pct,
+       round((avg(clv_pts) FILTER (WHERE graded_at IS NOT NULL AND filled))::numeric, 2)::float8 AS clv_filled,
+       round((avg(clv_taker_pts) FILTER (WHERE graded_at IS NOT NULL AND filled))::numeric, 2)::float8
+           AS clv_taker_same_bets,
+       round((avg(clv_taker_pts) FILTER (WHERE graded_at IS NOT NULL))::numeric, 2)::float8 AS clv_taker_all,
+       round((100 * avg(roi) FILTER (WHERE graded_at IS NOT NULL AND filled))::numeric, 1)::float8 AS roi_filled_pct,
+       round((100 * avg(payout / nullif(taker_cost, 0) - 1) FILTER (WHERE graded_at IS NOT NULL))::numeric, 1)::float8
+           AS roi_taker_all_pct,
+       round((sum(pnl) FILTER (WHERE graded_at IS NOT NULL))::numeric)::float8 AS pnl
+FROM paper_picks WHERE is_pick GROUP BY entry ORDER BY entry DESC;
+
+-- The paper switches (ask 6) on live data, to decide each one from: the shadow log's graded sides since the
+-- switches were measured (Dec 14), each variant's bets at the first run its rule held (as the paper log logs a
+-- bet), and what they got taking the ask (fill plus fee) or resting at the bid (no fee; where the price traded
+-- down to it). The replay found spreads about 1.9 points a side worse than the rest after the fee; if 'Live rule:
+-- spreads only' is still near 'No spreads' in two weeks, spreads stay. Turn a switch on in model_params once its
+-- row beats 'Live rule' by more than the noise (two standard errors) at the go-live review, not before.
+CREATE VIEW dash.switches AS
+WITH s AS (SELECT * FROM card_shadow WHERE fades_hold IS NOT NULL AND graded_at IS NOT NULL),
+v(ord, variant) AS (VALUES (1, 'Live rule'), (2, 'No spreads'), (3, 'Fade veto'), (4, 'Top 20 tails'),
+                           (5, 'No spreads + fade veto'), (6, 'All three'), (7, 'Live rule: spreads only')),
+hit AS (
+    SELECT v.ord, v.variant, CASE WHEN v.ord IN (4, 6) THEN s.edge_top20 ELSE s.edge_pts END AS v_edge, s.*
+    FROM v JOIN s ON s.fill_ok AND CASE v.ord
+        WHEN 1 THEN s.edge_pts >= s.min_edge_pts
+        WHEN 2 THEN s.edge_pts >= s.min_edge_pts AND s.market_type <> 'spreads'
+        WHEN 3 THEN s.edge_pts >= s.min_edge_pts AND NOT s.fades_hold
+        WHEN 4 THEN s.edge_top20 >= s.min_edge_pts
+        WHEN 5 THEN s.edge_pts >= s.min_edge_pts AND s.market_type <> 'spreads' AND NOT s.fades_hold
+        WHEN 6 THEN s.edge_top20 >= s.min_edge_pts AND s.market_type <> 'spreads' AND NOT s.fades_hold
+        ELSE s.edge_pts >= s.min_edge_pts AND s.market_type = 'spreads' END
+),
+first_run AS (SELECT DISTINCT ON (ord, token_id) * FROM hit ORDER BY ord, token_id, run_at)
+SELECT ord, variant, count(*)::int AS sides,
+       round(avg(v_edge)::numeric, 2)::float8 AS edge_pts,
+       round(avg(clv_taker_pts)::numeric, 2)::float8 AS clv_taker,
+       round((stddev_samp(clv_taker_pts) / sqrt(count(*)))::numeric, 2)::float8 AS clv_taker_se,
+       round((100 * avg(payout / cost - 1))::numeric, 1)::float8 AS roi_taker_pct,
+       round((100 * avg(bid_filled::int))::numeric, 1)::float8 AS bid_fill_pct,
+       round((avg(clv_bid_pts) FILTER (WHERE bid_filled))::numeric, 2)::float8 AS clv_bid_filled,
+       round((100 * avg(payout / bid - 1) FILTER (WHERE bid_filled AND bid > 0))::numeric, 1)::float8 AS roi_bid_pct,
+       round((100 * avg(payout))::numeric, 1)::float8 AS won_pct,
+       round((100 * avg(p_model))::numeric, 1)::float8 AS model_pct,
+       to_char(min(run_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS since
+FROM first_run GROUP BY ord, variant ORDER BY ord;
 
 -- The reviews every 100 graded picks, newest first.
 CREATE VIEW dash.reviews AS

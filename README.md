@@ -6,10 +6,14 @@ price we could still get 10 minutes after their entry, and scores each wallet ev
 
 ## What runs each night (`python -m sbmodel nightly`)
 
-1. **discover**: wallets from the sports leaderboards (month and all-time by P&L, month by volume,
-   week by P&L) plus every wallet that made a $1,000+ trade in the 40 biggest settled games of the last
-   14 days. The second source is how losing wallets get in; the leaderboard only shows winners.
+1. **discover**: wallets from the sports leaderboards (month and all-time by P&L, 1,000 each; month by
+   volume, 300; week by P&L, 500) plus every wallet that made a $1,000+ trade in the 40 biggest settled games
+   of the last 14 days. The second source is how losing wallets get in; the leaderboard only shows winners.
+   The profit boards turn up the most tails (17% of the ranked wallets from the all-time board, 11% from the
+   month and week boards, 4% from big games), so the month and week boards were deepened on Dec 14.
 2. **sync**: each wallet's trades since the last run (`/v2/activity`, 90 days back on first sync).
+   Wallets already read go first, stalest first; first reads come after, the likeliest tails first (a recent
+   profit board, then lifetime profit), and wait while the database is near its limit (`DB_STOP_NEW_MB`).
    Only trades on sports *games* are kept (Gamma market has a game start time). A wallet with more
    than 25,000 trades in a run (counting every market, not just sports) is synced as `heavy`: its
    positions name the sports games it bet, and only those games' trades are read. A wallet with more
@@ -35,7 +39,12 @@ price we could still get 10 minutes after their entry, and scores each wallet ev
    `market_maker`, `high_frequency`, `flipper`, `wash`; informational: `in_play`, `heavy`.
    Role: `tail` (lagged CLV above the 95% luck range, 1.96 standard errors), `fade` (below it and
    losing money), `neutral`, `thin` (< 50 bets with CLV) or `excluded`.
-6. Pushes the source leaderboard to the Google Sheet if `GOOGLE_SERVICE_ACCOUNT_JSON` and `SHEET_ID`
+6. **cleanup**: wallets that add nothing leave, archived first (`sbmodel/cleanup.py`): bots and hedgers,
+   settled neutral wallets (150+ bets with CLV and lagged CLV within one standard error of zero, unless they
+   made $500k+ lifetime), and, off the profit boards, quiet wallets. A night that would remove more than 5% of
+   the wallets removes nothing and leaves it for a manual `cleanup` run. Discovery leaves bots out for good,
+   settled neutral wallets for 60 days and quiet ones for 30.
+7. Pushes the source leaderboard to the Google Sheet if `GOOGLE_SERVICE_ACCOUNT_JSON` and `SHEET_ID`
    are set.
 
 Each wallet also gets a rating in each sport it bets (its overall rating moved toward its record in that
@@ -54,10 +63,29 @@ in the replay, the edges at push 1 ran 1 to 2.5 points above the CLV the bets go
 0.5 matched it (`research/ask5.py`). The settings are in the `model_params` table; the walk-forward backtest that
 set them is in `research/` (see `research/README.md`).
 
+**How a bet goes in** (`resting_bids`, on since Dec 14): a resting buy for the stake at the best bid when the bet
+is logged, cancelled at the start. Makers pay no fee, so the replay found it worth about 2% of ROI over taking
+the ask. It counts as filled if the price traded down to the bid before the start; one that never filled is
+no bet (no CLV, ROI or P&L, and the go-live gate leaves it out). The bet rule and the stake are still worked
+out at the taker's cost, so a bet is the same side the replay chose. `dash.resting_bids` compares the two ways
+in: the fill rate (and a stricter test, a tick below the bid), CLV at the bid, and what taking the ask would
+have got on the same bets. Set `resting_bids` to 0 to take the ask again.
+
+**Paper switches** (each 0, off, until live data backs it): `skip_spreads` leaves spread markets out of the bet
+rule, `fade_veto` skips a side the fades hold, and `max_tail_rank` (20) counts only the best-rated tails. Every
+side is measured for them whatever they are set to (`dash.sides_scored`: `fades_hold`, `edge_top20`), the shadow
+log keeps those measures, and `dash.switches` compares each switch and their mixes against the live rule on the
+same graded sides. Turn one on only when its row beats the live rule by more than two standard errors.
+
 The shadow log (`card_shadow`) keeps every side the card shows with an edge at every run, bet or not, with the
 taker's price for the whole stake and the bid a resting buy would join; it is graded like the paper log, plus
 whether that resting buy would have filled. `dash.shadow_margins` shows what each margin (0 to 3 points) would
 have got, taking the stake or resting at the bid, so the margin can be set from live data.
+
+The fast trigger (`supabase/functions/tail-watch`, set up by `sbmodel/fastwatch.sql`) runs every minute from
+pg_cron: it reads the tails' newest trades and paper-bets a market the first time one buys a side of it before
+the game. Since Dec 14 that bet is a resting buy at the best bid (`entry` 'bid'): taking the ask lost about a
+point a bet after the fee. `fast_report` shows its results.
 
 The order-book recorder (`supabase/functions/book-recorder`, set up by `sbmodel/books.sql`) saves the top 5
 levels of every watched side's order book each minute until its game starts, and every trade in those markets,

@@ -19,11 +19,14 @@ BANKROLL = _env("BANKROLL", 10_000.0, float)
 UNIT = _env("UNIT", 100.0, float)
 
 # Discovery
+# Ranked wallets found on these boards turn out tails 2 to 4 times as often as the ones found in big games (Dec 14:
+# 17% of the all-time board's, 11% of the month's and week's, 4% from big games), so the recent boards go deeper
+# since settled neutral wallets started leaving (sbmodel/cleanup.py) to make the room.
 LEADERBOARD_BOARDS = [  # (time_period, sort_by, how many wallets)
-    ("month", "PNL", _env("LB_MONTH_PNL", 500, int)),
+    ("month", "PNL", _env("LB_MONTH_PNL", 1000, int)),
     ("all", "PNL", _env("LB_ALL_PNL", 1000, int)),
     ("month", "VOLUME", _env("LB_MONTH_VOLUME", 300, int)),
-    ("week", "PNL", _env("LB_WEEK_PNL", 200, int)),
+    ("week", "PNL", _env("LB_WEEK_PNL", 500, int)),
 ]
 # Wallet lists kept in the repo, one CSV per source (wallets/<source>.csv: address, then name); each wallet is
 # added with discovered_via "list:<source>".

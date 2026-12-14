@@ -13,7 +13,8 @@
   apispec     the Data API's own list of parameters and fields for the endpoints we use
   sheetrows   print the Sources tab rows (what the Sheets push writes), one JSON list per line
   prune       drop what scoring never uses (props, markets nobody picked) and give the space back
-  cleanup     remove bots, hedgers and wallets with too little activity (see sbmodel/cleanup.py)
+  cleanup     remove bots, hedgers, settled neutral wallets and wallets with too little activity (the nightly
+              does it too, up to a cap; see sbmodel/cleanup.py)
   export      every tracked wallet with its status and record, as CSV lines starting "CSV|"
   grade       grade the paper log: closing prices, CLV, results; a review every 100 graded picks
   auto        what the schedule runs: the nightly if it's due, otherwise pregame (see AUTO_NIGHTLY_HOURS)
@@ -110,6 +111,16 @@ def main(argv=None):
         log.info("price histories: %d", picks.fetch_prices(conn, client, limit=args.limit, deadline=deadline + 1800))
     if cmds & {"score", "nightly"}:
         log.info("roles: %s", scoring.score_all(conn))
+    if "nightly" in cmds:
+        # Wallets that add nothing leave each night, archived first, so new ones have room: bots and hedgers,
+        # settled neutral wallets, and quiet ones off the profit boards (sbmodel/cleanup.py). A night that would
+        # take more than NIGHTLY_MAX_SHARE of them leaves it for a manual cleanup run.
+        from .cleanup import NIGHTLY_MAX_SHARE, remove_wallets
+        try:
+            log.info("wallets removed: %s", remove_wallets(conn, max_share=NIGHTLY_MAX_SHARE, tidy=False))
+        except Exception:  # the archive upload failed, so nothing was deleted; tomorrow's run tries again
+            conn.rollback()
+            log.exception("wallet cleanup skipped this run")
     sources = None
     if cmds & {"score", "nightly", "pregame", "grade"}:
         from .grading import Sources

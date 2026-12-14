@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from . import config
-from .cleanup import QUIET_BLOCK_DAYS
+from .cleanup import NEUTRAL_BLOCK_DAYS, QUIET_BLOCK_DAYS
 from .client import PolymarketClient
 
 log = logging.getLogger(__name__)
@@ -29,12 +29,14 @@ def _add(conn, wallet: str, name: str | None, x: str | None, via: str) -> None:
 
 
 def _add_many(conn, rows: list[tuple], via: str) -> None:
-    """Upsert wallets, leaving out the ones cleanup removed: bots and hedgers for good, quiet wallets for a while."""
+    """Upsert wallets, leaving out the ones cleanup removed: bots and hedgers for good, quiet and settled neutral
+    wallets for a while."""
     if rows:
         gone = {r["wallet"] for r in conn.execute(
             """SELECT wallet FROM removed_wallets WHERE wallet = ANY(%s)
-               AND (reason LIKE 'bot%%' OR removed_at > now() - make_interval(days => %s))""",
-            ([w.lower() for w, _, _ in rows], QUIET_BLOCK_DAYS))}
+               AND (reason LIKE 'bot%%' OR removed_at > now() - make_interval(days => %s)
+                    OR (reason LIKE 'neutral%%' AND removed_at > now() - make_interval(days => %s)))""",
+            ([w.lower() for w, _, _ in rows], QUIET_BLOCK_DAYS, NEUTRAL_BLOCK_DAYS))}
         rows = [r for r in rows if r[0].lower() not in gone]
     if rows:
         with conn.cursor() as cur:
