@@ -644,11 +644,13 @@ def test_best_bets_follow_the_plan(conn):
     assert grading.log_shadow(conn) == 2
     assert conn.execute("SELECT count(*) AS n FROM card_shadow").fetchone()["n"] == 5
 
-    # With fades at the live weight, 0, the fade on the Kings no longer pushes the Jets.
+    # With fades at the live weight, 0, the fade on the Kings no longer pushes the Jets, but it still holds the
+    # other side (counted at full weight: the confidence points and the fade veto read it).
     conn.execute("UPDATE model_params SET value = 0 WHERE key = 'fade_weight'")
     j0 = conn.execute("SELECT * FROM dash.best_bets WHERE token_id = 'tA'").fetchone()
     assert j0["shift"] == pytest.approx(0.15 + 0.005 / 0.25, abs=1e-4)
-    assert j0["backed_by"] == "one, three" and j0["fades_other_side"] == 0 and j0["eligible"]
+    assert j0["backed_by"] == "one, three" and j0["fades_other_side"] == 1 and j0["eligible"]
+    assert j0["fade_s"] > 0 and not j0["fades_hold"]
 
 
 def test_books_mirror_the_second_outcome():
@@ -825,6 +827,78 @@ def test_cleanup_removes_bots_hedgers_and_idle_wallets(conn):
     conn.commit()
     left = {r["wallet"] for r in conn.execute("SELECT wallet FROM sources")}
     assert "0xmm" not in left and "0xthin" in left
+
+
+def test_cleanup_removes_settled_neutral_wallets(conn):
+    from sbmodel import cleanup, discover
+
+    def wallet(w, role, n_clv, lag, se, lb_pnl=None, via="trades:big-games"):
+        conn.execute("INSERT INTO sources (wallet, discovered_via, last_synced_ts, lb_pnl) VALUES (%s, ARRAY[%s], 5, %s)",
+                     (w, via, lb_pnl))
+        conn.execute("""INSERT INTO scores (wallet, day, n_picks, n_settled, n_clv, wins, losses, pushes, staked,
+                                            pnl, flags, eligible, role, lag_clv, lag_clv_se)
+                        VALUES (%s, current_date, 1, 1, %s, 0, 0, 0, 0, 0, '{}', false, %s, %s, %s)""",
+                     (w, n_clv, role, lag, se))
+
+    wallet("0xsettled", "neutral", 200, 0.3, 0.5)
+    wallet("0xboard", "neutral", 200, -0.2, 0.5, 100_000, "lb:all:pnl")    # a profit board doesn't keep it
+    wallet("0xproven", "neutral", 200, 0.1, 0.5, 2_000_000, "lb:all:pnl")  # our proven winners stay
+    wallet("0xleaning", "neutral", 200, 0.8, 0.5)                          # more than a standard error from zero
+    wallet("0xyoung", "neutral", 120, 0.1, 0.9)                            # under 150 bets: could still move
+    wallet("0xtail", "tail", 200, 3.0, 0.5)
+    conn.commit()
+    out = cleanup.remove_wallets(conn, compact=False)
+    assert out["by_reason"] == {"neutral": 2} and out["removed"] == 2
+    assert {r["wallet"] for r in conn.execute("SELECT wallet FROM sources")} == {
+        "0xproven", "0xleaning", "0xyoung", "0xtail"}
+    reasons = {r["wallet"]: r for r in conn.execute("SELECT * FROM removed_wallets")}
+    assert reasons["0xsettled"]["reason"] == "neutral: no edge either way over 200 bets"
+    assert reasons["0xboard"]["lag_clv"] == pytest.approx(-0.2)
+    # Discovery leaves a settled neutral wallet out for 60 days, from the boards too; then it can come back.
+    conn.execute("UPDATE removed_wallets SET removed_at = now() - interval '45 days'")
+    discover._add(conn, "0xboard", None, None, "lb:all:pnl")
+    discover._add(conn, "0xsettled", None, None, "trades:big-games")
+    conn.commit()
+    assert not {"0xboard", "0xsettled"} & {r["wallet"] for r in conn.execute("SELECT wallet FROM sources")}
+    conn.execute("UPDATE removed_wallets SET removed_at = now() - interval '61 days'")
+    discover._add(conn, "0xsettled", None, None, "trades:big-games")
+    conn.commit()
+    assert "0xsettled" in {r["wallet"] for r in conn.execute("SELECT wallet FROM sources")}
+
+
+def test_nightly_cleanup_leaves_a_big_jump_for_a_look(conn):
+    from sbmodel import cleanup
+    for i in range(30):
+        conn.execute("INSERT INTO sources (wallet, active) VALUES (%s, false)", (f"0xbot{i}",))
+    for i in range(10):
+        conn.execute("INSERT INTO sources (wallet) VALUES (%s)", (f"0xok{i}",))
+    conn.commit()
+    out = cleanup.remove_wallets(conn, max_share=0.05, tidy=False)
+    assert out["removed"] == 0 and out["held"] == 30
+    assert conn.execute("SELECT count(*) AS n FROM sources").fetchone()["n"] == 40
+    assert conn.execute("SELECT count(*) AS n FROM removed_wallets").fetchone()["n"] == 0
+    out = cleanup.remove_wallets(conn, compact=False)  # a manual run has no cap
+    assert out["removed"] == 30 and out["left"] == 10
+
+
+def test_sync_reads_known_wallets_first_then_the_likeliest_tails(conn):
+    conn.execute("""INSERT INTO sources (wallet, discovered_via, lb_pnl, last_synced_ts, last_sync_at) VALUES
+                    ('0xbig', ARRAY['trades:big-games'], NULL, 0, NULL),
+                    ('0xrich', ARRAY['lb:all:pnl'], 2000000, 0, NULL),
+                    ('0xweek', ARRAY['lb:week:pnl'], NULL, 0, NULL),
+                    ('0xold', ARRAY['trades:big-games'], NULL, %s, now() - interval '1 hour'),
+                    ('0xolder', ARRAY['trades:big-games'], NULL, %s, now() - interval '2 hours')""",
+                 (NOW - 60, NOW - 60))
+    conn.commit()
+
+    def read_now():
+        return {r["wallet"] for r in conn.execute(
+            "SELECT wallet FROM sources WHERE last_sync_at > now() - interval '1 minute'")}
+
+    sync.sync_all(conn, FakeClient(), limit=3)
+    assert read_now() == {"0xolder", "0xold", "0xweek"}  # the scored ones first, then a recent profit board
+    sync.sync_all(conn, FakeClient(), limit=4)
+    assert read_now() == {"0xolder", "0xold", "0xweek", "0xrich"}  # then lifetime profit
 
 
 def test_export_lists_every_active_wallet(conn, capsys):

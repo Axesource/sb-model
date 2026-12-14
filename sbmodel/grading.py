@@ -10,8 +10,18 @@ logged it, then the last one before the game), injury reports dated after the wa
 standing, Sigorum's view of the game, and the money our own proven winners ($500k+ lifetime sports profit) have on
 each side. Each is reduced to agree / disagree / none with our side, so results can be split by it.
 
+How a bet goes in (ask 6, since Dec 14): a resting buy for the card's stake at the best bid when it was logged,
+cancelled at the start. Makers pay no fee, so its price and cost are that bid. It filled if the price traded down
+to the bid after it was placed and before the start (from Polymarket's price history, as the shadow log and the
+fast trigger test it; bid_through keeps the stricter test, a tick below the bid). One that never filled is no bet:
+it is graded so its close and result are kept, but it has no CLV, ROI or P&L and the go-live gate leaves it out.
+Before Dec 14 a bet took the ask: price was the taker's fill and cost added the fee. Watches (sides with an edge
+below the bet rule) are never bets and stay priced at the taker's cost. taker_cost and clv_taker_pts keep what
+taking the ask would have cost and got, for every bet, so the two ways in can be compared (dash.resting_bids).
+
 Grading (grade, nightly and in the pre-game runs): after the start, the last Polymarket price before it (the close)
-and CLV at our real entry price, the ask plus the taker fee; after the result, ROI and the paper P&L.
+and CLV at our real entry price (the bid for a resting buy; the ask plus the taker fee before Dec 14); after the
+result, ROI and the paper P&L.
 
 Review (review): every 100 graded picks, one row in pick_reviews with that block's results out of sample and what
 they would support changing. It changes nothing by itself: the push scale is fitted by the backtest's walk-forward,
@@ -62,12 +72,16 @@ class Sources:
 LOG_SQL = """
 INSERT INTO paper_picks (token_id, condition_id, logged_at, game_start, sport, event_title, question, market_type,
                          line, outcome, game_key, is_pick, mode, stake, price, cost, mid, p_model, edge_pts,
-                         confidence, max_price, shift, rule, backed_by, against, drivers, wallets_bet_at)
+                         confidence, max_price, shift, rule, backed_by, against, drivers, wallets_bet_at,
+                         entry, bid, taker_cost, filled)
 SELECT c.token_id, c.condition_id, now(), c.game_start_ts, c.sport, c.event_title, c.question, c.market_type,
-       c.line, c.outcome, c.game_key, c.eligible, g.mode, c.stake, c.price, c.cost, c.mid, c.p_model, c.edge_pts,
-       c.confidence, c.max_price, c.shift, c.rule, c.backed_by, c.against, d.drivers, d.bet_at
+       c.line, c.outcome, c.game_key, c.eligible, g.mode, c.stake,
+       CASE WHEN r.rest THEN c.bid ELSE c.price END, CASE WHEN r.rest THEN c.bid ELSE c.cost END,
+       c.mid, c.p_model, c.edge_pts, c.confidence, c.max_price, c.shift, c.rule, c.backed_by, c.against, d.drivers,
+       d.bet_at, CASE WHEN r.rest THEN 'bid' ELSE 'ask' END, c.bid, c.cost, CASE WHEN r.rest THEN NULL ELSE true END
 FROM dash.card c
 CROSS JOIN dash.golive g
+CROSS JOIN LATERAL (SELECT c.eligible AND c.entry = 'bid' AND coalesce(c.bid, 0) > 0 AS rest) r
 LEFT JOIN LATERAL (
     SELECT jsonb_agg(jsonb_build_object(
                'name', p.name, 'wallet', p.wallet, 'role', p.role, 'rating', p.rating,
@@ -86,7 +100,8 @@ ON CONFLICT (token_id) DO UPDATE SET
     price = EXCLUDED.price, cost = EXCLUDED.cost, mid = EXCLUDED.mid, p_model = EXCLUDED.p_model,
     edge_pts = EXCLUDED.edge_pts, confidence = EXCLUDED.confidence, max_price = EXCLUDED.max_price,
     shift = EXCLUDED.shift, rule = EXCLUDED.rule, backed_by = EXCLUDED.backed_by, against = EXCLUDED.against,
-    drivers = EXCLUDED.drivers, wallets_bet_at = EXCLUDED.wallets_bet_at, enriched_at = NULL, updated_at = now()
+    drivers = EXCLUDED.drivers, wallets_bet_at = EXCLUDED.wallets_bet_at, entry = EXCLUDED.entry, bid = EXCLUDED.bid,
+    taker_cost = EXCLUDED.taker_cost, filled = EXCLUDED.filled, enriched_at = NULL, updated_at = now()
 WHERE NOT paper_picks.is_pick AND EXCLUDED.is_pick AND paper_picks.graded_at IS NULL
 RETURNING token_id, (xmax = 0) AS inserted, is_pick
 """
@@ -110,19 +125,23 @@ def log_picks(conn, sources: Sources | None = None) -> dict:
 SHADOW_SQL = """
 INSERT INTO card_shadow (run_at, token_id, condition_id, game_start, sport, market_type, outcome, mid, bid, ask,
                          fill, fill_worst, fill_usd, fill_ok, fee_rate, cost, s_raw, push_scale, p_model,
-                         kelly_push_scale, p_kelly, edge_pts, min_edge_pts, eligible, tails_for)
+                         kelly_push_scale, p_kelly, edge_pts, min_edge_pts, eligible, tails_for,
+                         fade_s, fades_hold, s_raw_top20, p_top20, edge_top20)
 SELECT now(), b.token_id, b.condition_id, b.game_start_ts, b.sport, b.market_type, b.outcome, b.mid, b.best_bid,
        b.best_ask, b.fill, b.fill_worst, b.fill_usd, b.fill_ok, b.fee_rate, b.cost, b.s_raw, b.push_scale, b.p_model,
-       b.kelly_push_scale, b.p_kelly, b.edge_pts, b.min_edge_pts, b.eligible, b.tails_for
-FROM dash.best_bets b
-WHERE b.edge_pts >= 0 AND b.game_start_ts > now()
+       b.kelly_push_scale, b.p_kelly, b.edge_pts, b.min_edge_pts, b.eligible, b.tails_for,
+       b.fade_s, b.fades_hold, b.s_raw_top20, b.p_top20, b.edge_top20
+FROM dash.sides_scored b
+WHERE (b.edge_pts >= 0 OR b.edge_top20 >= 0) AND b.game_start_ts > now()
 ON CONFLICT (token_id, run_at) DO NOTHING
 """
 
 
 def log_shadow(conn) -> int:
     """The shadow log (ask 5): every side the card shows with an edge, at every run, whatever the bet rule, with
-    the taker's fill and the bid a resting buy would join. Nothing is staked; card_shadow in schema.sql."""
+    the taker's fill and the bid a resting buy would join, and what the paper switches need (ask 6): whether the
+    fades hold the side, and the model with only the 20 best-rated tails (sides only it gives an edge are kept
+    too). Nothing is staked; card_shadow in schema.sql."""
     try:
         n = conn.execute(SHADOW_SQL).rowcount
         conn.commit()
@@ -278,7 +297,7 @@ def grade(conn, client, sources: Sources | None = None) -> dict:
            WHERE pp.graded_at IS NULL AND pp.game_start < now() - interval '5 minutes'
            ORDER BY pp.game_start""").fetchall()
     conn.commit()
-    out = {"open": len(rows), "closes": 0, "results": 0, "graded": 0}
+    out = {"open": len(rows), "closes": 0, "results": 0, "graded": 0, "bids_filled": 0, "bids_missed": 0}
     if not rows:
         out["reviews"] = review(conn)
         return out
@@ -290,40 +309,21 @@ def grade(conn, client, sources: Sources | None = None) -> dict:
         except Exception as e:
             log.warning("refreshing results: %s", e)
             conn.rollback()
-    payouts = {r["token_id"]: r["payout"] for r in conn.execute(
-        """SELECT t.token_id, m.payouts[t.outcome_index + 1] AS payout FROM tokens t
-           JOIN markets m ON m.condition_id = t.condition_id
-           WHERE t.token_id = ANY(%s) AND m.closed AND m.payouts IS NOT NULL""",
-        ([r["token_id"] for r in rows],))}
-    conn.commit()
+    payouts = _payouts(conn, [r["token_id"] for r in rows])
     for r in rows:
-        close = r["close_price"]
-        if close is None:
-            try:
-                close = close_price(client, r["token_id"], r["game_start"])
-                if close is None:  # nothing traded on our side late: the other side's close, mirrored
-                    other = conn.execute("SELECT token_id FROM tokens WHERE condition_id = %s AND token_id <> %s",
-                                         (r["condition_id"], r["token_id"])).fetchall()
-                    conn.commit()
-                    if len(other) == 1:
-                        c2 = close_price(client, other[0]["token_id"], r["game_start"])
-                        close = round(1 - c2, 4) if c2 is not None else None
-            except Exception as e:
-                log.warning("close for %s: %s", r["token_id"], e)
-                conn.rollback()
-            if close is not None:
-                out["closes"] += 1
         payout = payouts.get(r["token_id"])
         if payout is not None:
             out["results"] += 1
-        cost = float(r["cost"])
-        upd = {"close_price": close,
-               "clv_pts": round(100 * (close - cost), 3) if close is not None else None,
-               "clv_price_pts": round(100 * (close - float(r["price"])), 3) if close is not None else None,
-               "payout": payout,
-               "roi": round(payout / cost - 1, 5) if payout is not None else None}
-        upd["pnl"] = round(float(r["stake"] or 0) * upd["roi"], 2) if upd["roi"] is not None else None
-        done = close is not None and payout is not None
+        if r["entry"] == "bid":
+            upd = _grade_bid(conn, client, r, payout)
+            if r["close_price"] is None and upd["close_price"] is not None:
+                out["closes"] += 1
+                out["bids_filled" if upd["filled"] else "bids_missed"] += 1
+        else:
+            upd = _grade_taker(conn, client, r, payout)
+            if r["close_price"] is None and upd["close_price"] is not None:
+                out["closes"] += 1
+        done = upd["close_price"] is not None and payout is not None
         if done and sources is not None and not (r["sigorum"] or {}).get("published"):
             # Sigorum may have published its pick after our last look: its page still shows it after the game.
             try:
@@ -342,6 +342,71 @@ def grade(conn, client, sources: Sources | None = None) -> dict:
         out["graded"] += done
     out["reviews"] = review(conn)
     return out
+
+
+def _grade_taker(conn, client, r: dict, payout) -> dict:
+    """A bet that took the ask (before Dec 14), or a watch: graded at its cost, the ask plus the taker fee."""
+    close = r["close_price"]
+    if close is None:
+        try:
+            close = close_price(client, r["token_id"], r["game_start"])
+            if close is None:  # nothing traded on our side late: the other side's close, mirrored
+                other = conn.execute("SELECT token_id FROM tokens WHERE condition_id = %s AND token_id <> %s",
+                                     (r["condition_id"], r["token_id"])).fetchall()
+                conn.commit()
+                if len(other) == 1:
+                    c2 = close_price(client, other[0]["token_id"], r["game_start"])
+                    close = round(1 - c2, 4) if c2 is not None else None
+        except Exception as e:
+            log.warning("close for %s: %s", r["token_id"], e)
+            conn.rollback()
+    cost = float(r["cost"])
+    upd = {"close_price": close,
+           "clv_pts": round(100 * (close - cost), 3) if close is not None else None,
+           "clv_price_pts": round(100 * (close - float(r["price"])), 3) if close is not None else None,
+           "payout": payout,
+           "roi": round(payout / cost - 1, 5) if payout is not None else None}
+    upd["clv_taker_pts"] = upd["clv_pts"]
+    upd["pnl"] = round(float(r["stake"] or 0) * upd["roi"], 2) if upd["roi"] is not None else None
+    return upd
+
+
+def tick(price: float) -> float:
+    """Polymarket's price step: a cent, or a tenth of one below 4c and above 96c."""
+    return 0.001 if price < 0.04 or price > 0.96 else 0.01
+
+
+def _grade_bid(conn, client, r: dict, payout) -> dict:
+    """A resting buy at the bid (see the module doc): did it fill before the start, the close, then the result. The
+    fill and the close come from one read of the side's prices, from when the bid went in to the start."""
+    close, touched, through = r["close_price"], r["bid_touched"], r["bid_through"]
+    bid = float(r["bid"])
+    if close is None:
+        end = int(r["game_start"].timestamp())
+        placed = int(r["logged_at"].timestamp())
+        try:
+            pts = _side_history(conn, client, r["token_id"], r["condition_id"], placed - 60, end)
+        except Exception as e:
+            log.warning("prices for %s: %s", r["token_id"], e)
+            conn.rollback()
+            pts = []
+        close = _close_of(pts, end)
+        if close is not None:
+            touched = bool(bid_filled(pts, placed, end, bid))
+            through = bool(bid_filled(pts, placed, end, bid - tick(bid)))
+    filled = bool(touched) if close is not None else None
+    taker = r["taker_cost"]
+    upd = {"close_price": close, "bid_touched": touched, "bid_through": through, "filled": filled,
+           "clv_taker_pts": round(100 * (close - float(taker)), 3) if close is not None and taker is not None else None,
+           "clv_pts": round(100 * (close - bid), 3) if filled else None,
+           "clv_price_pts": round(100 * (close - bid), 3) if filled else None,
+           "payout": payout,
+           "roi": round(payout / bid - 1, 5) if filled and payout is not None else None}
+    if filled:
+        upd["pnl"] = round(float(r["stake"] or 0) * upd["roi"], 2) if upd["roi"] is not None else None
+    else:
+        upd["pnl"] = 0.0 if filled is False else None  # never filled: no bet, nothing won or lost
+    return upd
 
 
 def bid_filled(points: list[tuple[int, float]], since: int, gs: int, bid: float | None) -> bool | None:
@@ -523,7 +588,8 @@ def splits(rows: list[dict]) -> dict:
 
 def review(conn) -> int:
     rows = conn.execute(
-        """SELECT * FROM paper_picks WHERE is_pick AND graded_at IS NOT NULL ORDER BY game_start, token_id""").fetchall()
+        """SELECT * FROM paper_picks WHERE is_pick AND graded_at IS NOT NULL AND coalesce(filled, true)
+           ORDER BY game_start, token_id""").fetchall()
     done = {r["block"] for r in conn.execute("SELECT block FROM pick_reviews")}
     scale = conn.execute("SELECT value FROM model_params WHERE key = 'push_scale'").fetchone()
     conn.commit()

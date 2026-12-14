@@ -13,9 +13,11 @@
   apispec     the Data API's own list of parameters and fields for the endpoints we use
   sheetrows   print the Sources tab rows (what the Sheets push writes), one JSON list per line
   prune       drop what scoring never uses (props, markets nobody picked) and give the space back
-  cleanup     remove bots, hedgers and wallets with too little activity (see sbmodel/cleanup.py)
+  cleanup     remove bots, hedgers, settled neutral wallets and wallets with too little activity (the nightly
+              does it too, up to a cap; see sbmodel/cleanup.py)
   export      every tracked wallet with its status and record, as CSV lines starting "CSV|"
   grade       grade the paper log: closing prices, CLV, results; a review every 100 graded picks
+  auto        what the schedule runs: the nightly if it's due, otherwise pregame (see AUTO_NIGHTLY_HOURS)
   pregame     a light run before games: sync the tails and fades, refresh and log the card, take each logged
               game's last sportsbook line, injuries and Sigorum view, and grade what has started
   probe       look at ESPN and Sigorum page layouts (no database)
@@ -35,11 +37,14 @@ from .client import PolymarketClient
 log = logging.getLogger("sbmodel")
 
 
+AUTO_NIGHTLY_HOURS = (8, 22)  # UTC hours when a scheduled run may start the nightly
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="sbmodel")
     ap.add_argument("commands", nargs="+", choices=["init-db", "discover", "sync", "picks", "score", "nightly", "report",
                                         "validate", "dbstats", "inspect", "apispec", "sheetrows", "prune", "dash",
-                                        "cleanup", "export", "probe", "grade", "pregame"])
+                                        "cleanup", "export", "probe", "grade", "pregame", "auto"])
     ap.add_argument("--limit", type=int, default=None, help="max wallets / tokens this run")
     ap.add_argument("--skip-discover", action="store_true")
     ap.add_argument("--no-compact", action="store_true",
@@ -59,6 +64,13 @@ def main(argv=None):
     started = time.time()
     deadline = started + config.RUN_BUDGET_MINUTES * 60
     cmds = set(args.commands)
+    if "auto" in cmds:
+        # GitHub's schedule fires each slot hours late (13 to 19 hours on Dec 11-12), so a scheduled run works out
+        # what's due when it starts instead of trusting which slot fired: the nightly if none finished in 20 hours
+        # and US games have settled (8:00 to 22:00 UTC), or in 30 hours at any hour; otherwise a pre-game run.
+        due = db.nightly_due(conn, time.gmtime().tm_hour, AUTO_NIGHTLY_HOURS)
+        cmds = (cmds - {"auto"}) | ({"nightly"} if due else {"pregame"})
+        log.info("auto: %s", "nightly" if due else "pre-game run")
     if args.if_stale and "nightly" in cmds:
         last = db.recent_nightly(conn)
         if last is not None:
@@ -99,6 +111,16 @@ def main(argv=None):
         log.info("price histories: %d", picks.fetch_prices(conn, client, limit=args.limit, deadline=deadline + 1800))
     if cmds & {"score", "nightly"}:
         log.info("roles: %s", scoring.score_all(conn))
+    if "nightly" in cmds:
+        # Wallets that add nothing leave each night, archived first, so new ones have room: bots and hedgers,
+        # settled neutral wallets, and quiet ones off the profit boards (sbmodel/cleanup.py). A night that would
+        # take more than NIGHTLY_MAX_SHARE of them leaves it for a manual cleanup run.
+        from .cleanup import NIGHTLY_MAX_SHARE, remove_wallets
+        try:
+            log.info("wallets removed: %s", remove_wallets(conn, max_share=NIGHTLY_MAX_SHARE, tidy=False))
+        except Exception:  # the archive upload failed, so nothing was deleted; tomorrow's run tries again
+            conn.rollback()
+            log.exception("wallet cleanup skipped this run")
     sources = None
     if cmds & {"score", "nightly", "pregame", "grade"}:
         from .grading import Sources
@@ -143,6 +165,8 @@ def main(argv=None):
         # The run rewrote many rows; free the old versions for reuse now, while nothing holds them (autovacuum during
         # the run can't), so tomorrow's rows fill that space instead of growing the database.
         vacuum(conn)
+        from .prune import rebuild_bloated_indexes
+        log.info("indexes rebuilt (MB freed): %s", rebuild_bloated_indexes(conn))
     if cmds & {"report", "nightly"}:
         conv = lambda v: float(v) if hasattr(v, "is_finite") else v  # noqa: E731
         for key, val in scoring.summary(conn).items():

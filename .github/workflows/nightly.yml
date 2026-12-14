@@ -1,14 +1,15 @@
 name: nightly
 
 on:
-  # GitHub's scheduler is busiest on the hour and can fire hours late or skip a slot (Dec 10's 10:00 UTC
-  # nightly fired at 03:00 the next day; Dec 11's never did), so the slots sit off the hour and the
-  # nightly has two backups that run only if no nightly has finished in the last 12 hours.
+  # GitHub's scheduler fires these slots, but hours late (13 to 19 hours on Dec 11-12), so every scheduled run is
+  # "auto": when it starts it runs the nightly if none finished in the last 20 hours (between 8:00 and 22:00 UTC,
+  # after US games settle; at any hour past 30 hours), otherwise a pre-game run. Whenever a slot fires, it does
+  # what's due then.
   schedule:
-    - cron: "17 10 * * *"    # 10:17 UTC (5:17 AM Toronto), after US night games settle: the nightly
-    - cron: "47 11 * * *"    # backup nightly slots (--if-stale)
+    # On time: 5:17, 6:47 and 8:17 AM, then about 11 AM, 4 PM, 6:30 PM and 8:30 PM Toronto.
+    - cron: "17 10 * * *"
+    - cron: "47 11 * * *"
     - cron: "17 13 * * *"
-    # Pre-game runs (light): about 11 AM, 4 PM, 6:30 PM and 8:30 PM Toronto, before the day's games
     - cron: "7 16 * * *"
     - cron: "7 21 * * *"
     - cron: "37 23 * * *"
@@ -52,7 +53,7 @@ jobs:
       - run: pip install -r requirements.txt
       - name: run
         env:
-          CMD: ${{ github.event.inputs.command || (github.event.schedule == '17 10 * * *' && 'nightly') || ((github.event.schedule == '47 11 * * *' || github.event.schedule == '17 13 * * *') && 'nightly --if-stale') || 'pregame' }}
+          CMD: ${{ github.event.inputs.command || 'auto' }}
           LIMIT: ${{ github.event.inputs.limit }}
           ARGS: ${{ github.event.inputs.args }}
         # CMD may list several commands, e.g. "picks score report"

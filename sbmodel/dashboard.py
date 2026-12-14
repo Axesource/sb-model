@@ -138,13 +138,15 @@ def fill(asks: list[dict], stake_usd: float) -> tuple[float | None, float | None
 
 
 def fill_check(conn, client) -> dict:
-    """Ask 3's fill check, for each side dash.best_bets shows with an edge at the best ask: read the side's CLOB
-    order book and buy the card's full stake from it (the most it bets on one side: max_bet_pct of the bankroll).
-    The card then prices the side at the average fill plus the fee, and bets it only if the whole stake fills
-    with its worst price within max_fill_gap_pts of the midpoint."""
+    """Ask 3's fill check, for each side dash.best_bets shows with an edge at the best ask (and each side only the
+    top-20 paper switch gives one, so the shadow log can grade it the same way): read the side's CLOB order book
+    and buy the card's full stake from it (the most it bets on one side: max_bet_pct of the bankroll). The card
+    then prices the side at the average fill plus the fee, and bets it only if the whole stake fills with its
+    worst price within max_fill_gap_pts of the midpoint."""
     prm = {r["key"]: r["value"] for r in conn.execute("SELECT key, value FROM model_params")}
     stake = prm.get("bankroll", 10_000.0) * prm.get("max_bet_pct", 0.01)
-    tokens = [r["token_id"] for r in conn.execute("SELECT DISTINCT token_id FROM dash.best_bets")]
+    tokens = [r["token_id"] for r in conn.execute(
+        "SELECT DISTINCT token_id FROM dash.sides_scored WHERE has_edge OR edge_top20 > 0")]
     conn.commit()
     if not tokens:
         return {"checked": 0}

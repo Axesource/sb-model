@@ -217,8 +217,14 @@ def test_paper_log_facts_and_grading(conn):
                                 "San Antonio Spurs (16-8, 2nd in Southwest Division)")
     assert p["sigorum"]["side"] == "Spurs" and p["sigorum"]["sharp_pct"] == 64 and p["sigorum_view"] == "agree"
     assert p["proven_view"] == "none" and p["proven"]["for_usd"] == 0
+    # The bet rests a buy at the best bid (0.50), cancelled at the start: makers pay no fee, so the bid is its price
+    # and cost. Taking the ask would have cost the fill plus the fee.
+    taker = 0.5 + 0.05 * 0.25
+    assert p["entry"] == "bid" and p["price"] == p["cost"] == p["bid"] == 0.5 and p["filled"] is None
+    assert p["taker_cost"] == pytest.approx(taker, abs=1e-4)
     card = conn.execute("SELECT * FROM dash.card WHERE token_id = 'sA'").fetchone()
     assert card["status"] == "bet logged" and card["line_before_view"] == "agree" and card["sigorum_view"] == "agree"
+    assert card["entry"] == "bid" and card["bid"] == 0.5
 
     # Before the game: the last look takes the book's line again.
     assert grading.snapshot(conn, src) == 1
@@ -226,9 +232,10 @@ def test_paper_log_facts_and_grading(conn):
     assert p["book"]["last"]["p"] == p["book"]["at_pick"]["p"] and p["line_after_view"] == "none"
     assert "before the game" in p["line_text"]
 
-    # After the game: the close from Polymarket's price history and the result from the market.
-    conn.execute("UPDATE paper_picks SET game_start = date_trunc('second', now()) - interval '3 hours'"
-                 " WHERE token_id = 'sA'")
+    # After the game: whether the bid filled and the close, from Polymarket's price history, and the result from
+    # the market. The bid went in 5 hours before the start.
+    conn.execute("UPDATE paper_picks SET game_start = date_trunc('second', now()) - interval '3 hours',"
+                 " logged_at = date_trunc('second', now()) - interval '8 hours' WHERE token_id = 'sA'")
     conn.execute("""INSERT INTO markets (condition_id, question, event_title, sport, market_type, game_start, closed,
                                          payouts) VALUES ('cS', 'Spurs vs. Celtics', 'Spurs vs. Celtics', 'nba',
                                          'moneyline', now() - interval '3 hours', true, '{1,0}')""")
@@ -239,18 +246,25 @@ def test_paper_log_facts_and_grading(conn):
 
     class Prices(FakeClient):
         def price_history(self, token_id, start, end, bucket):
-            assert token_id == "sA" and end == gs + 1
-            return [{"timestamp": gs - 3600, "price": 0.55}, {"timestamp": gs - 120, "price": 0.57},
-                    {"timestamp": gs + 600, "price": 0.80}]
+            assert token_id == "sA" and end == gs + 1 and start == gs - 5 * 3600 - 60
+            # The price came back to the bid once (0.50, not a tick below it), then rose to 0.57 by the start.
+            return [{"timestamp": gs - 4 * 3600, "price": 0.50}, {"timestamp": gs - 3600, "price": 0.55},
+                    {"timestamp": gs - 120, "price": 0.57}, {"timestamp": gs + 600, "price": 0.80}]
 
     res = grading.grade(conn, Prices(), src)
-    assert res["graded"] == 1 and res["reviews"] == 0
+    assert res["graded"] == 1 and res["reviews"] == 0 and res["bids_filled"] == 1 and res["bids_missed"] == 0
     p = conn.execute("SELECT * FROM paper_picks WHERE token_id = 'sA'").fetchone()
-    cost = 0.5 + 0.05 * 0.25
-    assert p["close_price"] == 0.57 and p["clv_pts"] == pytest.approx(100 * (0.57 - cost), abs=1e-3)
+    assert p["filled"] and p["bid_touched"] and p["bid_through"] is False
+    # CLV and ROI at the bid, no fee; what taking the ask would have got is kept beside it.
+    assert p["close_price"] == 0.57 and p["clv_pts"] == pytest.approx(7.0, abs=1e-3)
     assert p["clv_price_pts"] == pytest.approx(7.0, abs=1e-3) and p["payout"] == 1
-    assert p["roi"] == pytest.approx(1 / cost - 1, abs=1e-5) and p["pnl"] == pytest.approx(100 * (1 / cost - 1), abs=0.01)
+    assert p["clv_taker_pts"] == pytest.approx(100 * (0.57 - taker), abs=1e-3)
+    assert p["roi"] == pytest.approx(1.0, abs=1e-5) and p["pnl"] == pytest.approx(100.0, abs=0.01)
     assert p["graded_at"] is not None
+    rb = {r["entry"]: r for r in conn.execute("SELECT * FROM dash.resting_bids").fetchall()}
+    assert rb["bid"]["graded"] == 1 and rb["bid"]["fill_pct"] == 100 and rb["bid"]["fill_strict_pct"] == 0
+    assert rb["bid"]["clv_filled"] == 7.0 and rb["bid"]["clv_taker_all"] == pytest.approx(100 * (0.57 - taker), abs=0.01)
+    assert rb["bid"]["roi_filled_pct"] == 100 and rb["bid"]["pnl"] == 100
     g = {r["scope"]: r for r in conn.execute("SELECT * FROM dash.grading").fetchall()}
     assert g["Bets (met the bet rule)"]["graded"] == 1 and g["Bets (met the bet rule)"]["won_pct"] == 100
     splits = {(r["factor"], r["view"]): r["n"] for r in conn.execute("SELECT * FROM dash.grading_splits")}
@@ -258,10 +272,168 @@ def test_paper_log_facts_and_grading(conn):
     assert conn.execute("SELECT * FROM dash.calibration").fetchone()["n"] == 1
     log_row = conn.execute("SELECT * FROM dash.paper_log").fetchone()
     assert log_row["state"] == "graded" and log_row["injury_news"] == "Boston Celtics: Jaylen Brown Out"
+    assert log_row["entry"] == "bid" and log_row["filled"] and log_row["bid"] == 0.5
     golive = conn.execute("SELECT * FROM dash.golive").fetchone()
     assert golive["mode"] == "paper" and golive["graded"] == 1 and golive["reason"].startswith("Paper: 1 of 200")
+    assert golive["bids_graded"] == 1 and golive["bids_filled"] == 1
     # Nothing left to grade.
     assert grading.grade(conn, Prices(), src)["open"] == 0
+
+
+def _settle_spurs(conn, hours_before=5):
+    """The Spurs game started 3 hours ago and the Spurs won; the bet went in hours_before the start."""
+    conn.execute("UPDATE paper_picks SET game_start = date_trunc('second', now()) - interval '3 hours',"
+                 " logged_at = date_trunc('second', now()) - interval '3 hours' - make_interval(hours => %s)",
+                 (hours_before,))
+    conn.execute("""INSERT INTO markets (condition_id, question, event_title, sport, market_type, game_start, closed,
+                                         payouts) VALUES ('cS', 'Spurs vs. Celtics', 'Spurs vs. Celtics', 'nba',
+                                         'moneyline', now() - interval '3 hours', true, '{1,0}')""")
+    conn.execute("INSERT INTO tokens (token_id, condition_id, outcome_index, outcome) VALUES"
+                 " ('sA', 'cS', 0, 'Spurs'), ('sB', 'cS', 1, 'Celtics')")
+    conn.commit()
+    return int(conn.execute("SELECT extract(epoch FROM game_start)::bigint AS t FROM paper_picks").fetchone()["t"])
+
+
+def test_a_bid_that_never_filled_is_no_bet(conn):
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    _spurs_game(conn, now + timedelta(hours=10), now - timedelta(hours=3))
+    assert grading.log_picks(conn)["new_picks"] == 1
+    gs = _settle_spurs(conn)
+
+    class Prices(FakeClient):
+        def price_history(self, token_id, start, end, bucket):  # never back down to the bid (0.50)
+            return [{"timestamp": gs - 4 * 3600, "price": 0.51}, {"timestamp": gs - 120, "price": 0.57},
+                    {"timestamp": gs + 600, "price": 0.80}]
+
+    res = grading.grade(conn, Prices())
+    assert res["graded"] == 1 and res["bids_filled"] == 0 and res["bids_missed"] == 1
+    p = conn.execute("SELECT * FROM paper_picks WHERE token_id = 'sA'").fetchone()
+    # Graded, so its close and result are kept, but it never happened: no CLV, ROI or P&L at the bid.
+    assert p["filled"] is False and p["bid_touched"] is False and p["close_price"] == 0.57 and p["payout"] == 1
+    assert p["clv_pts"] is None and p["roi"] is None and p["pnl"] == 0
+    assert p["clv_taker_pts"] == pytest.approx(100 * (0.57 - 0.5125), abs=1e-3)
+    # The gate and the bets' grading leave it out; the resting-bid view counts it as a miss.
+    g = conn.execute("SELECT * FROM dash.golive").fetchone()
+    assert g["graded"] == 0 and g["bids_graded"] == 1 and g["bids_filled"] == 0
+    scopes = {r["scope"]: r for r in conn.execute("SELECT * FROM dash.grading").fetchall()}
+    assert "Bets (met the bet rule)" not in scopes and scopes["Every side logged with an edge"]["graded"] == 1
+    rb = conn.execute("SELECT * FROM dash.resting_bids").fetchone()
+    assert rb["entry"] == "bid" and rb["graded"] == 1 and rb["filled"] == 0 and rb["fill_pct"] == 0
+    assert rb["clv_filled"] is None and rb["clv_taker_all"] == pytest.approx(5.75, abs=0.01)
+    assert grading.review(conn) == 0  # reviews count bets that happened
+
+
+def test_resting_bids_off_takes_the_ask(conn):
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    _spurs_game(conn, now + timedelta(hours=10), now - timedelta(hours=3))
+    conn.execute("UPDATE model_params SET value = 0 WHERE key = 'resting_bids'")
+    conn.commit()
+    assert conn.execute("SELECT entry FROM dash.card WHERE token_id = 'sA'").fetchone()["entry"] == "ask"
+    assert grading.log_picks(conn)["new_picks"] == 1
+    p = conn.execute("SELECT * FROM paper_picks WHERE token_id = 'sA'").fetchone()
+    assert p["entry"] == "ask" and p["price"] == 0.5 and p["cost"] == pytest.approx(0.5125, abs=1e-4)
+    assert p["filled"] is True and p["taker_cost"] == p["cost"]
+    gs = _settle_spurs(conn)
+
+    class Prices(FakeClient):
+        def price_history(self, token_id, start, end, bucket):
+            return [{"timestamp": gs - 3600, "price": 0.55}, {"timestamp": gs - 120, "price": 0.57}]
+
+    assert grading.grade(conn, Prices())["graded"] == 1
+    p = conn.execute("SELECT * FROM paper_picks WHERE token_id = 'sA'").fetchone()
+    assert p["clv_pts"] == pytest.approx(100 * (0.57 - 0.5125), abs=1e-3) == p["clv_taker_pts"]
+    assert p["pnl"] == pytest.approx(100 * (1 / 0.5125 - 1), abs=0.01)
+
+
+def test_paper_switches_are_measured_on_every_side(conn):
+    """The paper switches (ask 6): the fades' push at full weight and the model with only the 20 best tails are
+    measured on every side and kept in the shadow log; each switch, when on, changes what the bet rule bets."""
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    start, bet_at = now + timedelta(hours=10), now - timedelta(hours=3)
+    game = {"game_start_ts": start, "game_start": start.strftime("%Y-%m-%dT%H:%M:%SZ"), "sport": "nba",
+            "event_title": "Spurs vs. Celtics", "last_buy_at": bet_at.isoformat()}
+    ml = dict(game, question="Spurs vs. Celtics", condition_id="cS")
+    sp = dict(game, question="Spread: Spurs (-1.5)", condition_id="cP", market_type="spreads", line=-1.5)
+    _card_positions(conn, [
+        # The Spurs: a top-20 tail at its usual stake and a tail ranked 30th at three times it, and a fade.
+        dict(ml, outcome="Spurs", token_id="sA", wallet="w1", name="top", role="tail", rating=1.0, stake=100,
+             median_stake=100, avg_price=0.50, role_rank=5),
+        dict(ml, outcome="Spurs", token_id="sA", wallet="w2", name="deep", role="tail", rating=3.0, stake=300,
+             median_stake=100, avg_price=0.50, role_rank=30),
+        dict(ml, outcome="Spurs", token_id="sA", wallet="f1", name="fade", role="fade", rating=-2.0, stake=100,
+             median_stake=100, avg_price=0.50, role_rank=1),
+        # The spread: one top-20 tail at three times its stake.
+        dict(sp, outcome="Spurs", token_id="pA", wallet="w3", name="spread", role="tail", rating=3.0, stake=300,
+             median_stake=100, avg_price=0.50, role_rank=7)])
+    for token, cond in (("sA", "cS"), ("sB", "cS"), ("pA", "cP"), ("pB", "cP")):
+        conn.execute("INSERT INTO dash.sides_snap (token_id, condition_id, outcome, price, price_at, bid, ask,"
+                     " volume_24h, book_at, fill_price, fill_worst, fill_usd, fill_at)"
+                     " VALUES (%s, %s, 'x', 0.50, now(), 0.50, 0.50, 5000, now(), 0.50, 0.50, 100, now())",
+                     (token, cond))
+    conn.commit()
+
+    def sides():
+        return {r["token_id"]: r for r in conn.execute("SELECT * FROM dash.sides_scored").fetchall()}
+
+    s = sides()
+    lg = lambda x: 1 / (1 + math.exp(-x))  # noqa
+    # Every side is scored, edge or not; the card shows the ones with an edge.
+    assert set(s) == {"sA", "sB", "pA", "pB"} and not s["sB"]["has_edge"]
+    # The Spurs: both tails count (0.04 + 0.15 in log-odds); the fade counts 0 in the model but holds the side.
+    assert s["sA"]["p_model"] == pytest.approx(lg(0.19), abs=1e-4) and s["sA"]["eligible"]
+    assert s["sA"]["fades_hold"] and s["sA"]["fade_s"] == pytest.approx(-0.08, abs=1e-4)
+    assert not s["sB"]["fades_hold"] and s["sB"]["fades_other_side"] == 1
+    # With only the top-20 tails, the Spurs have no edge (0.04 in log-odds is under the fee).
+    assert s["sA"]["s_raw_top20"] == pytest.approx(0.04, abs=1e-4)
+    assert s["sA"]["edge_top20"] == pytest.approx(100 * (lg(0.04) - 0.5125), abs=0.01) and s["sA"]["edge_top20"] < 0
+    assert s["pA"]["eligible"] and s["pA"]["edge_top20"] == s["pA"]["edge_pts"]
+    assert {r["token_id"] for r in conn.execute("SELECT token_id FROM dash.best_bets")} == {"sA", "pA"}
+
+    # Each switch, on.
+    def eligible_with(key, value):
+        conn.execute("UPDATE model_params SET value = %s WHERE key = %s", (value, key))
+        conn.commit()
+        out = {t for t, r in sides().items() if r["eligible"]}
+        conn.execute("UPDATE model_params SET value = 0 WHERE key = %s", (key,))
+        conn.commit()
+        return out
+
+    assert eligible_with("skip_spreads", 1) == {"sA"}
+    assert eligible_with("fade_veto", 1) == {"pA"}
+    assert eligible_with("max_tail_rank", 20) == {"pA"}
+    assert {t for t, r in sides().items() if r["eligible"]} == {"sA", "pA"}
+
+    # The shadow log keeps the measures; graded, dash.switches compares the rules on the same sides.
+    assert grading.log_shadow(conn) == 2
+    rows = {r["token_id"]: r for r in conn.execute("SELECT * FROM card_shadow").fetchall()}
+    assert rows["sA"]["fades_hold"] and rows["sA"]["edge_top20"] < 0 and rows["pA"]["fades_hold"] is False
+    conn.execute("UPDATE card_shadow SET game_start = date_trunc('second', now()) - interval '3 hours'")
+    conn.execute("UPDATE card_shadow SET run_at = game_start - interval '2 hours'")
+    conn.execute("""INSERT INTO markets (condition_id, question, game_start, closed, payouts) VALUES
+                    ('cS', 'Spurs vs. Celtics', now() - interval '3 hours', true, '{1,0}'),
+                    ('cP', 'Spread: Spurs (-1.5)', now() - interval '3 hours', true, '{0,1}')""")
+    conn.execute("INSERT INTO tokens (token_id, condition_id, outcome_index, outcome) VALUES ('sA', 'cS', 0, 'Spurs'),"
+                 " ('sB', 'cS', 1, 'Celtics'), ('pA', 'cP', 0, 'Spurs'), ('pB', 'cP', 1, 'Celtics')")
+    conn.commit()
+    gs = int(conn.execute("SELECT extract(epoch FROM max(game_start))::bigint AS t FROM card_shadow").fetchone()["t"])
+
+    class Prices(FakeClient):
+        def gamma_markets(self, ids):
+            return []
+
+        def price_history(self, token_id, start, end, bucket):
+            pts = {"sA": [(gs - 3000, 0.49), (gs - 60, 0.56)], "pA": [(gs - 3000, 0.52), (gs - 60, 0.53)]}
+            return [{"timestamp": t, "price": p} for t, p in pts.get(token_id, []) if start <= t < end]
+
+    assert grading.grade_shadow(conn, Prices())["graded"] == 2
+    sw = {r["variant"]: r for r in conn.execute("SELECT * FROM dash.switches").fetchall()}
+    assert {v: r["sides"] for v, r in sw.items()} == {
+        "Live rule": 2, "No spreads": 1, "Fade veto": 1, "Top 20 tails": 1, "Live rule: spreads only": 1}
+    assert sw["No spreads"]["won_pct"] == 100 and sw["Fade veto"]["won_pct"] == 0
+    assert sw["No spreads"]["clv_taker"] == pytest.approx(100 * (0.56 - 0.5125), abs=0.01)
+    assert sw["No spreads"]["bid_fill_pct"] == 100 and sw["Fade veto"]["bid_fill_pct"] == 0  # the spread never came back
+    assert sw["Fade veto"]["clv_taker"] == pytest.approx(100 * (0.53 - 0.5125), abs=0.01)
+    assert sw["Top 20 tails"]["edge_pts"] == s["pA"]["edge_top20"]
 
 
 def test_watch_becomes_a_pick_once(conn):

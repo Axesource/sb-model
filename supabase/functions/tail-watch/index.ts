@@ -1,6 +1,10 @@
 // tail-watch: the fast trigger, paper only. pg_cron calls it every minute (sbmodel/fastwatch.sql has the tables).
 // It reads the newest trades of every tail and lighter tail from Polymarket's Data API and paper-bets a market the
-// first time one of them buys a side of it before the game, at the best ask on the exchange's book at that moment.
+// first time one of them buys a side of it before the game, reading the exchange's book at that moment.
+// Since Dec 14 (ask 6) that bet is a resting buy at the best bid, cancelled at the start (entry 'bid'): taking the
+// ask lost about a point a bet after the fee over its first 1,558 signals. What taking the ask would have got is
+// still recorded (clv, clv_net) for comparison, but a 'bid' signal books no taker P&L; signals before then
+// (entry 'ask') took the ask and graded both ways.
 // It then grades each paper bet: the closing price (last before the start) and CLV once the game starts, the result
 // once it settles. It never places an order and holds no trading keys.
 import postgres from "npm:postgres@3.4.5";
@@ -262,11 +266,11 @@ async function placeBets(now: number, buys: any[]) {
     const r = await sql`
       INSERT INTO fast_signals (condition_id, token_id, other_token, outcome, sport, market_type, question,
                                 event_title, game_start, wallet, name, role, rating, trade_ts, trade_price,
-                                trade_usdc, bid, ask, fee_rate, stake, trigger_ts, book_src)
+                                trade_usdc, bid, ask, fee_rate, stake, trigger_ts, book_src, entry)
       VALUES (${b.condition_id}, ${b.token_id}, ${m.tokens[1 - idx] ?? null}, ${m.outcomes[idx] ?? null}, ${m.sport},
               ${m.market_type}, ${m.question}, ${m.event_title}, to_timestamp(${m.gs}), ${b.wallet}, ${b.name},
               ${b.role}, ${b.rating}, ${Number(tot[0].first)}, ${Number(tot[0].avg)}, ${usdc}, ${bid}, ${ask},
-              ${m.fee_rate}, ${stake}, ${b.ts}, ${src})
+              ${m.fee_rate}, ${stake}, ${b.ts}, ${src}, 'bid')
       ON CONFLICT DO NOTHING RETURNING id`;
     signals += r.length;
   }
@@ -275,7 +279,8 @@ async function placeBets(now: number, buys: any[]) {
 
 // Closing price (last before the start) and CLV for bets whose game has started; then results once settled.
 // Two ways in are graded: taking the ask (pays the taker fee), and resting a buy at the bid (makers pay no fee),
-// which counts as filled if the price later traded at or below that bid before the start.
+// which counts as filled if the price later traded at or below that bid before the start. A 'bid' signal's bet is
+// the resting buy alone, so it books no taker P&L (pnl stays empty); its taker CLV is kept for comparison.
 async function grade(now: number) {
   let graded = 0;
   const open = await sql`
@@ -309,7 +314,7 @@ async function grade(now: number) {
   }
   let settled = 0;
   const done = await sql`
-    SELECT id, condition_id, token_id, bid, ask, fee_rate, stake, maker_filled FROM fast_signals
+    SELECT id, condition_id, token_id, bid, ask, fee_rate, stake, maker_filled, entry FROM fast_signals
     WHERE NOT settled AND game_start < now() - interval '3 hours' ORDER BY game_start LIMIT 40`;
   if (done.length) {
     const markets = await gammaMarkets([...new Set((done as any[]).map((s) => s.condition_id))], true);
@@ -321,7 +326,7 @@ async function grade(now: number) {
       const payout = p >= 0.99 ? 1 : p <= 0.01 ? 0 : Math.abs(p - 0.5) < 0.01 ? 0.5 : null;
       if (payout === null) continue;
       const ask = Number(s.ask), bid = Number(s.bid), stake = Number(s.stake), shares = stake / ask;
-      const pnl = shares * payout - stake - Number(s.fee_rate) * ask * (1 - ask) * shares;
+      const pnl = s.entry === "bid" ? null : shares * payout - stake - Number(s.fee_rate) * ask * (1 - ask) * shares;
       const pnlMaker = s.maker_filled ? (stake / bid) * payout - stake : null;
       await sql`UPDATE fast_signals SET payout = ${payout}, pnl = ${pnl}, pnl_maker = ${pnlMaker}, settled = true
                 WHERE id = ${s.id}`;

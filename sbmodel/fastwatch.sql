@@ -69,6 +69,10 @@ ALTER TABLE fast_signals ADD COLUMN IF NOT EXISTS pnl_maker double precision;   
 ALTER TABLE fast_signals ADD COLUMN IF NOT EXISTS trigger_ts bigint;
 ALTER TABLE fast_signals ADD COLUMN IF NOT EXISTS book_src text;
 CREATE INDEX IF NOT EXISTS fast_signals_game ON fast_signals (game_start);
+-- How the bet went in (ask 6): 'ask' took the ask, to Dec 14; 'bid' is a resting buy at the best bid, cancelled at
+-- the start, which books no taker P&L (pnl stays empty; clv and clv_net still say what taking would have got).
+ALTER TABLE fast_signals ADD COLUMN IF NOT EXISTS entry text;
+UPDATE fast_signals SET entry = 'ask' WHERE entry IS NULL;
 
 -- One row per watcher run (kept 7 days): how it went.
 CREATE TABLE IF NOT EXISTS fast_runs (
@@ -96,7 +100,8 @@ SELECT id, to_char(game_start AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') 
        cardinality(backers) AS backers, cardinality(against) AS against, settled,
        round(clv_net::numeric, 2)::float8 AS clv_after_fee, maker_filled,
        round(clv_maker::numeric, 2)::float8 AS clv_maker, round(pnl_maker::numeric, 2)::float8 AS pnl_maker,
-       book_src
+       book_src, entry,
+       round((CASE WHEN entry = 'bid' THEN pnl_maker ELSE pnl END)::numeric, 2)::float8 AS bet_pnl
 FROM fast_signals ORDER BY detected_at DESC;
 
 DO $$

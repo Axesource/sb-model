@@ -19,11 +19,14 @@ BANKROLL = _env("BANKROLL", 10_000.0, float)
 UNIT = _env("UNIT", 100.0, float)
 
 # Discovery
+# Ranked wallets found on these boards turn out tails 2 to 4 times as often as the ones found in big games (Dec 14:
+# 17% of the all-time board's, 11% of the month's and week's, 4% from big games), so the recent boards go deeper
+# since settled neutral wallets started leaving (sbmodel/cleanup.py) to make the room.
 LEADERBOARD_BOARDS = [  # (time_period, sort_by, how many wallets)
-    ("month", "PNL", _env("LB_MONTH_PNL", 500, int)),
+    ("month", "PNL", _env("LB_MONTH_PNL", 1000, int)),
     ("all", "PNL", _env("LB_ALL_PNL", 1000, int)),
     ("month", "VOLUME", _env("LB_MONTH_VOLUME", 300, int)),
-    ("week", "PNL", _env("LB_WEEK_PNL", 200, int)),
+    ("week", "PNL", _env("LB_WEEK_PNL", 500, int)),
 ]
 # Wallet lists kept in the repo, one CSV per source (wallets/<source>.csv: address, then name); each wallet is
 # added with discovered_via "list:<source>".
@@ -35,8 +38,9 @@ LOSER_MIN_TRADE_USDC = _env("LOSER_MIN_TRADE_USDC", 1000.0, float)
 # Sync
 LOOKBACK_DAYS = _env("LOOKBACK_DAYS", 90, int)
 # Games that started more than this many days ago are deleted each night, with their picks and price
-# histories (0 = keep everything). Scoring reads only the last LOOKBACK_DAYS, so nothing it uses goes.
-RETAIN_DAYS = _env("RETAIN_DAYS", 0, int)
+# histories (0 = keep everything; 100 since Hasan chose trimming on Dec 13). Scoring reads only the last
+# LOOKBACK_DAYS, so nothing it uses goes.
+RETAIN_DAYS = _env("RETAIN_DAYS", 100, int)
 # Rows a trim deletes are kept as gzipped CSVs, written here and attached to this release of the repository.
 ARCHIVE_DIR = _env("ARCHIVE_DIR", "archive")
 ARCHIVE_RELEASE = _env("ARCHIVE_RELEASE", "archive")
