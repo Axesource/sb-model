@@ -134,7 +134,12 @@ histories are fetched and it is scored into the latest scores day, so a tail cou
 input prints one `REVIEW {...}` line: tail, hold, fade, neutral, too few bets, bot or hedger, bot, no bets, not
 read yet or not found, with the numbers behind it. Send the wallets in the project chat and Claude runs it.
 
-Each nightly ends with a plain vacuum. Scoring reads only the last `LOOKBACK_DAYS` (90) of games, and the nightly deletes games older
+Each nightly ends with a plain vacuum, then `trim` (`sbmodel/prune.py`), which deletes nothing: the holes deleted
+rows leave still count toward the 500 MB (and toward sync's 440 MB hold-back) until the files shrink, so the small
+tables are rewritten whole (`VACUUM FULL`) and picks, tokens and markets shrink in place: each round moves the rows
+in a table's last pages into the holes earlier in it (one statement deletes and re-inserts the same rows, so readers
+always see every row), and vacuum cuts the emptied pages off the end. No second copy of a table is needed, unlike
+`VACUUM FULL`. Then bloated indexes are rebuilt. `trim` also runs on its own. Scoring reads only the last `LOOKBACK_DAYS` (90) of games, and the nightly deletes games older
 than `RETAIN_DAYS` (100), with their picks and price histories, keeping any market in the paper log. Every row that `cleanup`, `prune` or the
 retention deletes is first kept as a gzipped CSV (research/extract.py's columns) on the repository's `archive`
 release; if that upload fails, nothing is deleted (`sbmodel/archive.py`).

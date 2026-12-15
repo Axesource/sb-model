@@ -17,7 +17,7 @@ on:
   workflow_dispatch:
     inputs:
       command:
-        description: "sbmodel command(s), space separated (nightly, pregame, grade, review, discover, sync, picks, score, dash, report, validate, dbstats)"
+        description: "sbmodel command(s), space separated (nightly, pregame, grade, review, trim, discover, sync, picks, score, dash, report, validate, dbstats)"
         default: nightly
       limit:
         description: "max wallets / tokens this run (blank = all)"
@@ -60,9 +60,9 @@ jobs:
         run: python -m sbmodel $CMD ${LIMIT:+--limit "$LIMIT"} $ARGS
 
   test:
-    # A run started by hand also runs the tests; the timed pre-game runs (dispatcher, scheduled task) and wallet
-    # reviews don't, to save Actions minutes (a private repository gets about 2,000 free a month on GitHub Free).
-    if: github.event_name == 'workflow_dispatch' && !contains(fromJSON('["pregame","auto","review"]'), github.event.inputs.command)
+    # A run started by hand also runs the tests; the timed pre-game runs (dispatcher, scheduled task), wallet
+    # reviews and trims don't, to save Actions minutes (a private repository gets about 2,000 free a month).
+    if: github.event_name == 'workflow_dispatch' && !contains(fromJSON('["pregame","auto","review","trim"]'), github.event.inputs.command)
     runs-on: ubuntu-latest
     services:
       postgres:

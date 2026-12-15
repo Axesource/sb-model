@@ -21,6 +21,7 @@
   pregame     a light run before games: sync the tails and fades, refresh and log the card, take each logged
               game's last sportsbook line, injuries and Sigorum view, and grade what has started
   probe       look at ESPN and Sigorum page layouts (no database)
+  trim        give the tables' empty space back, deleting nothing (the nightly ends with it; sbmodel/prune.py)
   review      wallets sent by hand (--wallet, any number: 0x addresses, profile links or @names): track them for
               good, read and score them now, and print a verdict for each as a "REVIEW {...}" line
 """
@@ -46,7 +47,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="sbmodel")
     ap.add_argument("commands", nargs="+", choices=["init-db", "discover", "sync", "picks", "score", "nightly", "report",
                                         "validate", "dbstats", "inspect", "apispec", "sheetrows", "prune", "dash",
-                                        "cleanup", "export", "probe", "grade", "pregame", "auto", "review"])
+                                        "cleanup", "export", "probe", "grade", "pregame", "auto", "review", "trim"])
     ap.add_argument("--limit", type=int, default=None, help="max wallets / tokens this run")
     ap.add_argument("--skip-discover", action="store_true")
     ap.add_argument("--no-compact", action="store_true",
@@ -95,6 +96,9 @@ def main(argv=None):
         from .prune import compact, prune, vacuum
         log.info("pruned: %s", prune(conn))
         log.info("database afterwards: %.0f MB", vacuum(conn) if args.no_compact else compact(conn))
+    if "trim" in cmds:
+        from .prune import trim
+        log.info("space given back: %s", trim(conn, deadline=deadline))
     if "export" in cmds:
         from .export import print_csv
         log.info("exported %d wallets", print_csv(conn))
@@ -177,8 +181,14 @@ def main(argv=None):
         # The run rewrote many rows; free the old versions for reuse now, while nothing holds them (autovacuum during
         # the run can't), so tomorrow's rows fill that space instead of growing the database.
         vacuum(conn)
-        from .prune import rebuild_bloated_indexes
-        log.info("indexes rebuilt (MB freed): %s", rebuild_bloated_indexes(conn))
+        # Then give the holes the night's deletions left back, and rebuild bloated indexes, so the files (what the
+        # plan's 500 MB counts, and what sync's hold-back reads) stay the size of the data. Deletes nothing.
+        from .prune import trim
+        try:
+            log.info("space given back: %s", trim(conn, deadline=time.time() + 30 * 60))
+        except Exception:
+            conn.rollback()
+            log.exception("space not given back this run")
     if cmds & {"report", "nightly"}:
         conv = lambda v: float(v) if hasattr(v, "is_finite") else v  # noqa: E731
         for key, val in scoring.summary(conn).items():
