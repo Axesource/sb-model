@@ -1,0 +1,7 @@
+# Outside game data for the research jobs (research/sportsdata.py). Not needed by the nightly or the card.
+#   nflreadpy: nflverse's NFL schedules with closing lines (replaces the deprecated nfl_data_py)
+#   sportsdataverse: college football, men's college basketball and NHL schedules, lines, ratings, injuries
+nflreadpy>=0.1.5,<0.2
+sportsdataverse>=0.2.0,<0.3
+pandas>=2.2
+pyarrow>=15

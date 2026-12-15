@@ -30,8 +30,33 @@ Read-only research behind the live model's settings (Dec 2026). Nothing here wri
 | `ask5.py` | Is the push too big? The push re-fit walk-forward to the close and to the bets' CLV, the bet-rule table at each, and the Kelly sizing each supports | `results/ask5.json` |
 | `ask6.py` | What to add or remove to turn the live rule's replay ROI positive: segments, 15 remove rules fixed in advance, a sport cut judged out of sample, other margins, push 0.5, a fade veto, the bets at the bid, and re-walked wallet variants (light tails, conviction, best 10/15/20/30 tails) | `results/ask6.json` |
 
+| `book_check.py` | NFL moneylines: Polymarket's close against the books' no-vig closing line (nflverse), and the card's bets' CLV against each | `results/book_check.json` |
+
 `results/ask4_split90_days61_90.json`, `results/ask3_split60_one_rating.json` and `results/ask3_with_fades.json`
 are earlier passes, kept for the record; the module docstrings say what superseded them.
+
+## Outside game data (`sportsdata.py`)
+
+Sportsbook closing lines, schedules, results, ratings and injury snapshots from two open data projects, for studies
+that need more than Polymarket. Install with `pip install -r research/requirements-data.txt`; each table is cached
+as parquet under `research/data/external/` (never in the database).
+
+| Sport | Source (package, license) | What's there |
+| --- | --- | --- |
+| NFL | nflverse (`nflreadpy`, MIT; data CC-BY 4.0) | every game with the closing moneylines, spread and total, rest days, QBs, weather, result |
+| College football | SportsDataverse (`sportsdataverse`, MIT) | every game ESPN lists with result; ESPN's spread and total (no moneylines) |
+| Men's college basketball | SportsDataverse | games and results; team ratings (adjusted offence, defence, tempo) |
+| NHL | SportsDataverse | games and results; pre-game injuries and probable goalies, stamped with when they were first seen |
+
+`sportsdata.match(games, teams, start)` finds the game for a Polymarket title's two teams and start time, and
+`book_chance(game, team_is_home)` gives the books' no-vig chance for a side. The closing line is only known at the
+start, so in a backtest it is a yardstick (CLV against the books), not an input to the bet.
+
+Looked at and not used: `nfl_data_py` (deprecated by nflverse for nflreadpy, and pins pandas < 2), `nba_api` (no
+injury feed, which ESPN already gives the paper log, and stats.nba.com often refuses cloud machines), Jeff
+Sackmann's tennis data (the repositories are gone; the mirror stops at 25 May 2026 and is CC BY-NC-SA, non-commercial
+only), and Polymarket's `py-clob-client` (replaced by `py-clob-client-v2`, itself deprecated for
+`polymarket-client`; the live book reads need no SDK, and orders only matter for real money).
 
 ## Run it
 
@@ -44,6 +69,8 @@ python -m research.pricecheck
 python -m research.ask4
 python -m research.ask5         # reads the cached walk-forward cards
 python -m research.ask6         # reads the cached cards; walks the wallet variants on first use (~5 min each)
+pip install -r research/requirements-data.txt
+python -m research.book_check   # needs results/signal_cards_main.csv.gz (signal.py) and data/markets.csv.gz
 ```
 
 ## Caveats
@@ -54,7 +81,11 @@ python -m research.ask6         # reads the cached cards; walks the wallet varia
 - There is no order-book history, so the spread is assumed; the live fill check reads the real book. The book
   recorder (supabase/functions/book-recorder) keeps it from 11 Dec on.
 - The replay's `clv_ask` is the close less the ask, before the taker fee; `ask5.py` reports both.
-- The fair price is the Polymarket mid: the project has no sportsbook feed for a no-vig line.
+- The fair price is the Polymarket mid. For NFL moneylines `book_check.py` compares it with the books' no-vig
+  close (nflverse): Polymarket's close was within 1.0 point of it on average over 254 sides (Sep 13 to Dec 10,
+  correlation 0.998). The other sports have no closing moneylines here.
+- About 5% of the replay's sides (12% of the NFL card rows) have a "close" of 0 or 1, a price read after the game
+  was decided; `book_check.py` leaves them out, the earlier studies don't.
 - Polymarket's lifetime numbers are today's, so the lifetime starting rating can't be replayed without
   look-ahead; the "adjusted" mode removes the tracked bets settled after each run, not the untracked ones.
 - 12 Sep to mid-Oct uses hourly prices, so CLV there is coarser.
