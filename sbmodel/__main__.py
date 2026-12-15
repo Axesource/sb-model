@@ -25,6 +25,8 @@
   trim        give the tables' empty space back, deleting nothing (the nightly ends with it; sbmodel/prune.py)
   review      wallets sent by hand (--wallet, any number: 0x addresses, profile links or @names): track them for
               good, read and score them now, and print a verdict for each as a "REVIEW {...}" line
+  alerts      claim the new staked bets' alerts (claim_bet_alerts in alerts.sql: marks them sent) and print each as
+              an "ALERT {...}" line, for when the scheduled task can't reach the database itself
 """
 from __future__ import annotations
 
@@ -49,7 +51,7 @@ def main(argv=None):
     ap.add_argument("commands", nargs="+", choices=["init-db", "discover", "sync", "picks", "score", "nightly", "report",
                                         "validate", "dbstats", "inspect", "apispec", "sheetrows", "prune", "dash",
                                         "cleanup", "export", "probe", "grade", "pregame", "auto", "review", "trim",
-                                        "closecheck"])
+                                        "closecheck", "alerts"])
     ap.add_argument("--limit", type=int, default=None, help="max wallets / tokens this run")
     ap.add_argument("--skip-discover", action="store_true")
     ap.add_argument("--no-compact", action="store_true",
@@ -191,6 +193,12 @@ def main(argv=None):
         except Exception:
             conn.rollback()
             log.exception("space not given back this run")
+    if "alerts" in cmds:
+        rows = conn.execute("SELECT * FROM claim_bet_alerts()").fetchall()
+        conn.commit()
+        for r in rows:
+            print("ALERT " + json.dumps(dict(r), default=str))
+        log.info("bet alerts claimed: %d", len(rows))
     if cmds & {"report", "nightly"}:
         conv = lambda v: float(v) if hasattr(v, "is_finite") else v  # noqa: E731
         for key, val in scoring.summary(conn).items():
