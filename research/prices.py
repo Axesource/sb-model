@@ -32,8 +32,13 @@ def series(http: Http, tok: str, start: int, end: int, now: int, gs: int):
     for b in widths:
         pts = paged(http, DATA_API + "/v2/prices-history",
                     {"token_id": tok, "start": start, "end": end, "bucket_seconds": b})
+        # Polymarket fills the window's last, unfinished bucket (the one holding `end`), and one extra point it
+        # appends near `end`, with the price at request time, not at that time: fetched after the game settled, a
+        # window ending at the start gets the result (0 or 1) stamped at the start. Keep only buckets that had
+        # ended by `end`.
         pts = sorted((int(p["timestamp"]), float(p["price"])) for p in pts
-                     if p.get("timestamp") is not None and p.get("price") is not None)
+                     if p.get("timestamp") is not None and p.get("price") is not None
+                     and int(p["timestamp"]) + b <= end)
         if pts:
             return b, pts
     return None, []

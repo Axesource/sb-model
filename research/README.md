@@ -84,8 +84,10 @@ python -m research.book_check   # needs results/signal_cards_main.csv.gz (signal
 - The fair price is the Polymarket mid. For NFL moneylines `book_check.py` compares it with the books' no-vig
   close (nflverse): Polymarket's close was within 1.0 point of it on average over 254 sides (Sep 13 to Dec 10,
   correlation 0.998). The other sports have no closing moneylines here.
-- About 5% of the replay's sides (12% of the NFL card rows) have a "close" of 0 or 1, a price read after the game
-  was decided; `book_check.py` leaves them out, the earlier studies don't.
+- About 5% of the replay's sides (12% of the NFL card rows) have a "close" of 0 or 1. Polymarket's prices-history
+  fills the window's last, unfinished bucket with the price at request time, so a window ending at the start, read
+  after the game settled, carries the result. `prices.py` now keeps only buckets that ended by the window's end
+  (Dec 15); results built from the earlier backfill still hold those closes, and `book_check.py` leaves them out.
 - Polymarket's lifetime numbers are today's, so the lifetime starting rating can't be replayed without
   look-ahead; the "adjusted" mode removes the tracked bets settled after each run, not the untracked ones.
 - 12 Sep to mid-Oct uses hourly prices, so CLV there is coarser.
