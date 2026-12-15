@@ -12,7 +12,8 @@ from .client import PolymarketClient
 OFFSETS = (-240, -120, -60, -30, -10, -1, 30, 120, 240, 360)
 SAMPLE = """
 SELECT %(kind)s AS kind, t.token_id, m.event_slug, m.market_type, t.outcome_index, m.payouts,
-       extract(epoch FROM m.game_start)::bigint AS gs, pf.close_price, pf.bucket, pf.n_points
+       extract(epoch FROM m.game_start)::bigint AS gs, pf.close_price, pf.bucket, pf.n_points, pf.window_start,
+       pf.window_end, pf.fetched_at
 FROM price_fetches pf JOIN tokens t ON t.id = pf.token JOIN markets m ON m.condition_id = t.condition_id
 WHERE pf.bucket = %(bucket)s AND m.sport = %(sport)s AND {cond}
 ORDER BY m.game_start DESC LIMIT %(n)s
@@ -38,11 +39,19 @@ def closecheck(conn, client: PolymarketClient, sport: str = "nfl") -> None:
     for r in rows:
         gs = int(r["gs"])
         out = {k: r[k] for k in ("kind", "event_slug", "market_type", "outcome_index", "payouts", "close_price",
-                                 "bucket", "n_points")}
-        for b in (60, 300, 1800, 3600):
+                                 "bucket", "n_points", "fetched_at")}
+        out["window_h"] = round((r["window_end"] - r["window_start"]) / 3600, 1)
+        # The stored fetch's own window and bucket ("same"), then a short window around the start at each width
+        for b in ("same", 60, 300, 1800, 3600):
+            start, end, width = ((r["window_start"], r["window_end"], r["bucket"]) if b == "same"
+                                 else (gs - 12 * 3600, gs + 12 * 3600, b))
             try:
-                pts = sorted((int(p["timestamp"]), float(p["price"]))
-                             for p in client.price_history(r["token_id"], gs - 12 * 3600, gs + 12 * 3600, b))
+                raw = list(client.price_history(r["token_id"], start, end, width))
+                pts = sorted((int(p["timestamp"]), float(p["price"])) for p in raw)
+                if b == "same":
+                    out["same_order_sorted"] = [int(p["timestamp"]) for p in raw] == [t for t, _ in pts]
+                    out["same_beyond_end"] = sum(1 for t, _ in pts if t > end)
+                    out["same_dupes"] = len(pts) - len({t for t, _ in pts})
             except Exception as e:  # noqa: BLE001
                 out[b] = {"error": str(e)[:120]}
                 continue

@@ -25,7 +25,7 @@ class ReviewClient(FakeClient):
         self.page = page
         self.asked = []
         self.http = SimpleNamespace(get=lambda url, **kw: SimpleNamespace(
-            status_code=200 if self.page else 404, text=self.page or "not found"))
+            url=url, status_code=200 if self.page else 404, text=self.page or "not found"))
 
     def activity(self, wallet, start, max_rows):
         return iter([r for r in ACT.get(wallet, []) if r["timestamp"] >= start][:max_rows])
@@ -145,6 +145,21 @@ def test_review_reads_past_the_usual_database_limit(conn, monkeypatch):
     monkeypatch.setattr(config, "DB_REVIEW_MAX_MB", 0)
     rows = review.review(conn, client, ["@beta"])
     assert rows[0]["verdict"] == "not read yet" and "500 MB" in rows[0]["why"]
+
+
+def test_a_short_link_is_followed_to_the_profile(conn):
+    client = ReviewClient(profiles=[{"name": "beta", "proxyWallet": BL}])
+    landed = {"https://t.co/abc": "https://polymarket.com/@beta?via=share",
+              "https://t.co/addr": f"https://polymarket.com/profile/{AL}",
+              "https://t.co/page": "https://t.co/page"}
+    bodies = {"https://t.co/page": '<meta http-equiv="refresh" content="0;URL=https://polymarket.com/@beta">'}
+    client.http = SimpleNamespace(get=lambda url, **kw: SimpleNamespace(
+        url=landed.get(url, url), status_code=200, text=bodies.get(url, "")))
+    rows = review.review(conn, client, ["https://t.co/abc", "https://t.co/addr", "https://t.co/page",
+                                        "https://t.co/nowhere"])
+    assert [(r.get("wallet"), r["verdict"]) for r in rows] == [
+        (BL, "too few bets"), (AL, "too few bets"), (None, "not found")]  # the page lands on beta again: one row
+    assert "doesn't lead to a Polymarket profile" in rows[2]["why"]
 
 
 def test_a_name_is_found_on_its_profile_page_when_the_search_misses(conn):

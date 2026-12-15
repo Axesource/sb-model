@@ -99,6 +99,26 @@ def resolve_name(client: PolymarketClient, name: str) -> str | None:
     return None
 
 
+URL = re.compile(r"https?://[^\s\"'<>]+")
+
+
+def resolve_link(client: PolymarketClient, url: str) -> tuple[str, str] | None:
+    """A link that isn't a Polymarket profile itself, such as a t.co short link from X: follow it and read the
+    profile it lands on (its address or name). None if it doesn't lead to one."""
+    try:
+        r = client.http.get(url if url.lower().startswith("http") else "https://" + url, follow_redirects=True)
+    except Exception as e:  # noqa: BLE001
+        log.info("link %s failed: %s", url, e)
+        return None
+    # Where it landed, then any link on the page (t.co answers some clients with a page that refreshes to it)
+    for found in [str(r.url)] + URL.findall(r.text or "")[:50]:
+        got = parse_inputs([found])
+        if got and got[0][0] != "bad" and "polymarket.com" in found.lower():
+            return got[0][0], got[0][1]
+    m = PROFILE_WALLET.search(r.text or "") if "polymarket.com" in str(r.url).lower() else None
+    return ("wallet", m.group(1).lower()) if m else None
+
+
 def lifetime(client: PolymarketClient, wallet: str) -> dict | None:
     """The wallet's all-time standing on the sports profit board, at any rank: pnl, volume, rank_pnl, user_name,
     x_username (None if the lookup fails)."""
@@ -226,9 +246,13 @@ def review(conn, client: PolymarketClient, texts: list[str], deadline: float | N
     results, found, given = [], [], {}
     for kind, value, as_given in parse_inputs(texts):
         if kind == "bad":
-            results.append({"input": as_given, "verdict": "not found",
-                            "why": "not a Polymarket profile link; send the profile link or the 0x address"})
-            continue
+            landed = resolve_link(client, value)
+            if not landed:
+                results.append({"input": as_given, "verdict": "not found",
+                                "why": "the link doesn't lead to a Polymarket profile; send the profile link or "
+                                       "the 0x address"})
+                continue
+            kind, value = landed
         w = value if kind == "wallet" else resolve_name(client, value)
         if not w:
             results.append({"input": as_given, "verdict": "not found",
