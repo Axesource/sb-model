@@ -187,3 +187,29 @@ def test_board_on_a_tiny_tape(tmp_path):
     assert me["role"] == "neutral" or me["lag_se"] == pytest.approx(0.0)
     out, _ = B.summarize(df, {OTHER.lower(): "tracked"})
     assert out["wallets"] == len(df)
+
+
+def test_gamma_windows_split_when_offsets_run_out():
+    from datetime import datetime, timezone
+
+    class Http:
+        def __init__(self):
+            self.calls = []
+
+        def get(self, url, params):
+            t = datetime.fromisoformat(params["end_date_min"].replace("Z", "+00:00"))
+            u = datetime.fromisoformat(params["end_date_max"].replace("Z", "+00:00"))
+            self.calls.append((t, u, params["offset"]))
+            if params["closed"] == "false":
+                return []
+            if (u - t).total_seconds() > 86400 and params["offset"] >= 100:
+                return {"_status": 422, "_text": "offset too large, use /events/keyset"}
+            # 150 events a day, ids by the day
+            day = int(t.timestamp() // 86400)
+            ids = [{"id": f"{day}-{i}"} for i in range(150)][params["offset"]:params["offset"] + 100]
+            return ids
+
+    h = Http()
+    t0 = datetime(2026, 5, 1, tzinfo=timezone.utc)
+    evs = list(T.gamma_events(h, t0, t0.replace(day=3), step_days=2))
+    assert len({e["id"] for e in evs}) == 300       # both days whole, after the 2-day window was split

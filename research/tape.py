@@ -48,6 +48,7 @@ BY_ADDRESS = {v: k for k, v in EXCHANGES.items()}
 ORDER_FILLED = "0xd543adfd945773f1a62f74f0ee55a5e3b9b1a28262980ba90b1a89f2ea84d8ee"
 START_BLOCK = 84_902_353       # the V2 exchanges' deployment (31 Mar 2026); trading moved to them on 28 Apr
 CATALOGUE_FROM = "2026-04-20"
+CATALOGUE_V = 2                # a state.json from an older catalogue build reads the whole catalogue again
 CONFIRMATIONS = 64             # blocks behind the head, clear of reorgs
 PART_BLOCKS = 25_000           # one fills file per ~14 hours of blocks (a release holds at most 1,000 files)
 HYPERSYNC_URL = os.environ.get("HYPERSYNC_URL", "https://polygon.hypersync.xyz")
@@ -81,23 +82,34 @@ def event_rows(ev: dict, codes: set[str]) -> list[dict]:
 
 
 def gamma_events(http: Http, since: datetime, until: datetime, step_days: int = 2):
-    """Every sports event ending in [since, until), closed and open, a few days at a time (Gamma caps offsets)."""
+    """Every sports event ending in [since, until), closed and open, a few days at a time. Gamma refuses offsets past
+    about 2,000, so a window that runs into that is split in two and read again (events can repeat: the caller
+    keeps each id once)."""
+    def window(t: datetime, u: datetime, closed: str):
+        offset = 0
+        while True:
+            page = http.get(f"{GAMMA_API}/events", {
+                "tag_slug": "sports", "closed": closed, "end_date_min": t.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "end_date_max": u.strftime("%Y-%m-%dT%H:%M:%SZ"), "limit": 100, "offset": offset})
+            if not isinstance(page, list):
+                if "offset too large" in str(page) and u - t > timedelta(minutes=30):
+                    mid = t + (u - t) / 2
+                    yield from window(t, mid, closed)
+                    yield from window(mid, u, closed)
+                else:
+                    emit("TAPE_GAMMA_ERROR", {"from": str(t), "to": str(u), "closed": closed, "offset": offset,
+                                              "body": page})
+                return
+            yield from page
+            if len(page) < 100:
+                return
+            offset += len(page)
+
     t = since
     while t < until:
         u = min(t + timedelta(days=step_days), until)
         for closed in ("true", "false"):
-            offset = 0
-            while True:
-                page = http.get(f"{GAMMA_API}/events", {
-                    "tag_slug": "sports", "closed": closed, "end_date_min": t.strftime("%Y-%m-%dT%H:%M:%SZ"),
-                    "end_date_max": u.strftime("%Y-%m-%dT%H:%M:%SZ"), "limit": 100, "offset": offset})
-                if not isinstance(page, list):
-                    emit("TAPE_GAMMA_ERROR", {"from": str(t), "closed": closed, "offset": offset, "body": page})
-                    break
-                yield from page
-                if len(page) < 100:
-                    break
-                offset += len(page)
+            yield from window(t, u, closed)
         t = u
 
 
@@ -133,16 +145,19 @@ def write_csv_gz(path: Path, cols: list[str], rows) -> int:
     return n
 
 
-def build_catalogue(rel, http: Http, old: list[dict]) -> list[dict]:
+def build_catalogue(rel, http: Http, old: list[dict], full: bool = False) -> list[dict]:
     codes = C.sport_codes(_GammaShim(http))
     since = datetime.fromisoformat(CATALOGUE_FROM).replace(tzinfo=timezone.utc)
-    if old:   # a later run: the last 10 days again (markets settle), and what's ahead
+    if old and not full:   # a later run: the last 10 days again (markets settle), and what's ahead
         since = max(since, datetime.now(timezone.utc) - timedelta(days=10))
     until = datetime.now(timezone.utc) + timedelta(days=4)
-    new, events = [], 0
+    new, seen = [], set()
     for ev in gamma_events(http, since, until):
-        events += 1
+        if ev.get("id") in seen:
+            continue
+        seen.add(ev.get("id"))
         new += event_rows(ev, codes)
+    events = len(seen)
     cat = merge_catalogue(old, new)
     path = WORK / "catalogue.csv.gz"
     write_csv_gz(path, CAT_COLS, cat)
@@ -243,7 +258,7 @@ async def read_chain(rel, tid_of: dict[str, int], state: dict, deadline: float) 
         name = f"fills-{frm:09d}-{part_end:09d}.csv.gz"
         write_csv_gz(WORK / name, FILL_COLS, rows)
         write_csv_gz(WORK / unk, ["token", "fills"], sorted(unknown.items(), key=lambda kv: -kv[1]))
-        state = {"next_block": part_end, "updated": datetime.now(timezone.utc).isoformat()}
+        state = {**state, "next_block": part_end, "updated": datetime.now(timezone.utc).isoformat()}
         (WORK / "state.json").write_text(json.dumps(state))
         if rel:
             rel.upload(WORK / name)
@@ -285,7 +300,9 @@ def main():
         state = json.loads(rel.download(assets["state.json"], WORK / "state.json").read_text())
     elif (WORK / "state.json").exists():
         state = json.loads((WORK / "state.json").read_text())
-    cat = build_catalogue(rel, Http(8), old)
+    full = state.get("catalogue_v") != CATALOGUE_V
+    cat = build_catalogue(rel, Http(8), old, full=full)
+    state["catalogue_v"] = CATALOGUE_V
     tid_of = {r["token"]: int(r["tid"]) for r in cat}
     stats = asyncio.run(read_chain(rel, tid_of, state, t0 + a.minutes * 60))
     stats["minutes"] = round((time.time() - t0) / 60, 1)
