@@ -21,6 +21,8 @@
   pregame     a light run before games: sync the tails and fades, refresh and log the card, take each logged
               game's last sportsbook line, injuries and Sigorum view, and grade what has started
   probe       look at ESPN and Sigorum page layouts (no database)
+  review      wallets sent by hand (--wallet, any number: 0x addresses, profile links or @names): track them for
+              good, read and score them now, and print a verdict for each as a "REVIEW {...}" line
 """
 from __future__ import annotations
 
@@ -44,14 +46,15 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="sbmodel")
     ap.add_argument("commands", nargs="+", choices=["init-db", "discover", "sync", "picks", "score", "nightly", "report",
                                         "validate", "dbstats", "inspect", "apispec", "sheetrows", "prune", "dash",
-                                        "cleanup", "export", "probe", "grade", "pregame", "auto"])
+                                        "cleanup", "export", "probe", "grade", "pregame", "auto", "review"])
     ap.add_argument("--limit", type=int, default=None, help="max wallets / tokens this run")
     ap.add_argument("--skip-discover", action="store_true")
     ap.add_argument("--no-compact", action="store_true",
                     help="prune and cleanup: free deleted rows' space for reuse instead of rewriting the tables")
     ap.add_argument("--if-stale", action="store_true",
                     help="nightly only if none finished in the last 12 hours (the workflow's backup slots)")
-    ap.add_argument("--wallet", action="append", default=[], help="wallet(s) for inspect, or the only ones to sync")
+    ap.add_argument("--wallet", action="append", default=[],
+                    help="wallet(s) for inspect or review, or the only ones to sync")
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -102,6 +105,12 @@ def main(argv=None):
         log.info("wallet lists: %s", discover.from_lists(conn))
         log.info("leaderboards: %d rows", discover.from_leaderboards(conn, client))
         log.info("big games: %d wallets", discover.from_big_games(conn, client))
+        try:  # wallets sent by hand may be off the top 1,000 the board read covers
+            from .review import refresh_lifetime
+            log.info("hand-picked wallets' lifetime records: %d", refresh_lifetime(conn, client))
+        except Exception:
+            conn.rollback()
+            log.exception("hand-picked wallets' lifetime records not refreshed this run")
     if cmds & {"sync", "nightly"}:
         only = [w.lower() for w in args.wallet] or None  # --wallet: read just these wallets
         log.info("sync: %s", sync.sync_all(conn, client, limit=args.limit, deadline=deadline, only=only))
@@ -133,7 +142,10 @@ def main(argv=None):
         conn.commit()
         log.info("pre-game sync of %d tails and fades: %s", len(roles),
                  sync.sync_all(conn, client, deadline=time.time() + 25 * 60, only=roles))
-    if cmds & {"sync", "picks", "score", "nightly", "dash", "cleanup", "pregame"}:
+    if "review" in cmds:
+        from .review import print_verdicts, review
+        print_verdicts(review(conn, client, args.wallet, deadline=time.time() + 40 * 60))
+    if cmds & {"sync", "picks", "score", "nightly", "dash", "cleanup", "pregame", "review"}:
         from .dashboard import refresh
         # After scoring (and before games), every side the card shows with an edge goes into the paper log.
         log.info("dashboard snapshot: %s", refresh(conn, client, log_signals=bool(cmds & {"score", "nightly", "pregame"}),

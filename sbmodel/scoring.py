@@ -215,7 +215,9 @@ def _sport_rating(ps: list[dict], role: str, rating: float, clv_part: float | No
             + (1 - config.CLV_WEIGHT) * _toward(res_part, per_share, config.RESULTS_K))
 
 
-def score_all(conn, day: date | None = None) -> dict:
+def score_all(conn, day: date | None = None, wallets: list[str] | None = None) -> dict:
+    """Score every wallet into scores for day (today by default). With wallets, only those are scored (a hand
+    review) and older days are left alone."""
     day = day or date.today()
     picks = conn.execute(
         """SELECT s.wallet, t.condition_id, p.avg_price, p.buy_usdc, p.buy_shares, p.sell_shares, p.pnl,
@@ -224,14 +226,16 @@ def score_all(conn, day: date | None = None) -> dict:
            JOIN markets m ON m.condition_id = t.condition_id
            WHERE p.buy_usdc >= %s
              -- the last LOOKBACK_DAYS only: older picks stay in the table until the nightly's retention drops them
-             AND (m.game_start IS NULL OR m.game_start >= now() - make_interval(days => %s))""",
-        (config.MIN_PICK_USDC, config.LOOKBACK_DAYS)).fetchall()
+             AND (m.game_start IS NULL OR m.game_start >= now() - make_interval(days => %s))
+             AND (%s::text[] IS NULL OR s.wallet = ANY(%s::text[]))""",
+        (config.MIN_PICK_USDC, config.LOOKBACK_DAYS, wallets, wallets)).fetchall()
     by_wallet = defaultdict(list)
     for p in picks:
         by_wallet[p["wallet"]].append(p)
     fills = {r["wallet"]: r for r in conn.execute(
         """SELECT s.wallet, sum(p.n_fills + p.inplay_fills) AS n, sum(p.inplay_fills) AS inplay
-           FROM picks p JOIN sources s ON s.id = p.wallet_id GROUP BY s.wallet""")}
+           FROM picks p JOIN sources s ON s.id = p.wallet_id
+           WHERE %s::text[] IS NULL OR s.wallet = ANY(%s::text[]) GROUP BY s.wallet""", (wallets, wallets))}
     src = {r["wallet"]: r for r in conn.execute("SELECT wallet, sync_capped, heavy, lb_pnl, lb_vol FROM sources")}
     roles = defaultdict(int)
     params = []
@@ -260,10 +264,11 @@ def score_all(conn, day: date | None = None) -> dict:
                        median_stake=EXCLUDED.median_stake, by_sport=EXCLUDED.by_sport, flags=EXCLUDED.flags,
                        eligible=EXCLUDED.eligible, role=EXCLUDED.role""", params)
         # History: today's row for every wallet, older rows only for ranked wallets (90 days), so the table
-        # grows by ~1 MB a day instead of ~9.
-        cur.execute("""DELETE FROM scores WHERE day < %s
-                       AND (role NOT IN ('tail', 'light_tail', 'fade', 'neutral') OR day < %s::date - 90)""",
-                    (day, day))
+        # grows by ~1 MB a day instead of ~9. A hand review scores a few wallets into the latest day: no pruning.
+        if wallets is None:
+            cur.execute("""DELETE FROM scores WHERE day < %s
+                           AND (role NOT IN ('tail', 'light_tail', 'fade', 'neutral') OR day < %s::date - 90)""",
+                        (day, day))
     conn.commit()
     return dict(roles)
 

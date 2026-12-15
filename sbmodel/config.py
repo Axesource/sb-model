@@ -56,6 +56,9 @@ RUN_BUDGET_MINUTES = _env("RUN_BUDGET_MINUTES", 300, int)  # stop starting new w
 # Past this database size, sync stops reading wallets in full for the first time (new ones and heavy ones not
 # read yet) and only updates the rest, so the free plan's 500 MB never fills up.
 DB_STOP_NEW_MB = _env("DB_STOP_NEW_MB", 440, int)
+# Wallets sent by hand for review are read in full up to this size: a few hand-picked wallets take well under
+# 1 MB each, and a review is no use if the wallet isn't read.
+DB_REVIEW_MAX_MB = _env("DB_REVIEW_MAX_MB", 485, int)
 WORKERS = _env("WORKERS", 8, int)
 
 # Picks / scoring

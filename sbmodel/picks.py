@@ -56,12 +56,16 @@ def _bucket(window: int, start: int, now: int | None = None) -> int:
     return max(by_age, 60 if window <= 2 * 86400 else 300)
 
 
-def tokens_needing_prices(conn, limit: int | None = None) -> list[dict]:
+def tokens_needing_prices(conn, limit: int | None = None, wallet_ids: list[int] | None = None) -> list[dict]:
+    """Started games whose price history is missing or stale. With wallet_ids, only games those wallets bet
+    (a hand review); the window and checks still count every wallet's picks on the game, so the CLV written
+    for the others stays the same as a full run would write."""
     return conn.execute(
         """SELECT p.token, t.token_id, extract(epoch FROM m.game_start)::bigint AS gs, min(p.first_at) AS first
            FROM picks p JOIN tokens t ON t.id = p.token JOIN markets m ON m.condition_id = t.condition_id
            LEFT JOIN price_fetches pf ON pf.token = p.token
            WHERE m.game_start < now() AND p.buy_usdc >= %s AND m.market_type = ANY(%s)
+             AND (%s::int[] IS NULL OR p.token IN (SELECT q.token FROM picks q WHERE q.wallet_id = ANY(%s::int[])))
            GROUP BY p.token, t.token_id, m.game_start, pf.window_start, pf.close_price, pf.n_points, pf.bucket
            -- fetch if never fetched, if a new earlier pick needs an earlier window,
            -- if picks were added after the fetch (e.g. a newly discovered wallet),
@@ -75,7 +79,7 @@ def tokens_needing_prices(conn, limit: int | None = None) -> list[dict]:
                    CASE WHEN pf.window_start > extract(epoch FROM now()) - %s THEN 60
                         WHEN pf.window_start > extract(epoch FROM now()) - %s THEN 300 ELSE 1800 END)
            ORDER BY m.game_start DESC LIMIT %s""",
-        (config.MIN_PICK_USDC, list(config.MAIN_LINES), config.PRICE_WINDOW_DAYS * 86400,
+        (config.MIN_PICK_USDC, list(config.MAIN_LINES), wallet_ids, wallet_ids, config.PRICE_WINDOW_DAYS * 86400,
          KEEP_1M_SECONDS, KEEP_5M_SECONDS, limit or 10_000_000)).fetchall()
 
 
@@ -117,10 +121,11 @@ def write_prices(conn, results: list[tuple]) -> None:
     conn.commit()
 
 
-def fetch_prices(conn, client: PolymarketClient, limit: int | None = None, deadline: float | None = None) -> int:
+def fetch_prices(conn, client: PolymarketClient, limit: int | None = None, deadline: float | None = None,
+                 wallet_ids: list[int] | None = None) -> int:
     """Fetch each started game's price history once, and write closing + lagged prices and CLV onto picks.
-    Stops at the deadline; whatever is left is picked up by the next run."""
-    todo = tokens_needing_prices(conn, limit)
+    Stops at the deadline; whatever is left is picked up by the next run. wallet_ids: only those wallets' games."""
+    todo = tokens_needing_prices(conn, limit, wallet_ids)
     log.info("price histories to fetch: %d", len(todo))
     done = 0
     batch: list[tuple] = []

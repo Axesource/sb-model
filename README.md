@@ -43,7 +43,8 @@ price we could still get 10 minutes after their entry, and scores each wallet ev
    settled neutral wallets (150+ bets with CLV and lagged CLV within one standard error of zero, unless they
    made $500k+ lifetime), and, off the profit boards, quiet wallets. A night that would remove more than 5% of
    the wallets removes nothing and leaves it for a manual `cleanup` run. Discovery leaves bots out for good,
-   settled neutral wallets for 60 days and quiet ones for 30.
+   settled neutral wallets for 60 days and quiet ones for 30. Wallets sent by hand for review stay whatever
+   their record, unless their trades are too many to read (a bot).
 7. Pushes the source leaderboard to the Google Sheet if `GOOGLE_SERVICE_ACCOUNT_JSON` and `SHEET_ID`
    are set.
 
@@ -124,6 +125,14 @@ Other commands: `init-db`, `discover`, `sync`, `picks`, `score`, `report`, `vali
 `inspect --wallet 0x…` and `apispec` (debugging). Near the free plan's 500 MB, run `prune` and `cleanup` with
 `--no-compact`: `VACUUM FULL` needs room for a second copy of each table, and the plain vacuum frees the deleted
 rows' space for new ones instead.
+
+Wallets sent by hand: `review --wallet <0x address, polymarket.com profile link or @name>` (any number of
+`--wallet`; `sbmodel/review.py`). Each wallet is tracked for good (`discovered_via` 'manual', left alone by the
+cleanup), its all-time sports profit is looked up on Polymarket's board at any rank (the nightly refreshes it),
+its last 90 days are read (past the usual 440 MB hold-back, up to `DB_REVIEW_MAX_MB`, 485), its games' price
+histories are fetched and it is scored into the latest scores day, so a tail counts on the card at once. Each
+input prints one `REVIEW {...}` line: tail, hold, fade, neutral, too few bets, bot or hedger, bot, no bets, not
+read yet or not found, with the numbers behind it. Send the wallets in the project chat and Claude runs it.
 
 Each nightly ends with a plain vacuum. Scoring reads only the last `LOOKBACK_DAYS` (90) of games, and the nightly deletes games older
 than `RETAIN_DAYS` (100), with their picks and price histories, keeping any market in the paper log. Every row that `cleanup`, `prune` or the

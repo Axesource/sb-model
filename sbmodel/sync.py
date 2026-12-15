@@ -341,7 +341,9 @@ def sync_all(conn, client: PolymarketClient, limit: int | None = None, deadline:
            LIMIT %s""",
         (floor, only, only, limit or 1_000_000)).fetchall()
     stats = {"wallets": 0, "fills": 0, "capped": 0, "heavy": 0, "held_back": 0}
-    full = [database_mb(conn) >= config.DB_STOP_NEW_MB]
+    # A hand review (only) reads its wallets in full past the usual limit, up to a higher one
+    stop_mb = config.DB_STOP_NEW_MB if only is None else config.DB_REVIEW_MAX_MB
+    full = [database_mb(conn) >= stop_mb]
     claims = MarketClaims({r["condition_id"] for r in conn.execute("SELECT condition_id FROM markets")})
     sport_codes(client)
     heavy_slots = threading.BoundedSemaphore(config.HEAVY_WORKERS)
@@ -379,9 +381,9 @@ def sync_all(conn, client: PolymarketClient, limit: int | None = None, deadline:
                 stats["heavy"] += int(heavy)
                 if stats["wallets"] % 25 == 0:
                     log.info("synced %d/%d wallets, %d sports fills", stats["wallets"], len(wallets), stats["fills"])
-                    if not full[0] and database_mb(conn) >= config.DB_STOP_NEW_MB:
+                    if not full[0] and database_mb(conn) >= stop_mb:
                         full[0] = True
-                        log.warning("database past %d MB: no more first-time reads this run", config.DB_STOP_NEW_MB)
+                        log.warning("database past %d MB: no more first-time reads this run", stop_mb)
             refill()
     return stats
 

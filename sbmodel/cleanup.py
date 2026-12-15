@@ -16,7 +16,8 @@ all of it goes to the archive first (sbmodel/archive.py).
 The wallet goes on removed_wallets with its reason and its last record (bets settled, P&L, ROI, lagged CLV).
 Discovery never adds a bot or hedger back; a wallet removed for too little activity can come back after
 QUIET_BLOCK_DAYS, if it shows up again on a leaderboard or in a big game. Everything about a wallet can be read
-again from Polymarket: delete its removed_wallets row and run discover and sync.
+again from Polymarket: delete its removed_wallets row and run discover and sync, or send it for review.
+Wallets sent by hand for review (discovered_via 'manual') are kept whatever their record, unless they are bots.
 """
 from __future__ import annotations
 
@@ -41,11 +42,13 @@ WITH latest AS (SELECT wallet, role, n_clv, flags, n_settled, pnl, roi, lag_clv,
                 FROM scores WHERE day = (SELECT max(day) FROM scores)),
 w AS (
     SELECT s.wallet, s.id, s.name, s.lb_pnl, s.active, s.last_synced_ts, l.role, l.n_clv, l.flags,
-           l.n_settled, l.pnl, l.roi, l.lag_clv, l.lag_clv_se, s.discovered_via && %(boards)s::text[] AS on_board
+           l.n_settled, l.pnl, l.roi, l.lag_clv, l.lag_clv_se, s.discovered_via && %(boards)s::text[] AS on_board,
+           'manual' = ANY(s.discovered_via) AS manual
     FROM sources s LEFT JOIN latest l ON l.wallet = s.wallet
 )
 SELECT wallet, id, name, lb_pnl, n_settled, pnl, roi, lag_clv,
        CASE WHEN NOT active THEN 'bot: too many trades even on games'
+            WHEN manual THEN NULL  -- sent by hand for review (sbmodel/review.py): kept whatever its record
             WHEN role = 'excluded' THEN 'bot or hedger: ' || array_to_string(
                 ARRAY(SELECT f FROM unnest(flags) f WHERE f = ANY(%(exclude)s::text[]) ORDER BY f), ', ')
             WHEN role = 'neutral' AND n_clv >= %(settled)s AND lag_clv_se > 0 AND abs(lag_clv) < lag_clv_se
