@@ -231,6 +231,23 @@ def test_big_bettors_are_tails_from_five_bets():
     assert n["role"] == "neutral" and "big_bettor" not in n["flags"]
 
 
+def test_consistent_winners_are_holds():
+    # 120 bets at 50c, 85 won (71%), up $5,000, CLV +0.1 ± 1 (inside the luck range): a hold, flagged.
+    w = scoring.score_wallet(_scored(120, 0.1, 0.0, 85), 0, 0, False)
+    assert w["role"] == "light_tail" and "consistent_winner" in w["flags"] and w["rating"] > 0 and w["eligible"]
+    # 67% won, or only 90 bets: neutral.
+    assert scoring.score_wallet(_scored(120, 0.1, 0.0, 80), 0, 0, False)["role"] == "neutral"
+    assert scoring.score_wallet(_scored(90, 0.1, 0.0, 70), 0, 0, False)["role"] == "neutral"
+    # 79% won, up $6,700 (5.6%), but on favourites at 75c: what the price says, not a winner.
+    fav = scoring.score_wallet(_scored(120, 0.1, 0.0, 95, [1000.0] * 120, price=0.75), 0, 0, False)
+    assert fav["roi"] > 0.05 and fav["pnl"] > 1000 and fav["role"] == "neutral"
+    # Clearly below the closing line: winning by luck, or not on bets we could copy. Neutral.
+    assert scoring.score_wallet(_scored(120, -0.5, 0.0, 85), 0, 0, False)["role"] == "neutral"
+    # A winner the closing line backs is a tail, by the tail rule.
+    t = scoring.score_wallet(_scored(120, 1.0, 0.5, 85), 0, 0, False)
+    assert t["role"] == "tail" and "consistent_winner" not in t["flags"]
+
+
 def test_empty_price_fetches_are_retried_with_a_coarser_bucket(conn):
     client = FakeClient()
     for w in (A, B):

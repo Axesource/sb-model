@@ -67,6 +67,12 @@ LAG_SECONDS = _env("LAG_SECONDS", 600, int)                # our alert delay for
 MIN_SETTLED = _env("MIN_SETTLED", 50, int)                 # bets needed to be ranked
 BIG_AVG_BET = _env("BIG_AVG_BET", 10000, float)            # a big bettor's bets average this much or more...
 BIG_MIN_BETS = _env("BIG_MIN_BETS", 5, int)                # ...and it is a tail from this many (Dec 15, Hasan)
+# Consistent winners (Dec 15, Hasan), counted as holds: this many settled bets, won at this rate or better...
+WINNER_MIN_SETTLED = _env("WINNER_MIN_SETTLED", 100, int)
+WINNER_WIN_RATE = _env("WINNER_WIN_RATE", 0.70, float)
+WINNER_MIN_ROI = _env("WINNER_MIN_ROI", 0.05, float)        # ...clearly up: this ROI and this many dollars...
+WINNER_MIN_PNL = _env("WINNER_MIN_PNL", 1000, float)
+WINNER_MAX_PRICE = _env("WINNER_MAX_PRICE", 0.70, float)    # ...and not mostly favourites: median price at most this
 SHRINK_K = _env("SHRINK_K", 150, int)                      # shrunk edge = clv * n / (n + k)
 # A tail's rating blends its closing-line edge with its results (ROI in cents per share, shrunk much harder:
 # a win or loss swings ~45c a share where the closing line moves ~5c, so results need far more bets to mean much).

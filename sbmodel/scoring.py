@@ -19,6 +19,13 @@ Roles
               (never a fade or neutral under 50 bets). From 50 bets it is judged like any other wallet. Its rating
               still starts at its lifetime record and moves toward its bets as they add up, so a 5-bet record moves
               the card little.
+  consistent  a hold too (flag consistent_winner; Dec 15, Hasan), if not already a tail or hold: WINNER_MIN_SETTLED
+  winner      (100) settled bets or more, WINNER_WIN_RATE (70%) of them won, clearly up (ROI WINNER_MIN_ROI, 5%,
+              and WINNER_MIN_PNL, $1,000, or more), not mostly favourites (median price at most WINNER_MAX_PRICE,
+              70c: winning 75% at 80c is losing money), its lagged CLV not clearly below zero (inside or above the
+              luck range) and its rating above zero. It wins more than its prices say but the closing line doesn't
+              back it yet, so, like the other holds, it adds confidence and doesn't move the card; a winner whose
+              CLV clears the luck range is a tail by the tail rule, checked first.
 
 Rating (cents of edge per share; ranks each list and sets how far a wallet moves the model)
   The lifetime record sets a starting rating and the 90 days move it, more the more the wallet has bet:
@@ -185,6 +192,12 @@ def score_wallet(all_picks: list[dict], fills_total: int, inplay_total: int, cap
         role = "fade"
     else:
         role = "neutral"
+    # A consistent winner (see the module doc); the rating, below, must come out above zero too.
+    winner = (role in ("neutral", "thin") and len(settled) >= config.WINNER_MIN_SETTLED
+              and wins >= config.WINNER_WIN_RATE * len(settled)
+              and pnl >= config.WINNER_MIN_PNL and pnl >= config.WINNER_MIN_ROI * staked
+              and statistics.median(float(p["avg_price"]) for p in settled) <= config.WINNER_MAX_PRICE
+              and not (se and lag_clv < -LUCK_Z * se))
 
     shrunk_edge = lag_clv * n / (n + config.SHRINK_K) if lag_clv is not None else None
     results_edge = 100 * pnl / shares * n_eff / (n_eff + config.RESULTS_K) if shares > 0 else None
@@ -197,6 +210,9 @@ def score_wallet(all_picks: list[dict], fills_total: int, inplay_total: int, cap
         clv_part = shrunk_edge + life_edge * config.SHRINK_K / (n + config.SHRINK_K)
         res_part = (results_edge or 0.0) + life_edge * config.RESULTS_K / (n_eff + config.RESULTS_K)
         rating = config.CLV_WEIGHT * clv_part + (1 - config.CLV_WEIGHT) * res_part
+    if winner and rating is not None and rating > 0:
+        role, eligible = "light_tail", True
+        flags.append("consistent_winner")
     if rating is not None:
         for s, ps in sports.items():
             by_sport[s]["rating"] = round(_sport_rating(ps, role, rating, *(

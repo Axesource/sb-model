@@ -194,6 +194,10 @@ def _reason(r: dict) -> str:
     if role == "thin":
         return (f"{n} bets with a closing line, of the {config.MIN_SETTLED} needed "
                 f"({config.BIG_MIN_BETS} if they average ${config.BIG_AVG_BET:,.0f}+)")
+    if role == "light_tail" and "consistent_winner" in (r["flags"] or []):
+        won, settled = r.get("wins") or 0, r.get("n_settled") or 0
+        return (f"consistent winner: won {won} of {settled} settled bets ({won / max(settled, 1):.0%}) and up "
+                f"{money}; {line}")
     if role == "tail" and big:
         return f"big bettor (${config.BIG_AVG_BET:,.0f}+ a bet) above the close ({line}) and up {money}"
     if role == "light_tail" and big:
@@ -292,7 +296,28 @@ def review(conn, client: PolymarketClient, texts: list[str], deadline: float | N
     day = conn.execute("SELECT max(day) AS d FROM scores").fetchone()["d"] or date.today()
     conn.commit()
     log.info("review: roles on %s: %s", day, scoring.score_all(conn, day=day, wallets=wallets))
-    return verdicts(conn, wallets, day, given, extra, held_back=stats.get("held_back", 0) > 0) + results
+    out = verdicts(conn, wallets, day, given, extra, held_back=stats.get("held_back", 0) > 0)
+    log.info("review: not kept, no game bets: %s", sorted(drop_idle(conn, out)))
+    return out + results
+
+
+DROP_IDLE = """
+DELETE FROM sources s WHERE s.wallet = ANY(%s) AND s.last_sync_at IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM picks p WHERE p.wallet_id = s.id)
+RETURNING s.wallet
+"""
+
+
+def drop_idle(conn, out: list[dict]) -> set[str]:
+    """A wallet this review added that turned out to have no game bets at all (not a sports bettor, or not one
+    lately) isn't kept: the manual tag would otherwise keep it tracked for good."""
+    idle = [v["wallet"] for v in out if v["verdict"] == "no bets" and not v.get("was_tracked")]
+    dropped = {r["wallet"] for r in conn.execute(DROP_IDLE, (idle,))} if idle else set()
+    conn.commit()
+    for v in out:
+        if v["wallet"] in dropped:
+            v["why"] += "; not tracked"
+    return dropped
 
 
 def print_verdicts(rows: list[dict]) -> None:

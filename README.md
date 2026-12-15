@@ -49,6 +49,10 @@ price we could still get 10 minutes after their entry, and scores each wallet ev
    Dec 15): 5 to 49 bets with CLV averaging $10,000+ (`BIG_MIN_BETS`, `BIG_AVG_BET`) are a tail when their
    lagged CLV is above zero and they are up money (a hold when down but lifetime winners), and otherwise
    thin; from 50 bets they are judged like everyone else. Their rating starts small, as any short record's.
+   Consistent winners (flag `consistent_winner`, Dec 15) are holds, if not already a tail or hold: 100+
+   settled bets, 70%+ won, ROI 5%+ and $1,000+ up, a median price of 70¢ or less (not favourites), CLV not
+   clearly below zero and a rating above zero (`WINNER_*` settings). Like other holds they add confidence
+   and don't move the card; one whose CLV clears the luck range is a tail.
 6. **cleanup**: wallets that add nothing leave, archived first (`sbmodel/cleanup.py`): bots and hedgers,
    settled neutral wallets (150+ bets with CLV and lagged CLV within one standard error of zero, unless they
    made $500k+ lifetime), and, off the profit boards, quiet wallets. A night that would remove more than 5% of
@@ -142,7 +146,9 @@ cleanup), its all-time sports profit is looked up on Polymarket's board at any r
 its last 90 days are read (past the usual 440 MB hold-back, up to `DB_REVIEW_MAX_MB`, 485), its games' price
 histories are fetched and it is scored into the latest scores day, so a tail counts on the card at once. Each
 input prints one `REVIEW {...}` line: tail, hold, fade, neutral, too few bets, bot or hedger, bot, no bets, not
-read yet or not found, with the numbers behind it. Send the wallets in the project chat and Claude runs it.
+read yet or not found, with the numbers behind it. A wallet the review added that has no game bets at all (not a
+sports bettor, or not one lately) isn't kept ("no bets ...; not tracked"). Send the wallets in the project chat and
+Claude runs it.
 
 Each nightly ends with a plain vacuum, then `trim` (`sbmodel/prune.py`), which deletes nothing: the holes deleted
 rows leave still count toward the 500 MB (and toward sync's 440 MB hold-back) until the files shrink, so the small

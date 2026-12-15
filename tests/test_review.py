@@ -167,3 +167,15 @@ def test_a_name_is_found_on_its_profile_page_when_the_search_misses(conn):
     client = ReviewClient(page='<script>{"props":{"proxyWallet":"%s","name":"gamma"}}</script>' % BL)
     rows = review.review(conn, client, ["https://polymarket.com/@gamma"])
     assert rows[0]["wallet"] == BL and rows[0]["verdict"] == "too few bets"
+
+
+def test_review_does_not_keep_a_wallet_without_game_bets(conn):
+    nobody = "0x" + "c3" * 20                 # no bets on games (say, politics only)
+    client = ReviewClient()
+    conn.execute("INSERT INTO sources (wallet, discovered_via) VALUES (%s, ARRAY['trades:big-games'])", (BL,))
+    conn.commit()
+    rows = {r["wallet"]: r for r in review.review(conn, client, [nobody, AL])}
+    assert rows[nobody]["verdict"] == "no bets" and rows[nobody]["why"].endswith("; not tracked")
+    assert rows[AL]["verdict"] == "too few bets"
+    tracked = {r["wallet"] for r in conn.execute("SELECT wallet FROM sources")}
+    assert nobody not in tracked and {AL, BL} <= tracked
