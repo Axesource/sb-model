@@ -6,8 +6,10 @@ all-time sports leaderboard gives for its top 1,000 (about $86k profit and up).
 Roles
   tail        lagged CLV beats luck (more than 1.96 standard errors above zero) and the wallet is up money
               over the 90 days (P&L, ROI and net units all positive).
-  light_tail  lagged CLV beats luck, but the wallet is down over the 90 days: a proven lifetime winner in a slump
-              (on the all-time board, up for its lifetime, and up before the 90 days). It counts half in the model.
+  light_tail  shown as "hold": lagged CLV beats luck, but the wallet is down over the 90 days, a proven lifetime
+              winner in a slump (on the all-time board, up for its lifetime, and up before the 90 days). Since
+              Dec 15 it doesn't move the model (hold_weight 0) and only adds confidence, like a fade; once its 90
+              days are up money it is a tail at the next nightly, as the tail rule is checked first.
   fade        lagged CLV that far below zero, CLV from its own fills below zero too, and the wallet lost money:
               a loser who keeps buying the wrong side, not one who only pays the vig.
   neutral     50+ bets with CLV and none of those; thin under 50; excluded for bot and hedging flags.

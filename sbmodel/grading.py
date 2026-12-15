@@ -126,13 +126,15 @@ SHADOW_SQL = """
 INSERT INTO card_shadow (run_at, token_id, condition_id, game_start, sport, market_type, outcome, mid, bid, ask,
                          fill, fill_worst, fill_usd, fill_ok, fee_rate, cost, s_raw, push_scale, p_model,
                          kelly_push_scale, p_kelly, edge_pts, min_edge_pts, eligible, tails_for,
-                         fade_s, fades_hold, s_raw_top20, p_top20, edge_top20)
+                         fade_s, fades_hold, s_raw_top20, p_top20, edge_top20,
+                         holds_for, hold_s, p_holds_half, edge_holds_half)
 SELECT now(), b.token_id, b.condition_id, b.game_start_ts, b.sport, b.market_type, b.outcome, b.mid, b.best_bid,
        b.best_ask, b.fill, b.fill_worst, b.fill_usd, b.fill_ok, b.fee_rate, b.cost, b.s_raw, b.push_scale, b.p_model,
        b.kelly_push_scale, b.p_kelly, b.edge_pts, b.min_edge_pts, b.eligible, b.tails_for,
-       b.fade_s, b.fades_hold, b.s_raw_top20, b.p_top20, b.edge_top20
+       b.fade_s, b.fades_hold, b.s_raw_top20, b.p_top20, b.edge_top20,
+       b.holds_for, b.hold_s, b.p_holds_half, b.edge_holds_half
 FROM dash.sides_scored b
-WHERE (b.edge_pts >= 0 OR b.edge_top20 >= 0) AND b.game_start_ts > now()
+WHERE (b.edge_pts >= 0 OR b.edge_top20 >= 0 OR b.edge_holds_half >= 0) AND b.game_start_ts > now()
 ON CONFLICT (token_id, run_at) DO NOTHING
 """
 
@@ -141,7 +143,8 @@ def log_shadow(conn) -> int:
     """The shadow log (ask 5): every side the card shows with an edge, at every run, whatever the bet rule, with
     the taker's fill and the bid a resting buy would join, and what the paper switches need (ask 6): whether the
     fades hold the side, and the model with only the 20 best-rated tails (sides only it gives an edge are kept
-    too). Nothing is staked; card_shadow in schema.sql."""
+    too); and since Dec 15 the holds backing it and the model with holds at half weight, the rule before then
+    (sides only that rule gives an edge are kept too). Nothing is staked; card_shadow in schema.sql."""
     try:
         n = conn.execute(SHADOW_SQL).rowcount
         conn.commit()

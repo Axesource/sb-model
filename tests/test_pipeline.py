@@ -995,6 +995,11 @@ def test_lifetime_record_sets_the_starting_rating():
     lost_before = scoring.score_wallet(win, 0, 0, False, lifetime=(-50_000, 1_010_000))
     assert lost_before["role"] == "tail" and lost_before["life_edge"] < 0 and lost_before["rating"] < plain["rating"]
 
+    # A hold whose 90 days turn up money is a tail at the next nightly: the tail rule is checked first.
+    assert lt["role"] == "light_tail"
+    up = scoring.score_wallet(_scored(100, 1.0, 0.5, 60), 0, 0, False, lifetime=(102_000, 1_010_000))
+    assert up["role"] == "tail"
+
     # Fades keep their rule and their closing-line-only rating.
     f = scoring.score_wallet(_scored(100, -1.0, -0.5, 40), 0, 0, False, lifetime=(500_000, 5_000_000))
     assert f["role"] == "fade" and f["rating"] == pytest.approx(-clv, abs=1e-4)
@@ -1026,21 +1031,59 @@ def test_ratings_per_sport_lean_toward_the_sport_record():
     assert f["by_sport"]["nba"]["rating"] == pytest.approx(f["rating"] + (-1.0 - f["rating"]) * 100 / 250, abs=1e-3)
 
 
-def test_lighter_tails_count_half(conn):
+def test_holds_add_confidence_not_edge(conn):
+    """Holds (role light_tail; Dec 15, Hasan): a lifetime winner down over the 90 days no longer moves our chance,
+    edge or stake. Backing a side it adds 10 to the side's confidence and is named "(hold)" there; on the other side
+    it is named among those against and takes nothing off. The model with holds at half weight, the rule before, is
+    kept for the shadow log, and hold_weight 0.5 brings that rule back."""
     import math
+    from sbmodel import grading
+    lg = lambda x: 1 / (1 + math.exp(-x))  # noqa: E731
     soon = conn.execute("SELECT now() + interval '10 hours' AS t").fetchone()["t"]
     game = {"game_start_ts": soon, "event_title": "Stars vs. Wild", "question": "Stars vs. Wild", "condition_id": "l"}
     _card_positions(conn, [
+        # The Stars: a tail at three times its stake (0.36, capped at 0.15 in log-odds) and a hold at its usual stake
+        # (2 points, 0.08 at full weight). The Wild: a hold at 1 point (0.04).
+        dict(game, outcome="Stars", token_id="lA", wallet="w1", name="tail", role="tail", rating=3.0,
+             stake=300, median_stake=100, avg_price=0.50, role_rank=1),
         dict(game, outcome="Stars", token_id="lA", wallet="w7", name="seven", role="light_tail", rating=2.0,
-             stake=200, median_stake=100, avg_price=0.50, role_rank=1)])
+             stake=100, median_stake=100, avg_price=0.50, role_rank=1),
+        dict(game, outcome="Wild", token_id="lB", wallet="w8", name="eight", role="light_tail", rating=1.0,
+             stake=100, median_stake=100, avg_price=0.50, role_rank=2)])
     for token, outcome in (("lA", "Stars"), ("lB", "Wild")):
         conn.execute("INSERT INTO dash.sides_snap (token_id, condition_id, outcome, price, price_at, bid, ask,"
                      " volume_24h, book_at) VALUES (%s, 'l', %s, 0.50, now(), 0.50, 0.50, 5000, now())",
                      (token, outcome))
-    r = conn.execute("SELECT * FROM dash.best_bets").fetchone()
-    # Half of 2 points x conviction 2 = 2 points, 0.08 in log-odds; a full tail would hit the 0.15 cap.
-    assert r["token_id"] == "lA" and r["model_pct"] == pytest.approx(100 / (1 + math.exp(-0.08)), abs=0.05)
-    assert r["tails_for"] == 0 and r["backed_by"] == "seven (lighter)"
+    conn.commit()
+
+    def sides():
+        return {r["token_id"]: r for r in conn.execute("SELECT * FROM dash.sides_scored").fetchall()}
+
+    s = sides()
+    a, b = s["lA"], s["lB"]
+    cost = 0.5 + 0.05 * 0.25
+    # Only the tail moves the Stars: 0.15 in log-odds; the holds count 0.
+    assert a["s_raw"] == pytest.approx(0.15, abs=1e-4) and a["p_model"] == pytest.approx(lg(0.15), abs=1e-4)
+    edge = 100 * (lg(0.15) - cost)
+    assert a["edge_pts"] == pytest.approx(edge, abs=0.01)
+    # One hold backs the Stars and one is against them: +10 confidence, nothing off.
+    assert a["holds_for"] == 1 and a["hold_s"] == pytest.approx(0.08 - 0.04, abs=1e-4) and a["tails_for"] == 1
+    assert a["confidence"] == math.floor(10 * (edge / 0.75 + 1))
+    assert a["backed_by"] == "tail, seven (hold)" and a["against"] == "eight (hold)"
+    assert b["holds_for"] == 1 and b["backed_by"] == "eight (hold)" and b["against"] == "tail, seven (hold)"
+    # The rule before Dec 15, holds at half weight, kept for the shadow log: 0.15 + 0.04 - 0.02 in log-odds.
+    assert a["p_holds_half"] == pytest.approx(lg(0.17), abs=1e-4)
+    assert a["edge_holds_half"] == pytest.approx(100 * (lg(0.17) - cost), abs=0.01)
+    assert grading.log_shadow(conn) >= 1
+    row = conn.execute("SELECT * FROM card_shadow WHERE token_id = 'lA'").fetchone()
+    assert row["holds_for"] == 1 and row["edge_holds_half"] == a["edge_holds_half"]
+    assert row["hold_s"] == a["hold_s"] and row["edge_pts"] == a["edge_pts"]
+    # hold_weight 0.5 brings the old rule back.
+    conn.execute("UPDATE model_params SET value = 0.5 WHERE key = 'hold_weight'")
+    conn.commit()
+    assert sides()["lA"]["p_model"] == pytest.approx(lg(0.17), abs=1e-4)
+    conn.execute("UPDATE model_params SET value = 0 WHERE key = 'hold_weight'")
+    conn.commit()
 
 
 def _game_with_a_pick(conn, wid, cid, age_days, settled=True):

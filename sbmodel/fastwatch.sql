@@ -1,6 +1,6 @@
 -- Fast trigger, paper only (supabase/functions/tail-watch). Every minute, pg_cron calls the tail-watch Edge Function,
--- which reads the newest trades of every tail and lighter tail and paper-bets a side the first time one of them buys it
--- before the game. Nothing here places an order. Safe to run repeatedly.
+-- which reads the newest trades of every tail (and, before Dec 15, lighter tail, now a hold) and paper-bets a side the
+-- first time one of them buys it before the game. Nothing here places an order. Safe to run repeatedly.
 
 -- Each watched wallet's newest trade seen (epoch seconds).
 CREATE TABLE IF NOT EXISTS fast_watch (

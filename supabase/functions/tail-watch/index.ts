@@ -1,5 +1,5 @@
 // tail-watch: the fast trigger, paper only. pg_cron calls it every minute (sbmodel/fastwatch.sql has the tables).
-// It reads the newest trades of every tail and lighter tail from Polymarket's Data API and paper-bets a market the
+// It reads the newest trades of every tail from Polymarket's Data API and paper-bets a market the
 // first time one of them buys a side of it before the game, reading the exchange's book at that moment.
 // Since Dec 14 (ask 6) that bet is a resting buy at the best bid, cancelled at the start (entry 'bid'): taking the
 // ask lost about a point a bet after the fee over its first 1,558 signals. What taking the ask would have got is
@@ -17,7 +17,7 @@ const MAIN_LINES = new Set(["moneyline", "spreads", "totals", "child_moneyline",
 const OVERLAP = 600; // re-read the last 10 minutes each run: a trade can reach the feed after newer ones
 const FIRST_LOOK = 900; // a wallet that just became a tail: start 15 minutes back, no older history
 const MIN_USDC = Number(Deno.env.get("FAST_MIN_USDC") ?? "20"); // a tail's buys on the side before we follow
-const STAKE = Number(Deno.env.get("FAST_STAKE") ?? "100"); // paper dollars a bet (half for lighter tails)
+const STAKE = Number(Deno.env.get("FAST_STAKE") ?? "100"); // paper dollars a bet
 const MAX_SPREAD = 0.05; // a real market: bid and ask at most 5 cents apart, as on the card
 const MIN_PRICE = 0.03;
 const MAX_PRICE = 0.97; // the tracker leaves out bets at 97c and up
@@ -156,11 +156,15 @@ async function sideBook(m: Market, idx: number): Promise<Book> {
 }
 
 async function newTrades(now: number) {
+  // Holds (role light_tail) don't trigger bets since Dec 15: tails only. A wallet not read in the last 6 hours was
+  // not a tail then (a hold promoted at the nightly, say), so it starts like a new tail, not from its old marker:
+  // its buys while it wasn't followed are not fresh signals.
   const tails = await sql`
     SELECT s.wallet, coalesce(nullif(src.name, ''), left(s.wallet, 10)) AS name, s.role,
-           s.rating::float8 AS rating, w.last_ts
+           s.rating::float8 AS rating,
+           CASE WHEN w.checked_at > now() - interval '6 hours' THEN w.last_ts END AS last_ts
     FROM scores s JOIN sources src USING (wallet) LEFT JOIN fast_watch w USING (wallet)
-    WHERE s.day = (SELECT max(day) FROM scores) AND s.role IN ('tail', 'light_tail')`;
+    WHERE s.day = (SELECT max(day) FROM scores) AND s.role = 'tail'`;
   const buys: any[] = [];
   const newest: [string, number][] = [];
   const errors: string[] = [];
@@ -262,7 +266,7 @@ async function placeBets(now: number, buys: any[]) {
     const { bid, ask, src } = await sideBook(m, idx);
     if (bid === null || ask === null || bid <= 0 || ask >= 1 || ask - bid > MAX_SPREAD) continue;
     if (ask < MIN_PRICE || ask > MAX_PRICE) continue;
-    const stake = b.role === "light_tail" ? STAKE / 2 : STAKE;
+    const stake = STAKE;
     const r = await sql`
       INSERT INTO fast_signals (condition_id, token_id, other_token, outcome, sport, market_type, question,
                                 event_title, game_start, wallet, name, role, rating, trade_ts, trade_price,

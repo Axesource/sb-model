@@ -431,8 +431,10 @@ def test_paper_switches_are_measured_on_every_side(conn):
 
     assert grading.grade_shadow(conn, Prices())["graded"] == 2
     sw = {r["variant"]: r for r in conn.execute("SELECT * FROM dash.switches").fetchall()}
+    # Rows 8 and 9 compare the live rule with holds at half weight on the same sides; with no holds they agree.
     assert {v: r["sides"] for v, r in sw.items()} == {
-        "Live rule": 2, "No spreads": 1, "Fade veto": 1, "Top 20 tails": 1, "Live rule: spreads only": 1}
+        "Live rule": 2, "No spreads": 1, "Fade veto": 1, "Top 20 tails": 1, "Live rule: spreads only": 1,
+        "Live rule since holds (Dec 15)": 2, "Holds count half (rule before Dec 15)": 2}
     assert sw["No spreads"]["won_pct"] == 100 and sw["Fade veto"]["won_pct"] == 0
     assert sw["No spreads"]["clv_taker"] == pytest.approx(100 * (0.56 - 0.5125), abs=0.01)
     assert sw["No spreads"]["bid_fill_pct"] == 100 and sw["Fade veto"]["bid_fill_pct"] == 0  # the spread never came back

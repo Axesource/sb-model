@@ -52,9 +52,12 @@ sport by its number of bets there), and the card uses the rating for the game's 
 
 ## The card and the bet rule (paper only)
 
-`dash.best_bets` scores both sides of every market the tails, lighter tails and fades hold in the next 36
-hours: our chance = the Polymarket mid moved in log-odds by their summed pushes (times `push_scale`). A lighter
-tail's push counts half and a fade's `fade_weight` (0: the backtest found fades added nothing to the tails). The bet
+`dash.best_bets` scores both sides of every market the tails, holds and fades hold in the next 36
+hours: our chance = the Polymarket mid moved in log-odds by their summed pushes (times `push_scale`). A hold's push
+counts `hold_weight` and a fade's `fade_weight`, both 0: the backtest found fades added nothing to the tails, and
+since Dec 15 holds (role `light_tail`: wallets that beat the close and are lifetime winners but down over the 90
+days) only add confidence, as Hasan asked; they counted half before. A hold whose 90 days turn up money is a tail at
+the next nightly. The bet
 rule is the price check: our chance beats the cost of our whole stake (its average fill from the live CLOB
 order book, plus the taker fee) by `min_edge_pts` (2), and the whole stake fills with its worst price within
 `max_fill_gap_pts` (2¢) of the mid. `dash.card` sizes the bets and the paper log grades them
@@ -75,7 +78,13 @@ have got on the same bets. Set `resting_bids` to 0 to take the ask again.
 rule, `fade_veto` skips a side the fades hold, and `max_tail_rank` (20) counts only the best-rated tails. Every
 side is measured for them whatever they are set to (`dash.sides_scored`: `fades_hold`, `edge_top20`), the shadow
 log keeps those measures, and `dash.switches` compares each switch and their mixes against the live rule on the
-same graded sides. Turn one on only when its row beats the live rule by more than two standard errors.
+same graded sides. Turn one on only when its row beats the live rule by more than two standard errors. Its last
+two rows compare the live rule with the rule before Dec 15, holds at half weight (`edge_holds_half`), on the sides
+logged since.
+
+**Confidence** (0 to 100, shown, not the rule): 10 per 0.75 points of edge (at most 50), +10 for 3 or more tails
+on the side and +20 for 5 or more, +10 if fades hold the other side, +10 if holds back this side, −20 if a top-20
+tail holds the other side.
 
 The shadow log (`card_shadow`) keeps every side the card shows with an edge at every run, bet or not, with the
 taker's price for the whole stake and the bid a resting buy would join; it is graded like the paper log, plus

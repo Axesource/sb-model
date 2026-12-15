@@ -154,7 +154,7 @@ CREATE TABLE IF NOT EXISTS scores (
     by_sport        jsonb,
     flags           text[] NOT NULL DEFAULT '{}',
     eligible        boolean NOT NULL,
-    role            text NOT NULL,              -- tail / light_tail / fade / neutral / excluded / thin
+    role            text NOT NULL,              -- tail / light_tail (shown as hold) / fade / neutral / excluded / thin
     PRIMARY KEY (wallet, day)
 );
 -- Net units (P&L over the median stake), shrunk results (P&L per share bought, in points) and the rating that
@@ -196,7 +196,8 @@ INSERT INTO model_params (key, value, note) VALUES
     ('push_scale', 1, 'multiplies the sharp money''s summed shift on the card; fitted by the backtest''s walk-forward'),
     ('min_edge_pts', 2, 'the bet rule''s margin: our chance beats the cost of the full stake (fill plus fee) by this, in points'),
     ('max_fill_gap_pts', 2, 'the fill check: the full stake must fill with its worst price this close to the midpoint, in points'),
-    ('fade_weight', 0, 'how much a fade''s push counts on the card (a tail''s counts 1, a lighter tail''s 0.5); 0 since the backtest found fades added nothing to the tails (ask 4.5)'),
+    ('fade_weight', 0, 'how much a fade''s push counts on the card (a tail''s counts 1, a hold''s hold_weight); 0 since the backtest found fades added nothing to the tails (ask 4.5)'),
+    ('hold_weight', 0, 'how much a hold''s push counts on the card (a lighter tail: beats the close and a lifetime winner, but down over the 90 days); 0 since Dec 15 (Hasan): holds only add confidence, like fades. It was 0.5; the shadow log keeps what 0.5 would give (edge_holds_half)'),
     ('kelly_push_scale', 0.5, 'the push size the stake is sized from (quarter Kelly at this push, not push_scale): the one at which the replay''s predicted edges matched the CLV its bets got after the fee, out of sample (ask 5, research/results/ask5.json)'),
     ('bankroll', 10000, 'dollars'),
     ('kelly_fraction', 0.25, 'share of full Kelly staked'),
@@ -343,6 +344,12 @@ ALTER TABLE card_shadow ADD COLUMN IF NOT EXISTS fades_hold boolean;
 ALTER TABLE card_shadow ADD COLUMN IF NOT EXISTS s_raw_top20 double precision;
 ALTER TABLE card_shadow ADD COLUMN IF NOT EXISTS p_top20 double precision;
 ALTER TABLE card_shadow ADD COLUMN IF NOT EXISTS edge_top20 double precision;  -- 100 x (p_top20 - cost)
+-- Holds (Dec 15): the holds backing the side, their push at full weight, and the model and edge with holds at half
+-- weight, the rule before Dec 15, so dash.switches can compare the two on the same sides.
+ALTER TABLE card_shadow ADD COLUMN IF NOT EXISTS holds_for integer;
+ALTER TABLE card_shadow ADD COLUMN IF NOT EXISTS hold_s double precision;
+ALTER TABLE card_shadow ADD COLUMN IF NOT EXISTS p_holds_half double precision;
+ALTER TABLE card_shadow ADD COLUMN IF NOT EXISTS edge_holds_half double precision;  -- 100 x (p_holds_half - cost)
 
 -- One review per 100 graded picks: that block's results out of sample, and what they support changing.
 CREATE TABLE IF NOT EXISTS pick_reviews (
@@ -373,7 +380,7 @@ CREATE SCHEMA dash;
 -- out live, these queries read most of picks, markets and tokens, which a free-tier database can take a minute
 -- or two to do. The *_live views say what each snapshot holds.
 
--- Latest scores: every tail, lighter tail and fade, then the 100 neutral wallets with the best rating.
+-- Latest scores: every tail, hold (role light_tail) and fade, then the 100 neutral wallets with the best rating.
 -- role_rank 1 is the strongest of its role (for fades, the most negative rating).
 CREATE VIEW dash.leaderboard_live AS
 WITH s AS (
@@ -486,7 +493,7 @@ SELECT game_start, sport, event_title, question, market_type, line, outcome, tok
        count(*) FILTER (WHERE role IN ('tail', 'light_tail'))::int AS tails,
        coalesce(sum(stake) FILTER (WHERE role IN ('tail', 'light_tail')), 0)::float8 AS tail_stake,
        round(coalesce(sum(rating) FILTER (WHERE role IN ('tail', 'light_tail')), 0)::numeric, 2)::float8 AS tail_edge,
-       coalesce(string_agg(name || CASE WHEN role = 'light_tail' THEN ' (lighter)' ELSE '' END, ', '
+       coalesce(string_agg(name || CASE WHEN role = 'light_tail' THEN ' (hold)' ELSE '' END, ', '
                            ORDER BY role = 'light_tail', rating DESC) FILTER (WHERE role IN ('tail', 'light_tail')), '')
            AS tail_names,
        count(*) FILTER (WHERE role = 'fade')::int AS fades,
@@ -508,9 +515,10 @@ ORDER BY game_start, event_title, question, outcome;
 --   push      each wallet's rating in the game's sport, in points (a tail's blends its closing-line edge with its
 --             results, starting from its lifetime record, then moved toward its record in the sport; a fade's is its
 --             closing-line edge alone, negative), less any move the price has already made its way since the wallet
---             bought, times conviction (stake / its median, at most 3). Lighter tails (lifetime winners down over the
---             90 days) count half; fades count fade_weight (model_params), 0 since the backtest found they added
---             nothing to the tails (ask 4.5). A push on the other side of the market counts against this one.
+--             bought, times conviction (stake / its median, at most 3). Holds (role light_tail: lifetime winners
+--             down over the 90 days) count hold_weight, 0 since Dec 15: they only add confidence (points); fades
+--             count fade_weight (model_params), 0 since the backtest found they added nothing to the tails (ask 4.5).
+--             A push on the other side of the market counts against this one.
 --   model     the fair price is the midpoint; logit(model) = logit(midpoint) + push_scale × the summed pushes in
 --             log-odds at the midpoint (each wallet within ±0.15; the scaled sum within ±0.35). push_scale
 --             (model_params) is the size of the adjustment, fitted on the walk-forward's results.
@@ -531,10 +539,14 @@ ORDER BY game_start, event_title, question, outcome;
 --             counts only the tails ranked that high or better in the push.
 --   switches  measured on every side, whichever are on: fade_s, the fades' push on the side at full weight, summed
 --             like s_raw (below zero, the fades hold the side: fades_hold); and p_top20 / edge_top20, the model with
---             only the 20 best-rated tails (lighter tails and fades as they are). The shadow log keeps them.
+--             only the 20 best-rated tails (holds and fades as they are). The shadow log keeps them.
 --   points    shown, not the rule: 1 per 0.75 points of edge (at most 5), +1 for 3 or more full tails on this side
---             and +2 for 5 or more, +1 if fades hold the other side (at full weight), −2 if a top-20 tail holds the
---             other side; kept within 0 to 10. Strength is the whole points (at least 1); confidence is points × 10.
+--             and +2 for 5 or more, +1 if fades hold the other side (at full weight), +1 if holds back this side (at
+--             full weight), −2 if a top-20 tail holds the other side; kept within 0 to 10. Strength is the whole
+--             points (at least 1); confidence is points × 10.
+--   holds     holds_for (holds backing the side) and hold_s (their push at full weight, summed like s_raw), and
+--             p_holds_half / edge_holds_half, the model with holds at half weight (the rule before Dec 15), which
+--             the shadow log keeps so dash.switches can compare the two.
 --   max_price the worst average price that still leaves min_edge_pts of edge after the fee.
 -- Wallets that copy each other aren't merged (the backtest found that merging them changed nothing).
 -- dash.sides_scored is every side the wallets hold, edge or not (the shadow log also keeps the sides only the top-20
@@ -545,6 +557,7 @@ WITH prm AS (
            coalesce(max(value) FILTER (WHERE key = 'min_edge_pts'), 2) AS min_edge_pts,
            coalesce(max(value) FILTER (WHERE key = 'max_fill_gap_pts'), 2) AS max_fill_gap_pts,
            coalesce(max(value) FILTER (WHERE key = 'fade_weight'), 0) AS fade_weight,
+           coalesce(max(value) FILTER (WHERE key = 'hold_weight'), 0) AS hold_weight,
            coalesce(max(value) FILTER (WHERE key = 'kelly_push_scale'),
                     max(value) FILTER (WHERE key = 'push_scale'), 1) AS kelly_push_scale,
            coalesce(max(value) FILTER (WHERE key = 'bankroll'), 10000)
@@ -568,10 +581,13 @@ pos AS (
     WHERE p.game_start_ts > now() AND p.game_start_ts < now() + interval '36 hours'
 ),
 pushed AS (
-    -- full_push is a wallet's push before its role's weight; push is what counts on the card.
+    -- full_push is a wallet's push before its role's weight; push is what counts on the card; push_hh is the
+    -- same with holds at half weight, the rule before Dec 15, kept for the comparison.
     SELECT x.*,
+           x.full_push * CASE x.role WHEN 'fade' THEN (SELECT fade_weight FROM prm)
+                                     WHEN 'light_tail' THEN (SELECT hold_weight FROM prm) ELSE 1 END AS push,
            x.full_push * CASE x.role WHEN 'fade' THEN (SELECT fade_weight FROM prm) WHEN 'light_tail' THEN 0.5
-                                     ELSE 1 END AS push,
+                                     ELSE 1 END AS push_hh,
            NOT (x.role = 'tail' AND (SELECT max_tail_rank FROM prm) > 0
                 AND x.role_rank > (SELECT max_tail_rank FROM prm)) AS counts,
            NOT (x.role = 'tail' AND x.role_rank > 20) AS counts_top20
@@ -583,13 +599,16 @@ pushed AS (
 ),
 per_wallet AS (
     SELECT c.token_id, w.wallet, min(w.role) AS role, min(w.role_rank) AS role_rank,
-           min(w.name) || CASE WHEN min(w.role) = 'light_tail' THEN ' (lighter)' ELSE '' END AS name,
+           min(w.name) || CASE WHEN min(w.role) = 'light_tail' THEN ' (hold)' ELSE '' END AS name,
            bool_and(w.counts) AS counts, bool_and(w.counts_top20) AS counts_top20,
            greatest(-0.15, least(0.15, coalesce(sum(CASE WHEN w.token_id = c.token_id THEN w.push ELSE -w.push END), 0)
                                        / 100 / (c.mid * (1 - c.mid)))) AS s,
            greatest(-0.15, least(0.15, coalesce(sum(CASE WHEN w.token_id = c.token_id THEN w.full_push
                                                          ELSE -w.full_push END), 0)
                                        / 100 / (c.mid * (1 - c.mid)))) AS s_full,
+           greatest(-0.15, least(0.15, coalesce(sum(CASE WHEN w.token_id = c.token_id THEN w.push_hh
+                                                         ELSE -w.push_hh END), 0)
+                                       / 100 / (c.mid * (1 - c.mid)))) AS s_hh,
            bool_or(w.token_id = c.token_id) AS here,
            coalesce(sum(w.push) FILTER (WHERE w.token_id = c.token_id), 0) AS push_here,
            coalesce(sum(w.push) FILTER (WHERE w.token_id <> c.token_id), 0) AS push_there,
@@ -606,11 +625,17 @@ side AS (
            coalesce(sum(pw.s) FILTER (WHERE pw.counts), 0) AS s_raw,
            coalesce(sum(pw.s) FILTER (WHERE pw.counts_top20), 0) AS s_raw_top20,
            coalesce(sum(pw.s_full) FILTER (WHERE pw.role = 'fade'), 0) AS fade_s,
+           coalesce(sum(pw.s_hh) FILTER (WHERE pw.counts), 0) AS s_raw_hh,
+           coalesce(sum(pw.s_full) FILTER (WHERE pw.role = 'light_tail'), 0) AS hold_s,
+           count(*) FILTER (WHERE pw.role = 'light_tail' AND pw.s_full > 0) AS holds_for,
            count(*) FILTER (WHERE pw.role = 'tail' AND pw.push_here > 0) AS tails_for,
            count(*) FILTER (WHERE pw.role = 'fade' AND pw.full_push_there < 0) AS fades_other_side,
            coalesce(bool_or(pw.role = 'tail' AND pw.push_there > 0 AND pw.role_rank <= 20), false) AS sharp_against,
-           string_agg(pw.name, ', ' ORDER BY pw.s DESC, pw.name) FILTER (WHERE pw.s > 0) AS backed_by,
-           string_agg(pw.name, ', ' ORDER BY pw.s, pw.name) FILTER (WHERE pw.s < 0) AS against
+           -- Holds are named on the side they back even at weight 0 (after the wallets that move the model).
+           string_agg(pw.name, ', ' ORDER BY pw.s DESC, pw.s_full DESC, pw.name)
+               FILTER (WHERE pw.s > 0 OR (pw.role = 'light_tail' AND pw.s_full > 0)) AS backed_by,
+           string_agg(pw.name, ', ' ORDER BY pw.s, pw.s_full, pw.name)
+               FILTER (WHERE pw.s < 0 OR (pw.role = 'light_tail' AND pw.s_full < 0)) AS against
     FROM book c JOIN per_wallet pw USING (token_id)
     GROUP BY c.token_id, c.condition_id, c.outcome, c.mid, c.bid, c.ask, c.book_at, c.fill_price, c.fill_worst,
              c.fill_usd
@@ -629,6 +654,8 @@ model AS (
                          + greatest(-0.35, least(0.35, (SELECT kelly_push_scale FROM prm) * side.s_raw))))) AS p_kelly,
            1 / (1 + exp(-(ln(side.mid / (1 - side.mid))
                          + greatest(-0.35, least(0.35, (SELECT push_scale FROM prm) * side.s_raw_top20))))) AS p_top20,
+           1 / (1 + exp(-(ln(side.mid / (1 - side.mid))
+                         + greatest(-0.35, least(0.35, (SELECT push_scale FROM prm) * side.s_raw_hh))))) AS p_holds_half,
            coalesce(side.fill_price, side.ask)
              + g.fee_rate * coalesce(side.fill_price, side.ask) * (1 - coalesce(side.fill_price, side.ask)) AS cost
     FROM side JOIN game g USING (condition_id)
@@ -638,6 +665,7 @@ scored AS (
            greatest(0, least(10, least(5, 100 * (p_model - cost) / 0.75)
                + CASE WHEN tails_for >= 5 THEN 2 WHEN tails_for >= 3 THEN 1 ELSE 0 END
                + CASE WHEN fades_other_side > 0 THEN 1 ELSE 0 END
+               + CASE WHEN holds_for > 0 THEN 1 ELSE 0 END
                - CASE WHEN sharp_against THEN 2 ELSE 0 END)) AS points
     FROM model
 ),
@@ -676,7 +704,10 @@ SELECT game_start, sport, event_title, question, market_type, line, outcome, tok
        p_model > cost AS has_edge,
        round(fade_s::numeric, 4)::float8 AS fade_s, fade_s < 0 AS fades_hold,
        round(s_raw_top20::numeric, 4)::float8 AS s_raw_top20, round(p_top20::numeric, 4)::float8 AS p_top20,
-       round((100 * (p_top20 - cost))::numeric, 2)::float8 AS edge_top20
+       round((100 * (p_top20 - cost))::numeric, 2)::float8 AS edge_top20,
+       holds_for::int AS holds_for, round(hold_s::numeric, 4)::float8 AS hold_s,
+       round(p_holds_half::numeric, 4)::float8 AS p_holds_half,
+       round((100 * (p_holds_half - cost))::numeric, 2)::float8 AS edge_holds_half
 FROM final;
 
 CREATE VIEW dash.best_bets AS
@@ -960,9 +991,12 @@ FROM paper_picks WHERE is_pick GROUP BY entry ORDER BY entry DESC;
 CREATE VIEW dash.switches AS
 WITH s AS (SELECT * FROM card_shadow WHERE fades_hold IS NOT NULL AND graded_at IS NOT NULL),
 v(ord, variant) AS (VALUES (1, 'Live rule'), (2, 'No spreads'), (3, 'Fade veto'), (4, 'Top 20 tails'),
-                           (5, 'No spreads + fade veto'), (6, 'All three'), (7, 'Live rule: spreads only')),
+                           (5, 'No spreads + fade veto'), (6, 'All three'), (7, 'Live rule: spreads only'),
+                           (8, 'Live rule since holds (Dec 15)'), (9, 'Holds count half (rule before Dec 15)')),
 hit AS (
-    SELECT v.ord, v.variant, CASE WHEN v.ord IN (4, 6) THEN s.edge_top20 ELSE s.edge_pts END AS v_edge, s.*
+    SELECT v.ord, v.variant,
+           CASE WHEN v.ord IN (4, 6) THEN s.edge_top20 WHEN v.ord = 9 THEN s.edge_holds_half ELSE s.edge_pts END
+               AS v_edge, s.*
     FROM v JOIN s ON s.fill_ok AND CASE v.ord
         WHEN 1 THEN s.edge_pts >= s.min_edge_pts
         WHEN 2 THEN s.edge_pts >= s.min_edge_pts AND s.market_type <> 'spreads'
@@ -970,7 +1004,10 @@ hit AS (
         WHEN 4 THEN s.edge_top20 >= s.min_edge_pts
         WHEN 5 THEN s.edge_pts >= s.min_edge_pts AND s.market_type <> 'spreads' AND NOT s.fades_hold
         WHEN 6 THEN s.edge_top20 >= s.min_edge_pts AND s.market_type <> 'spreads' AND NOT s.fades_hold
-        ELSE s.edge_pts >= s.min_edge_pts AND s.market_type = 'spreads' END
+        WHEN 7 THEN s.edge_pts >= s.min_edge_pts AND s.market_type = 'spreads'
+        -- Rows 8 and 9 are the sides logged since holds stopped counting, so the two rules meet the same days.
+        WHEN 8 THEN s.edge_holds_half IS NOT NULL AND s.edge_pts >= s.min_edge_pts
+        ELSE s.edge_holds_half IS NOT NULL AND s.edge_holds_half >= s.min_edge_pts END
 ),
 first_run AS (SELECT DISTINCT ON (ord, token_id) * FROM hit ORDER BY ord, token_id, run_at)
 SELECT ord, variant, count(*)::int AS sides,

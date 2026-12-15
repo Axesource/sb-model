@@ -6,8 +6,8 @@ neutral wallets, and, off the profit leaderboards, wallets with under 10 bets in
 at all. A wallet on a profit leaderboard stays even when it's quiet, so it's tracked again as soon as it bets.
 
 Settled neutral (Dec 14): 150 or more bets with a closing price in 90 days and lagged CLV within one standard error
-of zero, so it is far from being a tail (1.96 above) or a fade (1.96 below) and only the model's tails, lighter tails
-and fades move the card. Our proven winners ($500k+ lifetime sports profit, whose money the paper log reports) stay
+of zero, so it is far from being a tail (1.96 above) or a fade (1.96 below), and only the model's tails move the card
+(holds and fades add confidence). Our proven winners ($500k+ lifetime sports profit, whose money the paper log reports) stay
 whatever their record. Over a month, about one such wallet in 50 would cross into a role; it can come back through
 discovery after NEUTRAL_BLOCK_DAYS. This makes room for new wallets on the free plan's 500 MB.
 
