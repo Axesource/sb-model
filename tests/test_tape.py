@@ -130,9 +130,24 @@ def test_chain_loop_writes_parts_and_moves_the_cursor(tmp_path, monkeypatch):
     assert rows[0].split(",") == T.FILL_COLS
     assert rows[1].split(",") == [str(GS - 10_000 + 10), "10", "0", "c", WALLET, "m", "B", "7", "50.0", "100.0", "0.0"]
     assert len(rows) == 3 and rows[2].split(",")[6:10] == ["S", "7", "12.0", "20.0"]
-    with gzip.open(tmp_path / "unknown-000000010-000000015.csv.gz", "rt") as f:
+    with gzip.open(tmp_path / "unknown-000000010.csv.gz", "rt") as f:
         assert f.read().splitlines()[1] == "999,1"
     assert json.loads((tmp_path / "state.json").read_text())["next_block"] == 16
+
+
+def test_chain_keeps_a_partial_part_when_time_is_up(tmp_path, monkeypatch):
+    ex = T.EXCHANGES["c"]
+    t = [T.ORDER_FILLED, "0x" + "33" * 32, topic_addr(WALLET), topic_addr(OTHER)]
+    logs = [FakeLog(10, 0, t, log_data(0, 1, 50_000_000, 100_000_000), ex)]
+    monkeypatch.setitem(sys.modules, "hypersync", fake_hypersync(logs, head=100 + T.CONFIRMATIONS))
+    monkeypatch.setattr(T, "WORK", tmp_path)
+    monkeypatch.setenv("HYPERSYNC_API", "x")
+    clock = iter([0, 0, 0, 5, 5, 5, 5])        # the deadline (1) passes after the first page
+    monkeypatch.setattr(T.time, "time", lambda: next(clock, 5))
+    stats = asyncio.run(T.read_chain(None, {"1": 7}, {"next_block": 10}, deadline=1))
+    assert stats["next_block"] == 12 and stats["kept"] == 1
+    assert (tmp_path / "fills-000000010-000000012.csv.gz").exists()
+    assert json.loads((tmp_path / "state.json").read_text())["next_block"] == 12
 
 
 def test_chain_needs_a_token(monkeypatch):

@@ -16,8 +16,8 @@ Two steps, run by `python -m research.tape` (GitHub Actions; resumable, so repea
    therefore counted once each, from its own side.
 
 Files go to the repository's `tape` release, never to the database: `catalogue.csv.gz`, `fills-<from>-<to>.csv.gz`
-(one per span of blocks), `unknown-<from>-<to>.csv.gz` (tokens seen that aren't in the catalogue, with counts, to
-find gaps) and `state.json` (the next block to read). `research/tape_board.py` scores wallets from them.
+(one per span of blocks), `unknown-<from>.csv.gz` (per run: tokens seen that aren't in the catalogue, with counts,
+to find gaps) and `state.json` (the next block to read). `research/tape_board.py` scores wallets from them.
 
 Before 28 Apr 2026 Polymarket ran the V1 exchanges, whose events are laid out differently; they aren't read. The
 Protocol V2 exchange (0xe3333…, positions rather than tokens) isn't read either.
@@ -49,7 +49,7 @@ ORDER_FILLED = "0xd543adfd945773f1a62f74f0ee55a5e3b9b1a28262980ba90b1a89f2ea84d8
 START_BLOCK = 84_902_353       # the V2 exchanges' deployment (31 Mar 2026); trading moved to them on 28 Apr
 CATALOGUE_FROM = "2026-04-20"
 CONFIRMATIONS = 64             # blocks behind the head, clear of reorgs
-PART_BLOCKS = 100_000          # one fills file per ~2.3 days of blocks
+PART_BLOCKS = 25_000           # one fills file per ~14 hours of blocks (a release holds at most 1,000 files)
 HYPERSYNC_URL = os.environ.get("HYPERSYNC_URL", "https://polygon.hypersync.xyz")
 WORK = Path(os.environ.get("TAPE_DIR", "tape"))
 
@@ -203,10 +203,13 @@ async def read_chain(rel, tid_of: dict[str, int], state: dict, deadline: float) 
                             log=[LogField.BLOCK_NUMBER, LogField.LOG_INDEX, LogField.ADDRESS, LogField.TOPIC0,
                                  LogField.TOPIC1, LogField.TOPIC2, LogField.TOPIC3, LogField.DATA])
     stats = {"from": frm, "head": head, "logs": 0, "kept": 0, "parts": 0}
+    calls, t0 = 0, time.time()
+    unknown: dict[str, int] = {}          # this run's tokens not in the catalogue, one file per run
+    unk = f"unknown-{frm:09d}.csv.gz"
     while frm < head and time.time() < deadline:
         part_end = min(frm - frm % PART_BLOCKS + PART_BLOCKS, head)
-        rows, unknown, b = [], {}, frm
-        while b < part_end:
+        rows, b = [], frm
+        while b < part_end and time.time() < deadline:
             q = Query(from_block=b, to_block=part_end,
                       logs=[LogSelection(address=list(EXCHANGES.values()), topics=[[ORDER_FILLED]])],
                       field_selection=fields)
@@ -229,10 +232,16 @@ async def read_chain(rel, tid_of: dict[str, int], state: dict, deadline: float) 
             if nb <= b:
                 raise RuntimeError(f"tape: HyperSync made no progress at block {b}")
             b = nb
-        # The part is complete: keep it, then move the cursor.
+            calls += 1
+            if calls % 50 == 0:
+                emit("TAPE_PROGRESS", {"block": b, "part_end": part_end, "fills": len(rows), "logs": stats["logs"],
+                                       "minutes": round((time.time() - t0) / 60, 1)})
+        # The part is complete (or the time is up: keep what was read and carry on from there next run).
+        part_end = b
+        if part_end == frm:
+            break
         name = f"fills-{frm:09d}-{part_end:09d}.csv.gz"
         write_csv_gz(WORK / name, FILL_COLS, rows)
-        unk = f"unknown-{frm:09d}-{part_end:09d}.csv.gz"
         write_csv_gz(WORK / unk, ["token", "fills"], sorted(unknown.items(), key=lambda kv: -kv[1]))
         state = {"next_block": part_end, "updated": datetime.now(timezone.utc).isoformat()}
         (WORK / "state.json").write_text(json.dumps(state))
@@ -240,12 +249,11 @@ async def read_chain(rel, tid_of: dict[str, int], state: dict, deadline: float) 
             rel.upload(WORK / name)
             rel.upload(WORK / unk)
             rel.upload(WORK / "state.json")
-            for p in (WORK / name, WORK / unk):
-                p.unlink()
+            (WORK / name).unlink()
         stats["kept"] += len(rows)
         stats["parts"] += 1
-        emit("TAPE_PART", {"file": name, "fills": len(rows), "unknown_tokens": len(unknown),
-                           "unknown_fills": sum(unknown.values()), "to_head": head - part_end})
+        emit("TAPE_PART", {"file": name, "fills": len(rows), "unknown_tokens_run": len(unknown),
+                           "unknown_fills_run": sum(unknown.values()), "to_head": head - part_end})
         frm = part_end
     stats["next_block"] = frm
     return stats
