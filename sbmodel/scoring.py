@@ -13,6 +13,12 @@ Roles
   fade        lagged CLV that far below zero, CLV from its own fills below zero too, and the wallet lost money:
               a loser who keeps buying the wrong side, not one who only pays the vig.
   neutral     50+ bets with CLV and none of those; thin under 50; excluded for bot and hedging flags.
+  big bettor  bets with CLV averaging BIG_AVG_BET ($10,000) or more, BIG_MIN_BETS (5) to 49 of them (flag
+              big_bettor; Dec 15, Hasan): beating the close is a lagged CLV above zero instead of the luck test, so
+              it is a tail when also up money, a hold when down but a proven lifetime winner, and otherwise thin
+              (never a fade or neutral under 50 bets). From 50 bets it is judged like any other wallet. Its rating
+              still starts at its lifetime record and moves toward its bets as they add up, so a 5-bet record moves
+              the card little.
 
 Rating (cents of edge per share; ranks each list and sets how far a wallet moves the model)
   The lifetime record sets a starting rating and the 90 days move it, more the more the wallet has bet:
@@ -157,15 +163,24 @@ def score_wallet(all_picks: list[dict], fills_total: int, inplay_total: int, cap
             life_edge = 100 * pre_pnl / pre_vol * (staked / shares) * m_life / (m_life + config.RESULTS_K)
         proven = life_pnl > 0 and life_edge > 0
 
-    eligible = n >= config.MIN_SETTLED and not (set(flags) & EXCLUDE_FLAGS)
-    if set(flags) & EXCLUDE_FLAGS:
+    excluded = bool(set(flags) & EXCLUDE_FLAGS)
+    avg_bet = sum(float(p["buy_usdc"]) for p in clv) / n if n else 0.0
+    # A big bettor short of MIN_SETTLED bets is judged on the sign of its CLV (see the module doc).
+    big = not excluded and config.BIG_MIN_BETS <= n < config.MIN_SETTLED and avg_bet >= config.BIG_AVG_BET
+    if big:
+        flags.append("big_bettor")
+    eligible = not excluded and (n >= config.MIN_SETTLED or big)
+    beats = lag_clv > 0 if big else bool(se) and lag_clv > LUCK_Z * se
+    if excluded:
         role = "excluded"
     elif not eligible:
         role = "thin"
-    elif se and lag_clv > LUCK_Z * se and pnl > 0:
+    elif beats and pnl > 0:
         role = "tail"
-    elif se and lag_clv > LUCK_Z * se and proven:
+    elif beats and proven:
         role = "light_tail"
+    elif big:
+        role = "thin"  # a big bettor that isn't a tail or hold yet: no verdict until 50 bets
     elif se and lag_clv < -LUCK_Z * se and pnl < 0 and raw_clv is not None and raw_clv < 0:
         role = "fade"
     else:

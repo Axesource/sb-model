@@ -65,6 +65,8 @@ WORKERS = _env("WORKERS", 8, int)
 MIN_PICK_USDC = _env("MIN_PICK_USDC", 5.0, float)          # ignore dust positions
 LAG_SECONDS = _env("LAG_SECONDS", 600, int)                # our alert delay for lagged CLV
 MIN_SETTLED = _env("MIN_SETTLED", 50, int)                 # bets needed to be ranked
+BIG_AVG_BET = _env("BIG_AVG_BET", 10000, float)            # a big bettor's bets average this much or more...
+BIG_MIN_BETS = _env("BIG_MIN_BETS", 5, int)                # ...and it is a tail from this many (Dec 15, Hasan)
 SHRINK_K = _env("SHRINK_K", 150, int)                      # shrunk edge = clv * n / (n + k)
 # A tail's rating blends its closing-line edge with its results (ROI in cents per share, shrunk much harder:
 # a win or loss swings ~45c a share where the closing line moves ~5c, so results need far more bets to mean much).

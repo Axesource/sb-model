@@ -27,7 +27,12 @@ price we could still get 10 minutes after their entry, and scores each wallet ev
    was held to settlement, which is what we would copy. A row with at least $5 of pre-game buys counts
    as a pick.
 4. **prices**: once a game starts, one `/v2/prices-history` call per token gives the closing price
-   (last before start) and each pick's lagged price (`LAG_SECONDS`, default 600).
+   (last before start) and each pick's lagged price (`LAG_SECONDS`, default 600). Polymarket stamps the
+   last bucket of the window asked for, and a point it adds just before its end, with the latest price at
+   the time of the request, so a window that ended at the start, read after the game, closed at the result
+   (29% of 30-minute reads before Dec 15). The window runs one bucket past the start and only buckets that
+   ended before its end are kept (`sbmodel.picks.read_history`; the paper log's grading reads the same way);
+   closes read the old way that may be wrong are read again (`price_fetches.reading` is 2 once read right).
    - raw CLV = close − their average entry, in points
    - lagged CLV = close − price 10 minutes after their first entry (what we could actually copy)
 5. **score**: per wallet: record, staked, P&L, ROI, raw CLV, lagged CLV ± standard error, shrunk edge
@@ -40,7 +45,10 @@ price we could still get 10 minutes after their entry, and scores each wallet ev
    that exclude: `arb_bot`, `market_maker`, `high_frequency`, `flipper`, `wash`; informational: `in_play`,
    `heavy`, `refunds` (a fifth or more of its bets were refunded).
    Role: `tail` (lagged CLV above the 95% luck range, 1.96 standard errors), `fade` (below it and
-   losing money), `neutral`, `thin` (< 50 bets with CLV) or `excluded`.
+   losing money), `neutral`, `thin` (< 50 bets with CLV) or `excluded`. Big bettors (flag `big_bettor`,
+   Dec 15): 5 to 49 bets with CLV averaging $10,000+ (`BIG_MIN_BETS`, `BIG_AVG_BET`) are a tail when their
+   lagged CLV is above zero and they are up money (a hold when down but lifetime winners), and otherwise
+   thin; from 50 bets they are judged like everyone else. Their rating starts small, as any short record's.
 6. **cleanup**: wallets that add nothing leave, archived first (`sbmodel/cleanup.py`): bots and hedgers,
    settled neutral wallets (150+ bets with CLV and lagged CLV within one standard error of zero, unless they
    made $500k+ lifetime), and, off the profit boards, quiet wallets. A night that would remove more than 5% of

@@ -246,7 +246,8 @@ def test_paper_log_facts_and_grading(conn):
 
     class Prices(FakeClient):
         def price_history(self, token_id, start, end, bucket):
-            assert token_id == "sA" and end == gs + 1 and start == gs - 5 * 3600 - 60
+            # The window runs a bucket (a minute) past the start; only whole buckets are read (picks.READING).
+            assert token_id == "sA" and end == gs + 60 and start == gs - 5 * 3600 - 60
             # The price came back to the bid once (0.50, not a tick below it), then rose to 0.57 by the start.
             return [{"timestamp": gs - 4 * 3600, "price": 0.50}, {"timestamp": gs - 3600, "price": 0.55},
                     {"timestamp": gs - 120, "price": 0.57}, {"timestamp": gs + 600, "price": 0.80}]
@@ -503,7 +504,7 @@ def test_shadow_log_grading(conn):
 
     # Before the result: the close and the resting bids, but nothing graded. One read covers both runs.
     assert grading.grade_shadow(conn, Prices()) == {"open": 2, "closes": 2, "graded": 0}
-    assert calls == [("sA", gs - 7200 - 60, gs + 1)]
+    assert calls == [("sA", gs - 7200 - 60, gs + 60)]
     first, second = conn.execute("SELECT * FROM card_shadow ORDER BY run_at").fetchall()
     cost = 0.51 + 0.05 * 0.51 * 0.49
     assert first["close_price"] == 0.57 and first["clv_taker_pts"] == pytest.approx(100 * (0.57 - cost), abs=1e-3)

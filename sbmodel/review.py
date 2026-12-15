@@ -184,10 +184,20 @@ def _reason(r: dict) -> str:
         return f"no game bets of ${config.MIN_PICK_USDC:.0f} or more in the last {config.LOOKBACK_DAYS} days"
     if role == "excluded":
         return "flags: " + ", ".join(f for f in r["flags"] if f in scoring.EXCLUDE_FLAGS)
-    if role == "thin":
-        return f"{n} bets with a closing line, of the {config.MIN_SETTLED} needed"
+    big = "big_bettor" in (r["flags"] or [])
     line = f"CLV {lag:+.2f} ± {scoring.LUCK_Z * se:.2f} points over {n} bets" if se else f"{n} bets"
-    money = f"${pnl:,.0f} over 90 days".replace("$-", "-$")
+    money = f"${pnl:,.0f} over 90 days".replace("$-", "-$") if pnl is not None else "no settled bets"
+    if role == "thin" and big:  # a big bettor short of 50 bets that isn't a tail or hold
+        if lag is not None and lag > 0:
+            return f"big bettor above the close ({line}) but {money}, and not a proven lifetime winner"
+        return f"big bettor, but not above the close ({line})"
+    if role == "thin":
+        return (f"{n} bets with a closing line, of the {config.MIN_SETTLED} needed "
+                f"({config.BIG_MIN_BETS} if they average ${config.BIG_AVG_BET:,.0f}+)")
+    if role == "tail" and big:
+        return f"big bettor (${config.BIG_AVG_BET:,.0f}+ a bet) above the close ({line}) and up {money}"
+    if role == "light_tail" and big:
+        return f"big bettor (${config.BIG_AVG_BET:,.0f}+ a bet) above the close ({line}) but {money}; a lifetime winner"
     if role == "tail":
         return f"beats the line ({line}) and up {money}"
     if role == "light_tail":

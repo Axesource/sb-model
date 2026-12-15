@@ -286,12 +286,10 @@ def proven(conn, condition_id: str, token_id: str) -> dict:
 # ---- grading ------------------------------------------------------------------------------------------------
 
 def close_price(client, token_id: str, gs: datetime) -> float | None:
-    """The last Polymarket price before the start, from the six hours before it."""
-    end = int(gs.timestamp()) + 1
-    start = end - 6 * 3600
-    pts = client.price_history(token_id, start, end, P._bucket(end - start, start))
-    pts = sorted((int(p["timestamp"]), float(p["price"])) for p in pts)
-    return P.price_at(pts, end - 2)
+    """The last Polymarket price before the start, from the six hours before it (whole buckets: see
+    sbmodel.picks.READING)."""
+    g = int(gs.timestamp())
+    return P.price_at(P.read_history(client, token_id, g - 6 * 3600, g)[2], g - 1)
 
 
 def grade(conn, client, sources: Sources | None = None) -> dict:
@@ -426,8 +424,10 @@ SHADOW_DAYS = 10  # a shadow row with no close this long after its start is left
 
 
 def _history(client, token_id: str, start: int, end: int) -> list[tuple[int, float]]:
-    raw = client.price_history(token_id, start, end + 1, P._bucket(end + 1 - start, start))
-    return sorted((int(p["timestamp"]), float(p["price"])) for p in raw)
+    """Prices from start to the game's start (end), whole buckets only (see sbmodel.picks.READING): the bucket
+    Polymarket stamps with the latest price would otherwise show the result, or the price in play, as the close and
+    as a fill."""
+    return P.read_history(client, token_id, start, end)[2]
 
 
 def _close_of(points: list[tuple[int, float]], end: int) -> float | None:

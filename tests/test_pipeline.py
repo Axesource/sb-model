@@ -140,6 +140,97 @@ def test_price_bucket_follows_what_polymarket_keeps():
     assert picks._bucket(86400, now - 70 * 86400, now) == 1800       # and 5-minute ones after ~60
 
 
+class PolymarketAsItAnswers:
+    """Price history as Polymarket answers it: a point each bucket from the window's start, the price as of then,
+    except that the window's last bucket, and a point it adds 4 seconds before the window's end, carry the latest
+    price whenever the read is made (here the game's result, 1.0)."""
+    latest = 1.0
+
+    @staticmethod
+    def price(t):
+        return round(0.30 + (t // 60) % 40 / 100, 2)
+
+    def price_history(self, token_id, start, end, bucket):
+        last = end // bucket * bucket
+        pts = [{"timestamp": t, "price": self.latest if t == last else self.price(t)}
+               for t in range(-(-start // bucket) * bucket, end + 1, bucket)]
+        return pts + [{"timestamp": end - 4, "price": self.latest}]
+
+
+@pytest.mark.parametrize("age_days, bucket", [(1, 60), (20, 300), (70, 1800)])
+@pytest.mark.parametrize("offset", [0, 900, 1496])  # a start on the half-hour, 15 minutes past it, and 24m56s
+def test_close_is_read_from_whole_buckets(age_days, bucket, offset):
+    pm = PolymarketAsItAnswers()
+    gs = 1_800_000_000 + offset                     # 1,800,000,000 is on the half-hour grid
+    # Before Dec 15: a window that ended at the start. The point the start's bucket or the added point left before
+    # it carried the result as the close.
+    old = sorted((p["timestamp"], p["price"]) for p in pm.price_history("x", gs - 6 * 3600, gs + 1, bucket))
+    assert picks.price_at(old, gs - 1) == pm.latest
+    # Now: a bucket past the start, whole buckets only. The close is the price as of the last bucket before it.
+    end, b, pts = picks.read_history(pm, "x", gs - 6 * 3600, gs, now=gs + age_days * 86400)
+    assert b == bucket and end == gs + bucket and all(t + b < end for t, _ in pts)
+    assert picks.price_at(pts, gs - 1) == pm.price((gs - 1) // bucket * bucket) != pm.latest
+    # Read 30 seconds after the start (the window can't run past now): still a price from before it.
+    end, b, pts = picks.read_history(pm, "x", gs - 6 * 3600, gs, now=gs + 30)
+    assert b == 60 and end == gs + 29
+    assert picks.price_at(pts, gs - 1) in {pm.price(gs - 1 - k) for k in range(120)} - {pm.latest}
+
+
+def test_closes_read_before_the_fix_are_read_again(conn):
+    client = FakeClient()
+    for w in (A, B):
+        conn.execute("INSERT INTO sources (wallet) VALUES (%s)", (w,))
+    conn.commit()
+    sync.sync_all(conn, client)
+    assert picks.fetch_prices(conn, client) == 3
+    assert {r["reading"] for r in conn.execute("SELECT reading FROM price_fetches")} == {picks.READING}
+    assert picks.tokens_needing_prices(conn) == []
+    # As fetches from before the fix left them: no reading. Starts on the minute, read 9 hours after: kept.
+    conn.execute("UPDATE markets SET game_start = date_trunc('minute', game_start)")
+    conn.execute("""UPDATE price_fetches pf SET reading = NULL, bucket = 60, fetched_at = m.game_start + interval '9 hours'
+                    FROM tokens t JOIN markets m ON m.condition_id = t.condition_id WHERE t.id = pf.token""")
+    conn.commit()
+    assert picks.tokens_needing_prices(conn) == []
+    # A close at the result, or a read within 8 hours of the start (the price in play), is read again.
+    tok = {r["token_id"]: r["id"] for r in conn.execute("SELECT id, token_id FROM tokens")}
+    conn.execute("UPDATE price_fetches SET close_price = 0.999 WHERE token = %s", (tok["t1a"],))
+    conn.execute("""UPDATE price_fetches pf SET fetched_at = m.game_start + interval '1 hour'
+                    FROM tokens t JOIN markets m ON m.condition_id = t.condition_id
+                    WHERE t.id = pf.token AND pf.token = %s""", (tok["t1b"],))
+    conn.commit()
+    assert {r["token"] for r in picks.tokens_needing_prices(conn)} == {tok["t1a"], tok["t1b"]}
+    assert picks.fetch_prices(conn, client) == 2
+    rows = {r["token"]: r for r in conn.execute("SELECT * FROM price_fetches")}
+    assert rows[tok["t1a"]]["reading"] == rows[tok["t1b"]]["reading"] == picks.READING
+    assert rows[tok["t1a"]]["close_price"] == pytest.approx(0.55)
+    # Read the new way, a close at the result is the result: not read again.
+    conn.execute("UPDATE price_fetches SET close_price = 1.0 WHERE token = %s", (tok["t1a"],))
+    conn.commit()
+    assert picks.tokens_needing_prices(conn) == []
+
+
+def test_big_bettors_are_tails_from_five_bets():
+    big = [20_000.0] * 6
+    # 6 bets of $20k, CLV +0.3 ± 1 (inside the luck range), 4 won: a tail by the big-bettor rule.
+    t = scoring.score_wallet(_scored(6, 0.3, 0.5, 4, big), 0, 0, False)
+    assert t["role"] == "tail" and "big_bettor" in t["flags"] and t["eligible"]
+    assert t["lag_clv"] == pytest.approx(0.3) and t["lag_clv"] < scoring.LUCK_Z * t["lag_clv_se"]
+    assert 0 < t["rating"] < 0.3        # a 6-bet record barely moves the card
+    # The same with $5k bets, or 4 bets, isn't judged yet.
+    assert scoring.score_wallet(_scored(6, 0.3, 0.5, 4, [5_000.0] * 6), 0, 0, False)["role"] == "thin"
+    assert scoring.score_wallet(_scored(4, 0.3, 0.5, 3, big[:4]), 0, 0, False)["role"] == "thin"
+    # Big bets below the close: thin, not a fade.
+    f = scoring.score_wallet(_scored(6, -0.3, -0.5, 1, big), 0, 0, False)
+    assert f["role"] == "thin" and "big_bettor" in f["flags"]
+    # Above the close but down money: a hold if a proven lifetime winner, otherwise thin.
+    assert scoring.score_wallet(_scored(6, 0.3, 0.5, 2, big), 0, 0, False)["role"] == "thin"
+    assert scoring.score_wallet(_scored(6, 0.3, 0.5, 2, big), 0, 0, False,
+                                lifetime=(1_000_000, 5_000_000))["role"] == "light_tail"
+    # From 50 bets a big bettor is judged like any other: CLV +0.2 ± 1 over 60 bets is inside the luck range.
+    n = scoring.score_wallet(_scored(60, 0.2, 0.5, 40, [20_000.0] * 60), 0, 0, False)
+    assert n["role"] == "neutral" and "big_bettor" not in n["flags"]
+
+
 def test_empty_price_fetches_are_retried_with_a_coarser_bucket(conn):
     client = FakeClient()
     for w in (A, B):

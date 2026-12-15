@@ -139,7 +139,8 @@ def test_review_reads_past_the_usual_database_limit(conn, monkeypatch):
     monkeypatch.setattr(config, "DB_STOP_NEW_MB", 0)
     client = ReviewClient(profiles=[{"name": "beta", "proxyWallet": BL}])
     rows = review.review(conn, client, [AL])
-    assert rows[0]["verdict"] == "too few bets" and rows[0]["why"] == "2 bets with a closing line, of the 50 needed"
+    assert rows[0]["verdict"] == "too few bets" and rows[0]["why"] == (
+        "2 bets with a closing line, of the 50 needed (5 if they average $10,000+)")
     assert rows[0]["life_pnl"] is None and rows[0]["life_rank"] is None
     assert {r["day"] for r in conn.execute("SELECT day FROM scores")} == {date.today()}  # no scores yet: today
     monkeypatch.setattr(config, "DB_REVIEW_MAX_MB", 0)

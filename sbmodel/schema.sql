@@ -132,6 +132,10 @@ CREATE TABLE IF NOT EXISTS price_fetches (
 -- The price bucket asked for (seconds). Fetches from before 11 Dec 2026 have none; those that came back empty
 -- asked for a finer bucket than Polymarket still kept, and are fetched again with a coarser one.
 ALTER TABLE price_fetches ADD COLUMN IF NOT EXISTS bucket integer;
+-- 2 for a fetch read with whole buckets only (sbmodel.picks.READING, Dec 15): Polymarket stamps a window's last
+-- bucket with the latest price, so a close read before then may be the game's result or its price in play. Those
+-- that may be (sbmodel.picks.tokens_needing_prices) are read again.
+ALTER TABLE price_fetches ADD COLUMN IF NOT EXISTS reading smallint;
 
 -- Nightly per-wallet scores.
 CREATE TABLE IF NOT EXISTS scores (
