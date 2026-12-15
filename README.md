@@ -92,6 +92,15 @@ levels of every watched side's order book each minute until its game starts, and
 to the private Storage bucket `books` (outside the database), for modelling resting-order fills. Runs are logged
 in `book_runs`; `book_storage` shows the space used by day.
 
+The dispatcher (`supabase/functions/dispatcher`, set up by `sbmodel/dispatch.sql`) starts this repository's runs on
+time. GitHub's schedule fires its slots hours late or drops them (Dec 12-14: no scheduled run started between
+11:20 AM and 8 PM Toronto), so pg_cron calls the dispatcher at 23 minutes past every hour, and at the slot hours,
+Toronto time, it starts the workflow through GitHub's API: `auto` at 5, 8 and 11 AM, `pregame` at 3, 6, 7 and 9 PM,
+and at noon too on weekends. It skips a slot when a run started in the last 20 minutes. It needs the Edge Function
+secret `GITHUB_DISPATCH_TOKEN` (Setup); until that is set it only notes each slot in `dispatch_log`, and a Claude
+scheduled task starts the 3:23, 6:23, 7:23 and 9:23 PM pre-game runs instead. Those timed runs skip the test job,
+to save Actions minutes.
+
 Other commands: `init-db`, `discover`, `sync`, `picks`, `score`, `report`, `validate`
 (phase 0 test: our P&L vs Polymarket's own on the same markets, for 20 wallets, should be within 2%),
 `dbstats` (table sizes and where the space goes), `prune` (drop props and markets nobody picked, then
@@ -109,8 +118,12 @@ release; if that upload fails, nothing is deleted (`sbmodel/archive.py`).
 
 - Secret `DATABASE_URL`: Supabase Session pooler connection string (Settings → Secrets and variables → Actions).
 - Optional: secret `GOOGLE_SERVICE_ACCOUNT_JSON` and variable `SHEET_ID` for the Sheets push.
+- Edge Function secret `GITHUB_DISPATCH_TOKEN` (Supabase → Edge Functions → Secrets), for the dispatcher: a
+  fine-grained token for this repository only, with Actions: read and write
+  ([pre-filled form](https://github.com/settings/personal-access-tokens/new?name=sb-model+dispatch&description=Supabase+starts+the+sb-model+runs+on+time&expires_in=366&actions=write);
+  pick "Only select repositories" and sb-model). No redeploy is needed; `dispatch_log` shows the next slot's result.
 - Run the workflow by hand from the Actions tab (`nightly` with limit `25` for a quick first test).
-  It also runs every day at 10:00 UTC.
+  GitHub's schedule also starts it four times each morning; the dispatcher starts the timed runs.
 
 Settings live in `sbmodel/config.py` and can be overridden with environment variables of the same name.
 

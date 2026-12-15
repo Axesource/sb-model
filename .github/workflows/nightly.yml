@@ -1,19 +1,18 @@
 name: nightly
 
 on:
-  # GitHub's scheduler fires these slots, but hours late (13 to 19 hours on Dec 11-12), so every scheduled run is
-  # "auto": when it starts it runs the nightly if none finished in the last 20 hours (between 8:00 and 22:00 UTC,
-  # after US games settle; at any hour past 30 hours), otherwise a pre-game run. Whenever a slot fires, it does
-  # what's due then.
+  # GitHub's scheduler fires these slots hours late or drops them (Dec 12-14: no scheduled run started between
+  # 11:20 AM and 8 PM Toronto), so every scheduled run is "auto": when it starts it runs the nightly if none
+  # finished in the last 20 hours (between 8:00 and 22:00 UTC, after US games settle; at any hour past 30 hours),
+  # otherwise a pre-game run. The afternoon and evening refreshes before the games come from the dispatcher
+  # instead (supabase/functions/dispatcher: pg_cron starts this workflow on the hour it names, Toronto time),
+  # and until its GitHub token is set, from a Claude scheduled task at 3:23, 6:23, 7:23 and 9:23 PM Toronto.
   schedule:
-    # On time: 5:17, 6:47 and 8:17 AM, then about 11 AM, 4 PM, 6:30 PM and 8:30 PM Toronto.
+    # On time: 5:17, 6:47 and 8:17 AM, then about 11 AM Toronto.
     - cron: "17 10 * * *"
     - cron: "47 11 * * *"
     - cron: "17 13 * * *"
     - cron: "7 16 * * *"
-    - cron: "7 21 * * *"
-    - cron: "37 23 * * *"
-    - cron: "37 1 * * *"
   workflow_dispatch:
     inputs:
       command:
@@ -60,7 +59,9 @@ jobs:
         run: python -m sbmodel $CMD ${LIMIT:+--limit "$LIMIT"} $ARGS
 
   test:
-    if: github.event_name == 'workflow_dispatch'
+    # A run started by hand also runs the tests; the timed pre-game runs (dispatcher, scheduled task) don't, to
+    # save Actions minutes (a private repository gets about 2,000 free a month on GitHub Free).
+    if: github.event_name == 'workflow_dispatch' && !contains(fromJSON('["pregame","auto"]'), github.event.inputs.command)
     runs-on: ubuntu-latest
     services:
       postgres:
