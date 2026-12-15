@@ -21,6 +21,7 @@
   pregame     a light run before games: sync the tails and fades, refresh and log the card, take each logged
               game's last sportsbook line, injuries and Sigorum view, and grade what has started
   probe       look at ESPN and Sigorum page layouts (no database)
+  closecheck  sample tokens' price histories around the game start, to check closing prices (debugging)
   trim        give the tables' empty space back, deleting nothing (the nightly ends with it; sbmodel/prune.py)
   review      wallets sent by hand (--wallet, any number: 0x addresses, profile links or @names): track them for
               good, read and score them now, and print a verdict for each as a "REVIEW {...}" line
@@ -47,7 +48,8 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="sbmodel")
     ap.add_argument("commands", nargs="+", choices=["init-db", "discover", "sync", "picks", "score", "nightly", "report",
                                         "validate", "dbstats", "inspect", "apispec", "sheetrows", "prune", "dash",
-                                        "cleanup", "export", "probe", "grade", "pregame", "auto", "review", "trim"])
+                                        "cleanup", "export", "probe", "grade", "pregame", "auto", "review", "trim",
+                                        "closecheck"])
     ap.add_argument("--limit", type=int, default=None, help="max wallets / tokens this run")
     ap.add_argument("--skip-discover", action="store_true")
     ap.add_argument("--no-compact", action="store_true",
@@ -211,6 +213,9 @@ def main(argv=None):
     if "apispec" in cmds:
         from .apispec import apispec
         apispec(client)
+    if "closecheck" in cmds:
+        from .closecheck import closecheck
+        closecheck(conn, client)
     if "validate" in cmds:
         res = validate.validate(conn, client)
         for r in res:
