@@ -207,7 +207,6 @@ INSERT INTO model_params (key, value, note) VALUES
     ('kelly_fraction', 0.25, 'share of full Kelly staked'),
     ('max_bet_pct', 0.01, 'most on one bet, as a share of the bankroll'),
     ('max_game_pct', 0.01, 'most on one game, all its bets together'),
-    ('max_day_pct', 0.03, 'most staked in one day, Toronto time'),
     ('golive_picks', 200, 'graded picks needed before the card can go live'),
     ('pause_picks', 100, 'live betting pauses while CLV over this many latest graded picks is below zero'),
     -- Ask 6 (research/results/ask6.json): bets go in as resting buys at the best bid, and three replay finds are
@@ -217,6 +216,9 @@ INSERT INTO model_params (key, value, note) VALUES
     ('fade_veto', 0, 'paper switch (ask 6): 1 skips any side the fades hold'),
     ('max_tail_rank', 0, 'paper switch (ask 6): only tails ranked this high or better count on the card (20); 0 counts every tail')
 ON CONFLICT (key) DO NOTHING;
+-- Dec 15 (Hasan): no daily limit. The 3%-a-day cap (max_day_pct 0.03) is gone; a max_day_pct row added again
+-- brings a cap back (dash.card), and this only removes the row made before then.
+DELETE FROM model_params WHERE key = 'max_day_pct' AND updated_at < timestamptz '2026-12-15 14:00+00';
 -- Ask 3, once: the bet rule moves from "confidence 50" to the price check, with the margin from the backtest's
 -- walk-forward (90 days, research/results/ask3.json; the push scale it fitted, 1.20 ± 0.44, leaves 1 as it is).
 -- Only the row made before then is changed, so a later review's value stays.
@@ -798,8 +800,9 @@ FROM v;
 --   stake     sides that meet the bet rule (eligible): a quarter of Kelly (from p_kelly; nothing if that has no
 --             edge, so a bet can be logged with no stake), at most 1% of the bankroll;
 --             then all bets on one game together at most 1%, cut pro rata when several share a game (bets already
---             logged on it count); then at most 3% a day (Toronto time; today's logged bets count), the biggest
---             Kelly first. A side already logged as a bet keeps its logged stake. Nothing while paused.
+--             logged on it count). No daily limit since Dec 15 (Hasan); a max_day_pct row brings one back: at most
+--             that share of the bankroll a day (Toronto time; today's logged bets count), the biggest Kelly first.
+--             A side already logged as a bet keeps its logged stake. Nothing while paused.
 --   entry     how a bet goes in (resting_bids, ask 6): 'bid', a resting buy for the stake at the best bid (bid),
 --             cancelled at the start if it hasn't filled; or 'ask', taking the ask up to max_price. A bet already
 --             logged shows how it was logged (and its bid).
@@ -846,7 +849,9 @@ SELECT d.game_start, d.game_start_ts, d.sport, d.event_title, d.question, d.mark
        d.min_edge_pts, d.shift, d.kelly, d.quarter_kelly_pct, d.rule, d.cost, d.p_model,
        (CASE WHEN d.logged_bet THEN d.logged_stake
              WHEN st.mode = 'paused' THEN 0
-             ELSE round(greatest(0, least(d.want2, prm.max_day * prm.bankroll - td.staked - d.day_before)))
+             ELSE round(greatest(0, CASE WHEN prm.max_day > 0
+                                         THEN least(d.want2, prm.max_day * prm.bankroll - td.staked - d.day_before)
+                                         ELSE d.want2 END))
         END)::float8 AS stake,
        CASE WHEN d.logged_bet THEN 'bet logged' WHEN d.eligible THEN 'bet' ELSE 'watch' END AS status,
        CASE WHEN d.logged_bet AND d.logged_entry = 'bid' THEN d.logged_bid ELSE d.best_bid END AS bid,

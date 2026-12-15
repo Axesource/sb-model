@@ -608,10 +608,16 @@ def test_card_caps_per_game_and_per_day(conn):
     # Two bets on one game share its 1%.
     assert card["sA"]["eligible"] and card["tO"]["eligible"]
     assert card["sA"]["stake"] == 50 and card["tO"]["stake"] == 50
-    # $280 already staked today on another game leaves $20 of the day's 3%, to the first in line.
+    # No daily limit (Dec 15, Hasan): $280 already staked today on another game changes nothing.
+    assert conn.execute("SELECT count(*) AS n FROM model_params WHERE key = 'max_day_pct'").fetchone()["n"] == 0
     conn.execute("""INSERT INTO paper_picks (token_id, condition_id, game_start, game_key, is_pick, mode, stake, price,
                                              cost, p_model) VALUES ('other', 'cX', now() + interval '1 hour', 'x', true,
                                              'paper', 280, 0.5, 0.5, 0.6)""")
+    conn.commit()
+    card = {r["token_id"]: r for r in conn.execute("SELECT * FROM dash.card").fetchall()}
+    assert card["sA"]["stake"] == 50 and card["tO"]["stake"] == 50
+    # A max_day_pct row brings a cap back: 3% leaves $20 of the day, to the first in line.
+    conn.execute("INSERT INTO model_params (key, value, note) VALUES ('max_day_pct', 0.03, 'test')")
     conn.commit()
     card = {r["token_id"]: r for r in conn.execute("SELECT * FROM dash.card").fetchall()}
     assert sorted([card["sA"]["stake"], card["tO"]["stake"]]) == [0, 20]
