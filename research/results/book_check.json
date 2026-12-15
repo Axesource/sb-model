@@ -1,0 +1,37 @@
+{
+  "sides": 294,
+  "sides_matched": 254,
+  "sides_bad_close": 40,
+  "close_vs_book_pts": {
+    "n": 254,
+    "mean": -0.0,
+    "se": 0.0776,
+    "mean_abs": 1.008,
+    "corr": 0.9984
+  },
+  "bets": {
+    "n": 19,
+    "n_bad_close": 4,
+    "clv_pm_close_pts": {
+      "n": 15,
+      "mean": -0.6089,
+      "se": 0.291
+    },
+    "clv_book_close_pts": {
+      "n": 19,
+      "mean": -0.7546,
+      "se": 0.4708
+    },
+    "clv_book_close_pts_same_bets": {
+      "n": 15,
+      "mean": -0.9175,
+      "se": 0.4584
+    },
+    "roi": {
+      "n": 19,
+      "mean": 0.0762,
+      "se": 0.2243
+    },
+    "book_agrees_share": 0.263
+  }
+}
