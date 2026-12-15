@@ -151,6 +151,13 @@ def refresh_lifetime(conn, client: PolymarketClient) -> int:
 
 def _why(r: dict) -> str:
     """The verdict's reason in a few words, from the scores row."""
+    why = _reason(r)
+    if "refunds" in (r["flags"] or []):
+        why += "; many of its bets were on markets refunded at 50/50, which don't count"
+    return why
+
+
+def _reason(r: dict) -> str:
     n, lag, se, pnl = r["n_clv"], r["lag_clv"], r["lag_clv_se"], r["pnl"]
     role = r["role"]
     if role is None:

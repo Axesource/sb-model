@@ -78,6 +78,11 @@ def classify(p: dict) -> str | None:
         return "near_certain"
     if p.get("market_type") not in MAIN_LINES:
         return "side_market"
+    if p.get("settled") and p.get("payout") is not None and float(p["payout"]) == 0.5:
+        # Polymarket refunded the market at 50/50 (a cancelled or duplicate match, or a line that pushed). Some
+        # wallets buy these at 49c, knowing they pay 50c: a sure cent, not a side, and with a closing line of
+        # 50c a "beat the close" that tells nothing (Dec 15: 9 of 67 tails made most of their money this way).
+        return "refunded"
     return None
 
 
@@ -121,6 +126,8 @@ def score_wallet(all_picks: list[dict], fills_total: int, inplay_total: int, cap
         flags.append("high_frequency")
     if heavy:
         flags.append("heavy")  # informational: synced through its positions
+    if kinds.count("refunded") >= 5 and kinds.count("refunded") / n_all >= 0.2:
+        flags.append("refunds")  # informational: its refunded bets don't count, the rest is judged as usual
 
     sports = defaultdict(list)
     for p in picks:

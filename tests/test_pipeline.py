@@ -965,6 +965,24 @@ def test_tails_need_profit_and_fades_need_negative_clv_and_roi():
     assert w["results_edge"] < 0.06
 
 
+def test_refunded_markets_do_not_count():
+    # A wallet that buys markets Polymarket will refund at 50/50 for 49c: a sure cent and a "beat the close" every
+    # time (the market closes at 50c), but no side. It isn't a tail: it has no bets that count.
+    refunds = [dict(p, avg_price=0.49, lag_price=0.49, payout=0.5, pnl=p["buy_shares"] * 0.5 - p["buy_usdc"],
+                    raw_clv=1.0, lag_clv=1.0, condition_id=f"r{i}") for i, p in enumerate(_scored(80, 1.0, 1.0, 0, price=0.49))]
+    assert all(scoring.classify(p) == "refunded" for p in refunds)
+    v = scoring.score_wallet(refunds, 0, 0, False)
+    assert v["role"] == "thin" and v["n_clv"] == 0 and v["n_settled"] == 0 and v["pnl"] == 0 and "refunds" in v["flags"]
+    # Beside real bets, they're left out and the real ones are judged as usual: the same as without them.
+    real = _scored(100, 1.0, 0.5, 60)
+    both, alone = scoring.score_wallet(real + refunds, 0, 0, False), scoring.score_wallet(real, 0, 0, False)
+    assert both["role"] == alone["role"] == "tail" and "refunds" in both["flags"] and "refunds" not in alone["flags"]
+    assert {k: both[k] for k in ("n_clv", "pnl", "lag_clv", "rating", "wins", "pushes")} == {
+        k: alone[k] for k in ("n_clv", "pnl", "lag_clv", "rating", "wins", "pushes")}
+    # A market still waiting at 50c, not refunded yet, counts as usual.
+    assert scoring.classify(dict(refunds[0], settled=False, payout=None)) is None
+
+
 def test_lifetime_record_sets_the_starting_rating():
     clv = 1.0 * 100 / (100 + config.SHRINK_K)
     w_clv = config.SHRINK_K / (100 + config.SHRINK_K)          # weight left on the start, CLV part

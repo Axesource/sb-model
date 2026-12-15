@@ -35,8 +35,10 @@ price we could still get 10 minutes after their entry, and scores each wallet ev
    count (moneyline, spreads, totals, esports maps, BTTS): props and other thin markets quote a price
    10–16¢ from where people trade, so their CLV is noise. A pick is also left out when it was mostly
    sold again before the game (`flipped`), bought 25¢+ away from the market (`off_market`, transfers
-   between related accounts) or bought at 97¢+ (`near_certain`). Wallet flags that exclude: `arb_bot`,
-   `market_maker`, `high_frequency`, `flipper`, `wash`; informational: `in_play`, `heavy`.
+   between related accounts), bought at 97¢+ (`near_certain`) or on a market Polymarket refunded at 50/50
+   (`refunded`: a cancelled or duplicate match, which some wallets buy at 49¢ for a sure cent). Wallet flags
+   that exclude: `arb_bot`, `market_maker`, `high_frequency`, `flipper`, `wash`; informational: `in_play`,
+   `heavy`, `refunds` (a fifth or more of its bets were refunded).
    Role: `tail` (lagged CLV above the 95% luck range, 1.96 standard errors), `fade` (below it and
    losing money), `neutral`, `thin` (< 50 bets with CLV) or `excluded`.
 6. **cleanup**: wallets that add nothing leave, archived first (`sbmodel/cleanup.py`): bots and hedgers,

@@ -227,6 +227,8 @@ def shrink(conn, table: str, chunk_pages: int = SHRINK_CHUNK_PAGES, min_mb: floa
                 pages = now
                 if grew:  # the rows no longer fit in the holes: the table is as tight as this gets
                     break
+        if out["rows_moved"]:
+            conn.execute(f"ANALYZE {table}")  # the planner's page counts and row positions are new
         out["mb_after"] = round(pages * 8192 / 2**20, 1)
         log.info("shrink %s: %s", table, out)
         return out
