@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import csv
 import gzip
 import json
@@ -203,6 +204,31 @@ def decode_fill(topics: list[str], data: str, address: str) -> dict:
             "fee": fee / 1e6, "ex": BY_ADDRESS.get(address, "?")}
 
 
+CONCURRENCY = int(os.environ.get("TAPE_CONCURRENCY", 16))
+
+
+async def pages(client, query, b: int, end: int):
+    """HyperSync's responses for blocks [b, end), in order. With CONCURRENCY > 1 its stream fetches block ranges in
+    parallel (one request at a time spent most of the time waiting: ~1,000 blocks a minute)."""
+    if CONCURRENCY > 1:
+        import hypersync
+        st = await client.stream(query(b, end), hypersync.StreamConfig(concurrency=CONCURRENCY,
+                                                                        response_bytes_target=4_000_000))
+        try:
+            while True:
+                res = await st.recv()
+                if res is None:
+                    return
+                yield res
+        finally:
+            await st.close()
+    else:
+        while b < end:
+            res = await client.get(query(b, end))
+            yield res
+            b = _int(res.next_block)
+
+
 async def read_chain(rel, tid_of: dict[str, int], state: dict, deadline: float) -> dict:
     import hypersync
     from hypersync import BlockField, ClientConfig, FieldSelection, LogField, LogSelection, Query
@@ -217,6 +243,11 @@ async def read_chain(rel, tid_of: dict[str, int], state: dict, deadline: float) 
     fields = FieldSelection(block=[BlockField.NUMBER, BlockField.TIMESTAMP],
                             log=[LogField.BLOCK_NUMBER, LogField.LOG_INDEX, LogField.ADDRESS, LogField.TOPIC0,
                                  LogField.TOPIC1, LogField.TOPIC2, LogField.TOPIC3, LogField.DATA])
+    selection = [LogSelection(address=list(EXCHANGES.values()), topics=[[ORDER_FILLED]])]
+
+    def query(a: int, z: int):
+        return Query(from_block=a, to_block=z, logs=selection, field_selection=fields)
+
     stats = {"from": frm, "head": head, "logs": 0, "kept": 0, "parts": 0}
     calls, t0 = 0, time.time()
     unknown: dict[str, int] = {}          # this run's tokens not in the catalogue, one file per run
@@ -224,33 +255,32 @@ async def read_chain(rel, tid_of: dict[str, int], state: dict, deadline: float) 
     while frm < head and time.time() < deadline:
         part_end = min(frm - frm % PART_BLOCKS + PART_BLOCKS, head)
         rows, b = [], frm
-        while b < part_end and time.time() < deadline:
-            q = Query(from_block=b, to_block=part_end,
-                      logs=[LogSelection(address=list(EXCHANGES.values()), topics=[[ORDER_FILLED]])],
-                      field_selection=fields)
-            res = await client.get(q)
-            ts = {_int(x.number): _int(x.timestamp) for x in res.data.blocks}
-            for lg in res.data.logs:
-                topics = [t for t in lg.topics if t]
-                if len(topics) < 4 or topics[0].lower() != ORDER_FILLED:
-                    continue
-                stats["logs"] += 1
-                f = decode_fill(topics, lg.data, lg.address)
-                tid = tid_of.get(f["token"])
-                if tid is None:
-                    unknown[f["token"]] = unknown.get(f["token"], 0) + 1
-                    continue
-                bn = _int(lg.block_number)
-                rows.append((ts.get(bn), bn, _int(lg.log_index), f["ex"], f["wallet"], f["role"], f["side"], tid,
-                             round(f["usdc"], 6), round(f["shares"], 6), round(f["fee"], 6)))
-            nb = _int(res.next_block)
-            if nb <= b:
-                raise RuntimeError(f"tape: HyperSync made no progress at block {b}")
-            b = nb
-            calls += 1
-            if calls % 50 == 0:
-                emit("TAPE_PROGRESS", {"block": b, "part_end": part_end, "fills": len(rows), "logs": stats["logs"],
-                                       "minutes": round((time.time() - t0) / 60, 1)})
+        async with contextlib.aclosing(pages(client, query, b, part_end)) as it:
+            async for res in it:
+                ts = {_int(x.number): _int(x.timestamp) for x in res.data.blocks}
+                for lg in res.data.logs:
+                    topics = [t for t in lg.topics if t]
+                    if len(topics) < 4 or topics[0].lower() != ORDER_FILLED:
+                        continue
+                    stats["logs"] += 1
+                    f = decode_fill(topics, lg.data, lg.address)
+                    tid = tid_of.get(f["token"])
+                    if tid is None:
+                        unknown[f["token"]] = unknown.get(f["token"], 0) + 1
+                        continue
+                    bn = _int(lg.block_number)
+                    rows.append((ts.get(bn), bn, _int(lg.log_index), f["ex"], f["wallet"], f["role"], f["side"], tid,
+                                 round(f["usdc"], 6), round(f["shares"], 6), round(f["fee"], 6)))
+                nb = _int(res.next_block)
+                if nb <= b:
+                    raise RuntimeError(f"tape: HyperSync made no progress at block {b}")
+                b = nb
+                calls += 1
+                if calls % 50 == 0:
+                    emit("TAPE_PROGRESS", {"block": b, "part_end": part_end, "fills": len(rows), "logs": stats["logs"],
+                                           "minutes": round((time.time() - t0) / 60, 1)})
+                if time.time() >= deadline:
+                    break
         # The part is complete (or the time is up: keep what was read and carry on from there next run).
         part_end = b
         if part_end == frm:

@@ -101,7 +101,26 @@ def fake_hypersync(logs, head):
                       for b in sorted({lg.block_number for lg in got})]
             return types.SimpleNamespace(next_block=end, data=types.SimpleNamespace(logs=got, blocks=blocks))
 
+        async def stream(self, q, cfg):
+            outer = self
+
+            class St:
+                def __init__(self):
+                    self.b = q.from_block
+
+                async def recv(self):
+                    if self.b >= q.to_block:
+                        return None
+                    res = await outer.get(Q(self.b, q.to_block, None, None))
+                    self.b = res.next_block
+                    return res
+
+                async def close(self):
+                    pass
+            return St()
+
     mod.HypersyncClient = Client
+    mod.StreamConfig = lambda **k: k
     mod.Query = Q
     for name in ("BlockField", "LogField"):
         setattr(mod, name, types.SimpleNamespace(**{k: k for k in (
@@ -113,7 +132,9 @@ def fake_hypersync(logs, head):
     return mod
 
 
-def test_chain_loop_writes_parts_and_moves_the_cursor(tmp_path, monkeypatch):
+@pytest.mark.parametrize("concurrency", [1, 16])
+def test_chain_loop_writes_parts_and_moves_the_cursor(tmp_path, monkeypatch, concurrency):
+    monkeypatch.setattr(T, "CONCURRENCY", concurrency)
     ex = T.EXCHANGES["c"]
     t = [T.ORDER_FILLED, "0x" + "33" * 32, topic_addr(WALLET), topic_addr(OTHER)]
     logs = [FakeLog(10, 0, t, log_data(0, 1, 50_000_000, 100_000_000), ex),       # a catalogue token
@@ -142,8 +163,15 @@ def test_chain_keeps_a_partial_part_when_time_is_up(tmp_path, monkeypatch):
     monkeypatch.setitem(sys.modules, "hypersync", fake_hypersync(logs, head=100 + T.CONFIRMATIONS))
     monkeypatch.setattr(T, "WORK", tmp_path)
     monkeypatch.setenv("HYPERSYNC_API", "x")
-    clock = iter([0, 0, 0, 5, 5, 5, 5])        # the deadline (1) passes after the first page
-    monkeypatch.setattr(T.time, "time", lambda: next(clock, 5))
+    hs = sys.modules["hypersync"]
+    served = []
+    real_get = hs.HypersyncClient.get
+
+    async def get(self, q):
+        served.append(q.from_block)
+        return await real_get(self, q)
+    monkeypatch.setattr(hs.HypersyncClient, "get", get)
+    monkeypatch.setattr(T.time, "time", lambda: 5 if served else 0)     # the deadline (1) passes after one page
     stats = asyncio.run(T.read_chain(None, {"1": 7}, {"next_block": 10}, deadline=1))
     assert stats["next_block"] == 12 and stats["kept"] == 1
     assert (tmp_path / "fills-000000010-000000012.csv.gz").exists()
