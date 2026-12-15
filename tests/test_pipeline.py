@@ -708,10 +708,13 @@ def test_best_bets_follow_the_plan(conn):
     assert j["p_kelly"] == pytest.approx(p_kelly, abs=1e-4) and j["kelly"] == pytest.approx(kelly, abs=1e-5)
     assert j["best_bid"] == 0.5 and j["fill"] == 0.5 and j["fee_rate"] == 0.05
 
-    # The card sizes it: a quarter Kelly at push 1 would be 1.8%, capped at 1% of $10,000; at push 0.5 it is
-    # 0.58%, $58. The Bruins are a watch.
+    # The card sizes it: a quarter Kelly at push 1 would be 1.8% of $10,000, $179, under the 5% cap (Dec 15; the 1%
+    # cap before made it $100); at push 0.5 it is 0.58%, $58. The Bruins are a watch.
     conn.execute("UPDATE model_params SET value = 1 WHERE key = 'kelly_push_scale'")
+    assert conn.execute("SELECT stake FROM dash.card WHERE token_id = 'tA'").fetchone()["stake"] == 179
+    conn.execute("UPDATE model_params SET value = 0.01 WHERE key = 'max_bet_pct'")
     assert conn.execute("SELECT stake FROM dash.card WHERE token_id = 'tA'").fetchone()["stake"] == 100
+    conn.execute("UPDATE model_params SET value = 0.05 WHERE key = 'max_bet_pct'")
     conn.execute("UPDATE model_params SET value = 0.5 WHERE key = 'kelly_push_scale'")
     card = {r["token_id"]: r for r in conn.execute("SELECT * FROM dash.card").fetchall()}
     stake = round(10000 * 0.25 * round(kelly, 5))

@@ -172,7 +172,11 @@ def test_sigorum_pages_and_agreement():
 
 # ---- the log, the facts and the grade ---------------------------------------------------------------------
 
-def _spurs_game(conn, start, bet_at, tails=3, extra_market=False):
+def _spurs_game(conn, start, bet_at, tails=3, extra_market=False, caps=0.01):
+    # The stakes these tests check were worked out at a 1% cap a bet and a game; Hasan raised both to 5% on Dec 15
+    # (caps=None keeps the 5%).
+    if caps is not None:
+        conn.execute("UPDATE model_params SET value = %s WHERE key IN ('max_bet_pct', 'max_game_pct')", (caps,))
     game = {"game_start_ts": start, "game_start": start.strftime("%Y-%m-%dT%H:%M:%SZ"), "sport": "nba",
             "event_title": "Spurs vs. Celtics", "question": "Spurs vs. Celtics", "condition_id": "cS"}
     rows = [dict(game, outcome="Spurs", token_id="sA", wallet=f"w{i}", name=f"tail{i}", role="tail", rating=3.0,
@@ -631,9 +635,17 @@ def test_shadow_close_mirrors_the_other_side(conn):
 def test_card_caps_per_game_and_per_day(conn):
     now = datetime.now(timezone.utc).replace(microsecond=0)
     start = now + timedelta(hours=10)
-    _spurs_game(conn, start, now - timedelta(hours=3), extra_market=True)
+    _spurs_game(conn, start, now - timedelta(hours=3), extra_market=True, caps=None)
     card = {r["token_id"]: r for r in conn.execute("SELECT * FROM dash.card").fetchall()}
-    # Two bets on one game share its 1%.
+    # At 5% a bet and a game (Dec 15), each bet gets its quarter Kelly: both fit in the game's $500.
+    for t in ("sA", "tO"):
+        assert card[t]["eligible"] and card[t]["stake"] > 100
+        assert card[t]["stake"] == pytest.approx(2500 * card[t]["kelly"], abs=0.51)
+    assert card["sA"]["stake"] + card["tO"]["stake"] <= 500
+    # At 1% (before Dec 15) two bets on one game share its 1%.
+    conn.execute("UPDATE model_params SET value = 0.01 WHERE key IN ('max_bet_pct', 'max_game_pct')")
+    conn.commit()
+    card = {r["token_id"]: r for r in conn.execute("SELECT * FROM dash.card").fetchall()}
     assert card["sA"]["eligible"] and card["tO"]["eligible"]
     assert card["sA"]["stake"] == 50 and card["tO"]["stake"] == 50
     # No daily limit (Dec 15, Hasan): $280 already staked today on another game changes nothing.

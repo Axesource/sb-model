@@ -78,8 +78,10 @@ order book, plus the taker fee) by `min_edge_pts` (2), and the whole stake fills
 `max_fill_gap_pts` (2¢) of the mid. `dash.card` sizes the bets and the paper log grades them
 (`sbmodel/grading.py`). The stake is a quarter Kelly from our chance at a smaller push, `kelly_push_scale` (0.5):
 in the replay, the edges at push 1 ran 1 to 2.5 points above the CLV the bets got after the fee, and the ones at
-0.5 matched it (`research/ask5.py`). A bet is at most 1% of the bankroll, and all bets on one game together at most
-1%. There is no daily limit since Dec 15 (Hasan took the 3%-a-day cap off; a `max_day_pct` row brings one back).
+0.5 matched it (`research/ask5.py`). A bet is at most 5% of the bankroll, and all bets on one game together at most
+5% (both 1% until Dec 15, when Hasan raised them). There is no daily limit since Dec 15 (Hasan took the 3%-a-day cap
+off; a `max_day_pct` row brings one back). The fill check still buys $100 (`fill_check_pct`), the size the bet rule
+was fitted at, so a bigger bet on a thin book may not all fill at the price the card shows.
 A bet logged with no stake is logged again, at the price then, the first time the card gives it a stake.
 The settings are in the `model_params` table; the walk-forward backtest that
 set them is in `research/` (see `research/README.md`).

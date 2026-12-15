@@ -205,8 +205,9 @@ INSERT INTO model_params (key, value, note) VALUES
     ('kelly_push_scale', 0.5, 'the push size the stake is sized from (quarter Kelly at this push, not push_scale): the one at which the replay''s predicted edges matched the CLV its bets got after the fee, out of sample (ask 5, research/results/ask5.json)'),
     ('bankroll', 10000, 'dollars'),
     ('kelly_fraction', 0.25, 'share of full Kelly staked'),
-    ('max_bet_pct', 0.01, 'most on one bet, as a share of the bankroll'),
-    ('max_game_pct', 0.01, 'most on one game, all its bets together'),
+    ('max_bet_pct', 0.05, 'most on one bet, as a share of the bankroll (5% since Dec 15, Hasan; it was 1%)'),
+    ('max_game_pct', 0.05, 'most on one game, all its bets together (5% since Dec 15, Hasan; it was 1%)'),
+    ('fill_check_pct', 0.01, 'the stake the fill check buys from each side''s order book, as a share of the bankroll: $100, the size the bet rule was fitted at (it was max_bet_pct until that went to 5% on Dec 15)'),
     ('golive_picks', 200, 'graded picks needed before the card can go live'),
     ('pause_picks', 100, 'live betting pauses while CLV over this many latest graded picks is below zero'),
     -- Ask 6 (research/results/ask6.json): bets go in as resting buys at the best bid, and three replay finds are
@@ -219,6 +220,12 @@ ON CONFLICT (key) DO NOTHING;
 -- Dec 15 (Hasan): no daily limit. The 3%-a-day cap (max_day_pct 0.03) is gone; a max_day_pct row added again
 -- brings a cap back (dash.card), and this only removes the row made before then.
 DELETE FROM model_params WHERE key = 'max_day_pct' AND updated_at < timestamptz '2026-12-15 14:00+00';
+-- Dec 15 (Hasan): a bet, and a game's bets together, at most 5% of the bankroll instead of 1%. Once: only the rows
+-- made before then change. The fill check keeps buying 1% (fill_check_pct, above).
+UPDATE model_params SET value = 0.05, updated_at = now(),
+       note = CASE key WHEN 'max_bet_pct' THEN 'most on one bet, as a share of the bankroll (5% since Dec 15, Hasan; it was 1%)'
+                       ELSE 'most on one game, all its bets together (5% since Dec 15, Hasan; it was 1%)' END
+WHERE key IN ('max_bet_pct', 'max_game_pct') AND updated_at < timestamptz '2026-12-15 14:15+00';
 -- Ask 3, once: the bet rule moves from "confidence 50" to the price check, with the margin from the backtest's
 -- walk-forward (90 days, research/results/ask3.json; the push scale it fitted, 1.20 ± 0.44, leaves 1 as it is).
 -- Only the row made before then is changed, so a later review's value stays.
@@ -528,7 +535,7 @@ ORDER BY game_start, event_title, question, outcome;
 --   model     the fair price is the midpoint; logit(model) = logit(midpoint) + push_scale × the summed pushes in
 --             log-odds at the midpoint (each wallet within ±0.15; the scaled sum within ±0.35). push_scale
 --             (model_params) is the size of the adjustment, fitted on the walk-forward's results.
---   fill      what our full stake (max_bet_pct of the bankroll) pays, from the side's CLOB order book
+--   fill      what the fill check's stake (fill_check_pct of the bankroll, $100) pays, from the side's CLOB order book
 --             (sbmodel.dashboard.fill_check): the average price over the levels it takes. Before the book is read,
 --             the best ask.
 --   cost      the fill plus the taker fee, fee_rate × fill × (1 − fill); edge = model − cost. The bet rule and the
@@ -567,7 +574,8 @@ WITH prm AS (
            coalesce(max(value) FILTER (WHERE key = 'kelly_push_scale'),
                     max(value) FILTER (WHERE key = 'push_scale'), 1) AS kelly_push_scale,
            coalesce(max(value) FILTER (WHERE key = 'bankroll'), 10000)
-             * coalesce(max(value) FILTER (WHERE key = 'max_bet_pct'), 0.01) AS full_stake,
+             * coalesce(max(value) FILTER (WHERE key = 'fill_check_pct'),
+                        max(value) FILTER (WHERE key = 'max_bet_pct'), 0.01) AS full_stake,
            coalesce(max(value) FILTER (WHERE key = 'skip_spreads'), 0) AS skip_spreads,
            coalesce(max(value) FILTER (WHERE key = 'fade_veto'), 0) AS fade_veto,
            coalesce(max(value) FILTER (WHERE key = 'max_tail_rank'), 0) AS max_tail_rank
@@ -798,9 +806,10 @@ FROM v;
 
 -- The card: the model's sides (dash.best_bets), sized, with the facts logged for each (sbmodel/grading.py).
 --   stake     sides that meet the bet rule (eligible): a quarter of Kelly (from p_kelly; nothing if that has no
---             edge, so a bet can be logged with no stake), at most 1% of the bankroll;
---             then all bets on one game together at most 1%, cut pro rata when several share a game (bets already
---             logged on it count). No daily limit since Dec 15 (Hasan); a max_day_pct row brings one back: at most
+--             edge, so a bet can be logged with no stake), at most max_bet_pct of the bankroll (5% since Dec 15, 1%
+--             before); then all bets on one game together at most max_game_pct (5%), cut pro rata when several share
+--             a game (bets already logged on it count). No daily limit since Dec 15 (Hasan); a max_day_pct row brings
+--             one back: at most
 --             that share of the bankroll a day (Toronto time; today's logged bets count), the biggest Kelly first.
 --             A side already logged as a bet keeps its logged stake, unless it was logged with none: then it is
 --             sized again, and logged again with its stake the first time it gets one. Nothing while paused.
