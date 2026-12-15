@@ -1,5 +1,5 @@
-// dispatcher: starts the pipeline's GitHub runs on time. pg_cron calls it at 23 minutes past every hour
-// (sbmodel/dispatch.sql); at the hours below, Toronto time, it asks GitHub to start the "nightly" workflow with
+// dispatcher: starts the pipeline's GitHub runs on time. pg_cron calls it at 23 and 59 minutes past every hour
+// (sbmodel/dispatch.sql); at the times below, Toronto time, it asks GitHub to start the "nightly" workflow with
 // that slot's command. GitHub's own schedule fires its slots hours late or not at all (Dec 12-14: no scheduled
 // run started between 11:20 AM and 8 PM Toronto), so the card went stale before the evening games.
 // It needs a GitHub token that may start Actions runs on this repository (fine-grained, sb-model only,
@@ -10,18 +10,22 @@ import postgres from "npm:postgres@3.4.5";
 const REPO = "Axesource/sb-model";
 const WORKFLOW = "nightly.yml";
 const TZ = "America/Toronto";
-// Toronto hour -> command. "auto" is the nightly when it's due, else a pre-game run. The afternoon and evening
-// slots are plain pre-game runs, so a late nightly never takes the place of the refresh before the games.
-const DAILY: Record<number, string> = {
-  5: "auto",
-  8: "auto",
-  11: "auto",
-  15: "pregame", // before the 4 PM games; a first look at the evening for the resting bids
-  18: "pregame", // before the 7 PM games
-  19: "pregame", // before the 7:30 and 8:15 PM games
-  21: "pregame", // before the 10 PM games
+// Toronto time -> command. "auto" is the nightly when it's due, else a pre-game run. The other slots are plain
+// pre-game runs, so a late nightly never takes the place of the refresh before the games. 1:23 and 4:59 PM were
+// added on Dec 15 (Hasan); 11:23 AM was already a slot.
+const DAILY: Record<string, string> = {
+  "05:23": "auto",
+  "08:23": "auto",
+  "11:23": "auto",
+  "13:23": "pregame",
+  "15:23": "pregame", // before the 4 PM games; a first look at the evening for the resting bids
+  "16:59": "pregame",
+  "18:23": "pregame", // before the 7 PM games
+  "19:23": "pregame", // before the 7:30 and 8:15 PM games
+  "21:23": "pregame", // before the 10 PM games
 };
-const WEEKEND: Record<number, string> = { 12: "pregame" }; // Saturday and Sunday: before the 1 PM games
+const WEEKEND: Record<string, string> = { "12:23": "pregame" }; // Saturday and Sunday: before the 1 PM games
+const LATE_MIN = 10; // a call up to this many minutes after a slot's time still starts it (pg_cron can lag)
 const QUIET_MIN = 20; // skip a slot when a run started this recently (a run by hand, or GitHub's own schedule)
 const MANUAL = new Set(["auto", "pregame", "nightly", "grade"]); // what a call with the key may ask for by name
 const GH_HEADERS = {
@@ -43,11 +47,29 @@ function json(body: unknown, status = 200) {
 
 function torontoNow(d = new Date()) {
   const parts = Object.fromEntries(
-    new Intl.DateTimeFormat("en-US", { timeZone: TZ, hour: "numeric", hourCycle: "h23", weekday: "short" })
+    new Intl.DateTimeFormat("en-US", {
+      timeZone: TZ, hour: "numeric", minute: "numeric", hourCycle: "h23", weekday: "short",
+    })
       .formatToParts(d)
       .map((p) => [p.type, p.value]),
   );
-  return { hour: Number(parts.hour), weekday: String(parts.weekday) };
+  return { hour: Number(parts.hour), minute: Number(parts.minute), weekday: String(parts.weekday) };
+}
+
+// The slot due at this moment, if any: one whose time passed less than LATE_MIN minutes ago, Toronto time.
+function slotAt(d: Date) {
+  const { hour, minute, weekday } = torontoNow(d);
+  const weekend = weekday === "Sat" || weekday === "Sun";
+  const now = hour * 60 + minute;
+  for (const table of weekend ? [WEEKEND, DAILY] : [DAILY]) {
+    for (const [hm, command] of Object.entries(table)) {
+      const [h, m] = hm.split(":").map(Number);
+      const late = now - (h * 60 + m);
+      if (late >= 0 && late < LATE_MIN) return { slot: `${weekday} ${hm} Toronto`, command };
+    }
+  }
+  return { slot: `${weekday} ${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")} Toronto`,
+           command: undefined as string | undefined };
 }
 
 function gh(path: string, token: string, init: RequestInit = {}) {
@@ -71,16 +93,19 @@ Deno.serve(async (req) => {
   if (!key || !auth.length) return new Response("unauthorized", { status: 401 });
 
   const body = await req.json().catch(() => ({}));
-  const { hour, weekday } = torontoNow();
-  const weekend = weekday === "Sat" || weekday === "Sun";
-  let slot = `${weekday} ${hour}:23 Toronto`;
-  let command: string | undefined = (weekend ? WEEKEND[hour] : undefined) ?? DAILY[hour];
+  // {"dry": true, "at": "<ISO time>"}: which slot that moment would start, without starting or logging anything.
+  if (body.dry) {
+    const at = body.at ? new Date(body.at) : new Date();
+    if (isNaN(at.getTime())) return json({ ok: false, reason: "bad time" }, 400);
+    return json({ dry: true, at: at.toISOString(), ...slotAt(at) });
+  }
+  let { slot, command } = slotAt(new Date());
   if (body.command) {
     if (!MANUAL.has(body.command)) return json({ ok: false, reason: "command not allowed" }, 400);
     command = body.command;
     slot = "by hand";
   }
-  if (!command) return json({ ok: true, skipped: "not a slot", hour, weekday });
+  if (!command) return json({ ok: true, skipped: "not a slot", at: slot });
 
   const token = Deno.env.get("GITHUB_DISPATCH_TOKEN") ?? "";
   if (!token) {

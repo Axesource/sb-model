@@ -103,15 +103,16 @@ in `book_runs`; `book_storage` shows the space used by day.
 
 The dispatcher (`supabase/functions/dispatcher`, set up by `sbmodel/dispatch.sql`) starts this repository's runs on
 time. GitHub's schedule fires its slots hours late or drops them (Dec 12-14: no scheduled run started between
-11:20 AM and 8 PM Toronto), so pg_cron calls the dispatcher at 23 minutes past every hour, and at the slot hours,
-Toronto time, it starts the workflow through GitHub's API: `auto` at 5, 8 and 11 AM, `pregame` at 3, 6, 7 and 9 PM,
-and at noon too on weekends. It skips a slot when a run started in the last 20 minutes. It needs the Edge Function
-secret `GITHUB_DISPATCH_TOKEN` (Setup); until that is set it only notes each slot in `dispatch_log`, and a Claude
-scheduled task starts the 3:23, 6:23, 7:23 and 9:23 PM pre-game runs instead. Those timed runs skip the test job,
-to save Actions minutes.
+11:20 AM and 8 PM Toronto), so pg_cron calls the dispatcher at 23 and 59 minutes past every hour, and at the slot
+times, Toronto time, it starts the workflow through GitHub's API: `auto` at 5:23, 8:23 and 11:23 AM, `pregame` at
+1:23, 3:23, 4:59, 6:23, 7:23 and 9:23 PM (1:23 and 4:59 PM since Dec 15), and at 12:23 PM too on weekends. It skips
+a slot when a run started in the last 20 minutes. It needs the Edge Function secret `GITHUB_DISPATCH_TOKEN` (Setup);
+until that is set it only notes each slot in `dispatch_log`, and two Claude scheduled tasks start the runs from
+11:23 AM on instead (the morning `auto` runs come from GitHub's schedule). Those timed runs skip the test job, to
+save Actions minutes: a pre-game run bills about 2 minutes.
 
-Bet alerts (`sbmodel/alerts.sql`): the same Claude scheduled task, right after each evening refresh and at 6:23,
-8:23, 10:23 AM and 12:23 PM for the morning runs, calls `claim_bet_alerts()` and posts each new staked card bet in
+Bet alerts (`sbmodel/alerts.sql`): the same Claude scheduled tasks, right after each refresh they start and at
+6:23, 8:23, 10:23 AM and 12:23 PM for runs they didn't start, call `claim_bet_alerts()` and post each new staked card bet in
 the project with its price, stake, edge and confidence (0-100). The function returns the staked bets on games not
 started yet that haven't been sent and marks them sent in `bet_alerts`. $0 bets and the fast trigger's signals
 (hundreds a day, with no confidence score) aren't sent.
@@ -138,7 +139,7 @@ release; if that upload fails, nothing is deleted (`sbmodel/archive.py`).
   ([pre-filled form](https://github.com/settings/personal-access-tokens/new?name=sb-model+dispatch&description=Supabase+starts+the+sb-model+runs+on+time&expires_in=366&actions=write);
   pick "Only select repositories" and sb-model). No redeploy is needed; `dispatch_log` shows the next slot's result.
 - Run the workflow by hand from the Actions tab (`nightly` with limit `25` for a quick first test).
-  GitHub's schedule also starts it four times each morning; the dispatcher starts the timed runs.
+  GitHub's schedule also starts it three times each morning; the dispatcher starts the timed runs.
 
 Settings live in `sbmodel/config.py` and can be overridden with environment variables of the same name.
 

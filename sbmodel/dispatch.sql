@@ -1,6 +1,6 @@
--- The dispatcher (supabase/functions/dispatcher): pg_cron calls it at 23 minutes past every hour, and at the slot
--- hours (Toronto time, listed in the function) it starts the GitHub run due then, because GitHub's own schedule
--- fires its slots hours late. Apply once (SQL editor or the Supabase connector); init-db doesn't touch it, as
+-- The dispatcher (supabase/functions/dispatcher): pg_cron calls it at 23 and 59 minutes past every hour, and at
+-- the slot times (Toronto time, listed in the function) it starts the GitHub run due then, because GitHub's own
+-- schedule fires its slots hours late. Apply once (SQL editor or the Supabase connector); init-db doesn't touch it, as
 -- with books.sql and fastwatch.sql. It needs the Edge Function secret GITHUB_DISPATCH_TOKEN (README, Setup).
 
 -- One row a slot: what it asked GitHub for and what came back (kept 60 days by the function).
@@ -33,12 +33,13 @@ BEGIN
     END IF;
 END $$;
 
--- Every hour at :23 (pg_cron runs on UTC; the function works out the hour in Toronto, so daylight saving needs
--- no change here). The function is deployed with JWT checks off, as it checks the key itself.
+-- Every hour at :23 and :59 (pg_cron runs on UTC; the function works out the time in Toronto, so daylight saving
+-- needs no change here). :59 is for the 4:59 PM slot (Dec 15); the other :59 calls find no slot and return.
+-- Running this again moves the existing job to the new schedule. The function is deployed with JWT checks off, as it checks the key itself.
 DO $$
 BEGIN
     IF to_regnamespace('cron') IS NOT NULL AND to_regnamespace('net') IS NOT NULL THEN
-        PERFORM cron.schedule('dispatcher', '23 * * * *', $cmd$
+        PERFORM cron.schedule('dispatcher', '23,59 * * * *', $cmd$
             select net.http_post(
                 url := 'https://rdzsczqoorpoceajxkdw.supabase.co/functions/v1/dispatcher',
                 headers := jsonb_build_object('Content-Type', 'application/json',
