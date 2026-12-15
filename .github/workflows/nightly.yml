@@ -29,7 +29,7 @@ on:
 concurrency:
   # Every run that writes (scheduled or dispatched: nightly, pregame, sync, picks, score, grade ...) waits for the
   # one before it, so two never fight over the same rows. Read-only commands can run beside a long one.
-  group: sbmodel-${{ contains(fromJSON('["report","inspect","dbstats","validate","export","probe","sheetrows","apispec","closecheck"]'), github.event.inputs.command) && github.event.inputs.command || 'pipeline' }}
+  group: sbmodel-${{ contains(fromJSON('["report","inspect","dbstats","validate","export","probe","sheetrows","apispec","closecheck","simbids"]'), github.event.inputs.command) && github.event.inputs.command || 'pipeline' }}
   cancel-in-progress: false
 
 jobs:

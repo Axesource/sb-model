@@ -27,6 +27,8 @@
               good, read and score them now, and print a verdict for each as a "REVIEW {...}" line
   alerts      claim the new staked bets' alerts (claim_bet_alerts in alerts.sql: marks them sent) and print each as
               an "ALERT {...}" line, for when the scheduled task can't reach the database itself
+  simbids     the paper bets taken at the ask (before Dec 14) replayed as resting buys at the bid, with no fee,
+              counted only if the price came down to the bid before the start (read-only; sbmodel/simbids.py)
 """
 from __future__ import annotations
 
@@ -51,7 +53,7 @@ def main(argv=None):
     ap.add_argument("commands", nargs="+", choices=["init-db", "discover", "sync", "picks", "score", "nightly", "report",
                                         "validate", "dbstats", "inspect", "apispec", "sheetrows", "prune", "dash",
                                         "cleanup", "export", "probe", "grade", "pregame", "auto", "review", "trim",
-                                        "closecheck", "alerts"])
+                                        "closecheck", "alerts", "simbids"])
     ap.add_argument("--limit", type=int, default=None, help="max wallets / tokens this run")
     ap.add_argument("--skip-discover", action="store_true")
     ap.add_argument("--no-compact", action="store_true",
@@ -224,6 +226,9 @@ def main(argv=None):
     if "closecheck" in cmds:
         from .closecheck import closecheck
         closecheck(conn, client)
+    if "simbids" in cmds:
+        from .simbids import print_simulation, simulate
+        print_simulation(*simulate(conn, client))
     if "validate" in cmds:
         res = validate.validate(conn, client)
         for r in res:
