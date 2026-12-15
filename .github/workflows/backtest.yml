@@ -43,8 +43,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
+    permissions:
+      contents: write    # the sports tape keeps its files on the repository's "tape" release
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      HYPERSYNC_API: ${{ secrets.HYPERSYNC_API }}
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       PYTHONUNBUFFERED: "1"
       RESEARCH_OUT: out
     steps:
@@ -57,6 +61,8 @@ jobs:
       # Studies that read outside game data (research/sportsdata.py) need nflreadpy and sportsdataverse.
       - if: matrix.mod == 'book_check'
         run: pip install -r research/requirements-data.txt
+      - if: startsWith(matrix.mod, 'tape')
+        run: pip install -r research/requirements-tape.txt
       - run: python -m "research.${{ matrix.mod }}" --shard ${{ matrix.shard }} --of ${{ matrix.of }}
       - uses: actions/upload-artifact@v4
         if: always()

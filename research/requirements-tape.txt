@@ -1,0 +1,6 @@
+# The sports tape (research/tape.py, research/tape_board.py). Not needed by the nightly or the card.
+#   hypersync: Envio's HyperSync client (MPL-2.0), reads the exchanges' events from Polygon; needs HYPERSYNC_API
+#   duckdb: the board's SQL over the gzipped fill files (MIT)
+hypersync>=1.3,<2
+duckdb>=1.1
+pandas>=2.2
