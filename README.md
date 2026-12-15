@@ -101,6 +101,12 @@ secret `GITHUB_DISPATCH_TOKEN` (Setup); until that is set it only notes each slo
 scheduled task starts the 3:23, 6:23, 7:23 and 9:23 PM pre-game runs instead. Those timed runs skip the test job,
 to save Actions minutes.
 
+Bet alerts (`sbmodel/alerts.sql`): the same Claude scheduled task, right after each evening refresh and at 6:23,
+8:23, 10:23 AM and 12:23 PM for the morning runs, calls `claim_bet_alerts()` and posts each new staked card bet in
+the project with its price, stake, edge and confidence (0-100). The function returns the staked bets on games not
+started yet that haven't been sent and marks them sent in `bet_alerts`. $0 bets and the fast trigger's signals
+(hundreds a day, with no confidence score) aren't sent.
+
 Other commands: `init-db`, `discover`, `sync`, `picks`, `score`, `report`, `validate`
 (phase 0 test: our P&L vs Polymarket's own on the same markets, for 20 wallets, should be within 2%),
 `dbstats` (table sizes and where the space goes), `prune` (drop props and markets nobody picked, then
