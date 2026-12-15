@@ -324,6 +324,49 @@ def test_a_bid_that_never_filled_is_no_bet(conn):
     assert grading.review(conn) == 0  # reviews count bets that happened
 
 
+def test_a_game_refunded_at_50_50_is_void(conn):
+    # Polymarket refunds a cancelled or postponed game at 50/50: the bet is void. What the refund paid stays in P&L,
+    # but it is no pick for the record, CLV, calibration or the go-live gate.
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    _spurs_game(conn, now + timedelta(hours=10), now - timedelta(hours=3))
+    assert grading.log_picks(conn)["new_picks"] == 1
+    gs = _settle_spurs(conn)
+    conn.execute("UPDATE markets SET payouts = '{0.5,0.5}' WHERE condition_id = 'cS'")
+    conn.commit()
+
+    class Prices(FakeClient):
+        def price_history(self, token_id, start, end, bucket):  # the bid (0.50) is reached
+            return [{"timestamp": gs - 4 * 3600, "price": 0.50}, {"timestamp": gs - 120, "price": 0.57}]
+
+    assert grading.grade(conn, Prices())["graded"] == 1
+    p = conn.execute("SELECT * FROM paper_picks WHERE token_id = 'sA'").fetchone()
+    assert p["payout"] == 0.5 and p["filled"] and p["pnl"] == 0  # bought at the 50c bid, refunded at 50c
+    g = conn.execute("SELECT * FROM dash.golive").fetchone()
+    assert g["graded"] == 0 and g["void_picks"] == 1 and g["pnl"] == 0
+    b = {r["scope"]: r for r in conn.execute("SELECT * FROM dash.grading")}["Bets (met the bet rule)"]
+    assert b["graded"] == 0 and b["void"] == 1 and b["won_pct"] is None and b["clv"] is None and b["pnl"] == 0
+    assert conn.execute("SELECT state FROM dash.paper_log").fetchone()["state"].startswith("void")
+    assert conn.execute("SELECT count(*) AS n FROM dash.calibration").fetchone()["n"] == 0
+    assert grading.review(conn) == 0
+
+
+def test_a_postponed_game_is_graded_at_its_new_start(conn):
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    _spurs_game(conn, now + timedelta(hours=10), now - timedelta(hours=3))
+    assert grading.log_picks(conn)["new_picks"] == 1
+    _settle_spurs(conn)
+    # Postponed two days, so Polymarket keeps the market open for the new date: the bet stands.
+    conn.execute("UPDATE markets SET closed = false, payouts = NULL, game_start = now() + interval '2 days'"
+                 " WHERE condition_id = 'cS'")
+    conn.commit()
+    res = grading.grade(conn, FakeClient())
+    assert res["postponed"] == 1 and res["graded"] == 0
+    p = conn.execute("SELECT * FROM paper_picks WHERE token_id = 'sA'").fetchone()
+    assert p["graded_at"] is None and p["close_price"] is None and p["game_start"] > now + timedelta(days=1)
+    assert conn.execute("SELECT state FROM dash.paper_log").fetchone()["state"] == "open"
+    assert grading.grade(conn, FakeClient())["open"] == 0  # nothing to read before the new start
+
+
 def test_resting_bids_off_takes_the_ask(conn):
     now = datetime.now(timezone.utc).replace(microsecond=0)
     _spurs_game(conn, now + timedelta(hours=10), now - timedelta(hours=3))

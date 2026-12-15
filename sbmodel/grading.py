@@ -311,8 +311,18 @@ def grade(conn, client, sources: Sources | None = None) -> dict:
             log.warning("refreshing results: %s", e)
             conn.rollback()
     payouts = _payouts(conn, [r["token_id"] for r in rows])
+    starts = {s["token_id"]: s["game_start"] for s in conn.execute(
+        """SELECT t.token_id, m.game_start FROM tokens t JOIN markets m ON m.condition_id = t.condition_id
+           WHERE t.token_id = ANY(%s)""", ([r["token_id"] for r in rows],))}
+    conn.commit()
     for r in rows:
         payout = payouts.get(r["token_id"])
+        moved = starts.get(r["token_id"])
+        if payout is None and moved is not None and moved > r["game_start"] + POSTPONED:
+            r = _postpone(conn, r, moved)
+            out["postponed"] = out.get("postponed", 0) + 1
+            if moved > now - timedelta(minutes=5):
+                continue
         if payout is not None:
             out["results"] += 1
         if r["entry"] == "bid":
@@ -343,6 +353,25 @@ def grade(conn, client, sources: Sources | None = None) -> dict:
         out["graded"] += done
     out["reviews"] = review(conn)
     return out
+
+
+# A game Polymarket moved this much later was postponed: the market stays open for the new date, so the bet stands
+# and is graded then. One it refunds at 50/50 instead (cancelled, or not played in time) grades as void (payout 0.5):
+# out of the record, CLV and calibration (dash.golive), with what the refund paid kept in P&L.
+POSTPONED = timedelta(hours=3)
+
+
+def _postpone(conn, r: dict, start: datetime) -> dict:
+    """Move a logged pick to its game's new start, and forget what was read at the old one (the close and whether a
+    resting bid filled), so it is graded at the new start's close."""
+    log.info("postponed: %s, %s -> %s", r["event_title"], r["game_start"], start)
+    conn.execute("""UPDATE paper_picks SET game_start = %s, close_price = NULL, clv_pts = NULL, clv_price_pts = NULL,
+                        clv_taker_pts = NULL, bid_touched = NULL, bid_through = NULL,
+                        filled = CASE WHEN entry = 'bid' THEN NULL ELSE filled END, updated_at = now()
+                    WHERE token_id = %s""", (start, r["token_id"]))
+    conn.commit()
+    return {**r, "game_start": start, "close_price": None, "bid_touched": None, "bid_through": None,
+            "filled": None if r["entry"] == "bid" else r["filled"]}
 
 
 def _grade_taker(conn, client, r: dict, payout) -> dict:
@@ -592,6 +621,7 @@ def splits(rows: list[dict]) -> dict:
 def review(conn) -> int:
     rows = conn.execute(
         """SELECT * FROM paper_picks WHERE is_pick AND graded_at IS NOT NULL AND coalesce(filled, true)
+             AND payout <> 0.5  -- void: refunded at 50/50 (see dash.golive)
            ORDER BY game_start, token_id""").fetchall()
     done = {r["block"] for r in conn.execute("SELECT block FROM pick_reviews")}
     scale = conn.execute("SELECT value FROM model_params WHERE key = 'push_scale'").fetchone()

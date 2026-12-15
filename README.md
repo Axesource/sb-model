@@ -89,6 +89,12 @@ out at the taker's cost, so a bet is the same side the replay chose. `dash.resti
 in: the fill rate (and a stricter test, a tick below the bid), CLV at the bid, and what taking the ask would
 have got on the same bets. Set `resting_bids` to 0 to take the ask again.
 
+**Postponed and cancelled games**: a game Polymarket moves 3+ hours later stays a bet (the market stays open for
+the new date), so its pick moves to the new start and is graded at that start's close. A game Polymarket refunds
+at 50/50 (cancelled, or not played in time) is void: what the refund paid stays in P&L (a few dollars either way,
+from buying under or over 50¢), but it is no pick for the record, CLV, calibration, the 100-pick reviews or the
+go-live gate (`dash.golive.void_picks`, `dash.grading.void`; the paper log shows it as void).
+
 **Paper switches** (each 0, off, until live data backs it): `skip_spreads` leaves spread markets out of the bet
 rule, `fade_veto` skips a side the fades hold, and `max_tail_rank` (20) counts only the best-rated tails. Every
 side is measured for them whatever they are set to (`dash.sides_scored`: `fades_hold`, `edge_top20`), the shadow

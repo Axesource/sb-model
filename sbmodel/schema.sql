@@ -723,7 +723,9 @@ ORDER BY eligible DESC, edge_pts DESC, kelly DESC, token_id;
 -- calibration holds: the picks won about as often as our chances said, overall and in each band with 30 or more
 -- picks (within two standard errors). Live means the card's stakes become recommendations, placed by hand. It
 -- pauses by itself while CLV over the latest pause_picks (100) graded picks is below zero. A pick counts once it
--- happened: a resting bid that never filled is no bet (since Dec 14, ask 6), and CLV is at the price paid.
+-- happened: a resting bid that never filled is no bet (since Dec 14, ask 6), and CLV is at the price paid. A game
+-- Polymarket refunded at 50/50 (postponed or cancelled: payout 0.5) is void: no pick for the gate, the record, CLV
+-- or calibration, though what the refund paid (or cost, bought above 50c) stays in P&L.
 CREATE VIEW dash.golive AS
 WITH prm AS (
     SELECT coalesce(max(value) FILTER (WHERE key = 'golive_picks'), 200) AS need,
@@ -732,13 +734,17 @@ WITH prm AS (
 ),
 g AS (
     SELECT p.*, row_number() OVER (ORDER BY game_start DESC, token_id) AS rk
-    FROM paper_picks p WHERE is_pick AND graded_at IS NOT NULL AND coalesce(filled, true)
+    FROM paper_picks p WHERE is_pick AND graded_at IS NOT NULL AND coalesce(filled, true) AND payout <> 0.5
+),
+money AS (
+    SELECT sum(pnl) AS pnl, sum(stake) AS staked, count(*) FILTER (WHERE payout = 0.5) AS void
+    FROM paper_picks WHERE is_pick AND graded_at IS NOT NULL AND coalesce(filled, true)
 ),
 t AS (
     SELECT count(*) AS n, avg(clv_pts) AS clv, stddev_samp(clv_pts) / sqrt(nullif(count(*), 0)) AS clv_se,
            avg(payout) AS won, avg(p_model) AS model, avg(mid) AS market,
            sqrt(sum(p_model * (1 - p_model))) / nullif(count(*), 0) AS cal_se,
-           avg(roi) AS roi, sum(pnl) AS pnl, sum(stake) AS staked,
+           avg(roi) AS roi,
            avg((payout - p_model) ^ 2) AS brier_model, avg((payout - mid) ^ 2) AS brier_market
     FROM g
 ),
@@ -752,10 +758,11 @@ bands AS (
 ),
 r AS (SELECT count(*) AS n, avg(clv_pts) AS clv FROM g CROSS JOIN prm WHERE g.rk <= prm.recent),
 v AS (
-    SELECT t.*, prm.need, prm.recent, bands.checked, r.n AS recent_n, r.clv AS recent_clv,
+    SELECT t.*, money.pnl, money.staked, money.void, prm.need, prm.recent, bands.checked, r.n AS recent_n,
+           r.clv AS recent_clv,
            coalesce(t.clv - 1.96 * t.clv_se > 0, false) AS clv_ok,
            coalesce(abs(t.won - t.model) <= 2 * t.cal_se AND bands.ok, false) AS cal_ok
-    FROM t, prm, bands, r
+    FROM t, money, prm, bands, r
 )
 SELECT CASE WHEN NOT (n >= need AND clv_ok AND cal_ok) THEN 'paper'
             WHEN recent_n >= recent AND recent_clv < 0 THEN 'paused' ELSE 'live' END AS mode,
@@ -773,6 +780,7 @@ SELECT CASE WHEN NOT (n >= need AND clv_ok AND cal_ok) THEN 'paper'
        (SELECT count(*) FROM paper_picks WHERE is_pick AND entry = 'bid' AND graded_at IS NOT NULL)::int AS bids_graded,
        (SELECT count(*) FROM paper_picks WHERE is_pick AND entry = 'bid' AND graded_at IS NOT NULL AND filled)::int
            AS bids_filled,
+       void::int AS void_picks,
        CASE WHEN NOT (n >= need AND clv_ok AND cal_ok)
             THEN 'Paper: ' || n || ' of ' || need::int || ' graded picks'
                  || CASE WHEN clv IS NULL THEN ''
@@ -864,27 +872,29 @@ WITH x AS (
     WHERE is_pick AND coalesce(filled, true)
     UNION ALL
     SELECT 2, 'Every side logged with an edge', p.* FROM paper_picks p
-)
+),
+y AS (SELECT x.*, graded_at IS NOT NULL AND payout <> 0.5 AS g FROM x)  -- void (refunded 50/50): see dash.golive
 SELECT scope, count(*)::int AS logged,
        count(*) FILTER (WHERE graded_at IS NULL AND game_start < now())::int AS awaiting,
-       count(*) FILTER (WHERE graded_at IS NOT NULL)::int AS graded,
-       round((avg(clv_pts) FILTER (WHERE graded_at IS NOT NULL))::numeric, 2)::float8 AS clv,
-       round((stddev_samp(clv_pts) FILTER (WHERE graded_at IS NOT NULL)
-              / sqrt(nullif(count(*) FILTER (WHERE graded_at IS NOT NULL), 0)))::numeric, 2)::float8 AS clv_se,
-       round((100 * avg(payout) FILTER (WHERE graded_at IS NOT NULL))::numeric, 1)::float8 AS won_pct,
-       round((100 * avg(p_model) FILTER (WHERE graded_at IS NOT NULL))::numeric, 1)::float8 AS model_pct,
-       round((100 * avg(mid) FILTER (WHERE graded_at IS NOT NULL))::numeric, 1)::float8 AS market_pct,
-       round((100 * avg(roi) FILTER (WHERE graded_at IS NOT NULL))::numeric, 1)::float8 AS roi_pct,
-       round((sum(roi) FILTER (WHERE graded_at IS NOT NULL))::numeric, 2)::float8 AS units,
+       count(*) FILTER (WHERE g)::int AS graded,
+       round((avg(clv_pts) FILTER (WHERE g))::numeric, 2)::float8 AS clv,
+       round((stddev_samp(clv_pts) FILTER (WHERE g)
+              / sqrt(nullif(count(*) FILTER (WHERE g), 0)))::numeric, 2)::float8 AS clv_se,
+       round((100 * avg(payout) FILTER (WHERE g))::numeric, 1)::float8 AS won_pct,
+       round((100 * avg(p_model) FILTER (WHERE g))::numeric, 1)::float8 AS model_pct,
+       round((100 * avg(mid) FILTER (WHERE g))::numeric, 1)::float8 AS market_pct,
+       round((100 * avg(roi) FILTER (WHERE g))::numeric, 1)::float8 AS roi_pct,
+       round((sum(roi) FILTER (WHERE g))::numeric, 2)::float8 AS units,
        round((sum(pnl) FILTER (WHERE graded_at IS NOT NULL))::numeric)::float8 AS pnl,
        round((sum(stake) FILTER (WHERE graded_at IS NOT NULL))::numeric)::float8 AS staked,
-       round((avg((payout - p_model) ^ 2) FILTER (WHERE graded_at IS NOT NULL))::numeric, 4)::float8 AS brier_model,
-       round((avg((payout - mid) ^ 2) FILTER (WHERE graded_at IS NOT NULL))::numeric, 4)::float8 AS brier_market
-FROM x GROUP BY ord, scope ORDER BY ord;
+       round((avg((payout - p_model) ^ 2) FILTER (WHERE g))::numeric, 4)::float8 AS brier_model,
+       round((avg((payout - mid) ^ 2) FILTER (WHERE g))::numeric, 4)::float8 AS brier_market,
+       count(*) FILTER (WHERE graded_at IS NOT NULL AND payout = 0.5)::int AS void
+FROM y GROUP BY ord, scope ORDER BY ord;
 
 -- Results when each outside view agreed with our side, disagreed, or had none (every graded side).
 CREATE VIEW dash.grading_splits AS
-WITH g AS (SELECT * FROM paper_picks WHERE graded_at IS NOT NULL AND coalesce(filled, true)),
+WITH g AS (SELECT * FROM paper_picks WHERE graded_at IS NOT NULL AND coalesce(filled, true) AND payout <> 0.5),
 f AS (
     SELECT 1 AS ord, 'Sigorum' AS factor, coalesce(sigorum_view, 'none') AS view, g.* FROM g
     UNION ALL SELECT 2, 'Proven winners ($500k+ lifetime)', coalesce(proven_view, 'none'), g.* FROM g
@@ -911,7 +921,7 @@ SELECT b AS band_no,
        round((100 * avg(payout))::numeric, 1)::float8 AS won_pct,
        round((200 * sqrt(sum(p_model * (1 - p_model))) / count(*))::numeric, 1)::float8 AS two_se_pct
 FROM (SELECT p.*, CASE WHEN p_model < 0.35 THEN 0 WHEN p_model < 0.5 THEN 1 WHEN p_model < 0.65 THEN 2 ELSE 3 END AS b
-      FROM paper_picks p WHERE graded_at IS NOT NULL) x
+      FROM paper_picks p WHERE graded_at IS NOT NULL AND payout <> 0.5) x
 GROUP BY b ORDER BY b;
 
 -- The shadow log by margin (ask 5): for each margin, every graded side at the first run its edge reached that
@@ -924,6 +934,7 @@ WITH m(margin) AS (VALUES (0::float8), (0.5::float8), (1::float8), (1.5::float8)
 first_run AS (
     SELECT DISTINCT ON (m.margin, s.token_id) m.margin, s.*
     FROM m JOIN card_shadow s ON s.edge_pts >= m.margin AND s.fill_ok AND s.graded_at IS NOT NULL
+                                 AND s.payout <> 0.5
     ORDER BY m.margin, s.token_id, s.run_at
 )
 SELECT margin, count(*)::int AS sides,
@@ -947,7 +958,8 @@ CREATE VIEW dash.paper_log AS
 SELECT to_char(game_start AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS game_start,
        to_char(logged_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS logged_at,
        sport, event_title, question, market_type, line, outcome, token_id, is_pick,
-       CASE WHEN graded_at IS NOT NULL THEN 'graded' WHEN game_start < now() THEN 'awaiting result' ELSE 'open' END
+       CASE WHEN graded_at IS NOT NULL AND payout = 0.5 THEN 'void: refunded at 50/50 (postponed or cancelled)'
+            WHEN graded_at IS NOT NULL THEN 'graded' WHEN game_start < now() THEN 'awaiting result' ELSE 'open' END
            AS state,
        mode, stake, price, round((100 * mid)::numeric, 1)::float8 AS market_pct,
        round((100 * p_model)::numeric, 1)::float8 AS model_pct, edge_pts, max_price, confidence, rule,
@@ -971,20 +983,21 @@ LIMIT 300;
 -- traded down to it before the start, and the stricter test, a tick below it), what the filled ones got at the bid
 -- with no fee, and what taking the ask would have got on every bet, filled or not.
 CREATE VIEW dash.resting_bids AS
-SELECT entry, count(*)::int AS bets, count(*) FILTER (WHERE graded_at IS NOT NULL)::int AS graded,
-       count(*) FILTER (WHERE graded_at IS NOT NULL AND filled)::int AS filled,
-       round((100 * avg(filled::int) FILTER (WHERE graded_at IS NOT NULL))::numeric, 1)::float8 AS fill_pct,
-       round((100 * avg(bid_through::int) FILTER (WHERE graded_at IS NOT NULL))::numeric, 1)::float8
+SELECT entry, count(*)::int AS bets, count(*) FILTER (WHERE g)::int AS graded,
+       count(*) FILTER (WHERE g AND filled)::int AS filled,
+       round((100 * avg(filled::int) FILTER (WHERE g))::numeric, 1)::float8 AS fill_pct,
+       round((100 * avg(bid_through::int) FILTER (WHERE g))::numeric, 1)::float8
            AS fill_strict_pct,
-       round((avg(clv_pts) FILTER (WHERE graded_at IS NOT NULL AND filled))::numeric, 2)::float8 AS clv_filled,
-       round((avg(clv_taker_pts) FILTER (WHERE graded_at IS NOT NULL AND filled))::numeric, 2)::float8
+       round((avg(clv_pts) FILTER (WHERE g AND filled))::numeric, 2)::float8 AS clv_filled,
+       round((avg(clv_taker_pts) FILTER (WHERE g AND filled))::numeric, 2)::float8
            AS clv_taker_same_bets,
-       round((avg(clv_taker_pts) FILTER (WHERE graded_at IS NOT NULL))::numeric, 2)::float8 AS clv_taker_all,
-       round((100 * avg(roi) FILTER (WHERE graded_at IS NOT NULL AND filled))::numeric, 1)::float8 AS roi_filled_pct,
-       round((100 * avg(payout / nullif(taker_cost, 0) - 1) FILTER (WHERE graded_at IS NOT NULL))::numeric, 1)::float8
+       round((avg(clv_taker_pts) FILTER (WHERE g))::numeric, 2)::float8 AS clv_taker_all,
+       round((100 * avg(roi) FILTER (WHERE g AND filled))::numeric, 1)::float8 AS roi_filled_pct,
+       round((100 * avg(payout / nullif(taker_cost, 0) - 1) FILTER (WHERE g))::numeric, 1)::float8
            AS roi_taker_all_pct,
        round((sum(pnl) FILTER (WHERE graded_at IS NOT NULL))::numeric)::float8 AS pnl
-FROM paper_picks WHERE is_pick GROUP BY entry ORDER BY entry DESC;
+FROM (SELECT p.*, graded_at IS NOT NULL AND payout <> 0.5 AS g FROM paper_picks p WHERE is_pick) x  -- void: see dash.golive
+GROUP BY entry ORDER BY entry DESC;
 
 -- The paper switches (ask 6) on live data, to decide each one from: the shadow log's graded sides since the
 -- switches were measured (Dec 14), each variant's bets at the first run its rule held (as the paper log logs a
@@ -993,7 +1006,7 @@ FROM paper_picks WHERE is_pick GROUP BY entry ORDER BY entry DESC;
 -- spreads only' is still near 'No spreads' in two weeks, spreads stay. Turn a switch on in model_params once its
 -- row beats 'Live rule' by more than the noise (two standard errors) at the go-live review, not before.
 CREATE VIEW dash.switches AS
-WITH s AS (SELECT * FROM card_shadow WHERE fades_hold IS NOT NULL AND graded_at IS NOT NULL),
+WITH s AS (SELECT * FROM card_shadow WHERE fades_hold IS NOT NULL AND graded_at IS NOT NULL AND payout <> 0.5),
 v(ord, variant) AS (VALUES (1, 'Live rule'), (2, 'No spreads'), (3, 'Fade veto'), (4, 'Top 20 tails'),
                            (5, 'No spreads + fade veto'), (6, 'All three'), (7, 'Live rule: spreads only'),
                            (8, 'Live rule since holds (Dec 15)'), (9, 'Holds count half (rule before Dec 15)')),
