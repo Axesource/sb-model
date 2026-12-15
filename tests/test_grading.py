@@ -507,6 +507,34 @@ def test_watch_becomes_a_pick_once(conn):
     assert grading.log_picks(conn) == {"new": 0, "new_picks": 0, "upgraded": 0}
 
 
+
+def test_a_bet_logged_with_no_stake_gets_one_later(conn):
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    start, bet_at = now + timedelta(hours=10), now - timedelta(hours=3)
+    _spurs_game(conn, start, bet_at)
+    # A daily limit used up by another game's bets: the Spurs meet the rule but are logged with no stake.
+    conn.execute("INSERT INTO model_params (key, value, note) VALUES ('max_day_pct', 0.03, 'test')")
+    conn.execute("""INSERT INTO paper_picks (token_id, condition_id, game_start, game_key, is_pick, mode, stake, price,
+                                             cost, p_model) VALUES ('other', 'cX', now() + interval '1 hour', 'x', true,
+                                             'paper', 300, 0.5, 0.5, 0.6)""")
+    conn.commit()
+    assert grading.log_picks(conn) == {"new": 1, "new_picks": 1, "upgraded": 0}
+    first = conn.execute("SELECT * FROM paper_picks WHERE token_id = 'sA'").fetchone()
+    assert first["is_pick"] and first["stake"] == 0
+    card = conn.execute("SELECT * FROM dash.card WHERE token_id = 'sA'").fetchone()
+    assert card["status"] == "bet logged" and card["stake"] == 0
+    # The limit is lifted (Dec 15): the card sizes it again and the log gives it its stake, once.
+    conn.execute("DELETE FROM model_params WHERE key = 'max_day_pct'")
+    conn.commit()
+    card = conn.execute("SELECT * FROM dash.card WHERE token_id = 'sA'").fetchone()
+    assert card["status"] == "bet" and card["stake"] == 100
+    assert grading.log_picks(conn) == {"new": 0, "new_picks": 1, "upgraded": 1}
+    second = conn.execute("SELECT * FROM paper_picks WHERE token_id = 'sA'").fetchone()
+    assert second["is_pick"] and second["stake"] == 100 and second["logged_at"] >= first["logged_at"]
+    assert conn.execute("SELECT status FROM dash.card WHERE token_id = 'sA'").fetchone()["status"] == "bet logged"
+    assert grading.log_picks(conn) == {"new": 0, "new_picks": 0, "upgraded": 0}
+
+
 def test_shadow_log_grading(conn):
     now = datetime.now(timezone.utc).replace(microsecond=0)
     start, bet_at = now + timedelta(hours=10), now - timedelta(hours=3)

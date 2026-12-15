@@ -4,6 +4,8 @@ Logging (log_picks, after every card snapshot): every side the card shows with a
 at that card's price, whatever the bet rule then. A side that meets the bet rule is a pick (a paper bet, with the
 card's stake); one that doesn't is a watch, which is logged again as a pick, at the price then, the first time it
 meets the rule. So the log is the same whichever rule ends up live, and any rule can be checked against it later.
+A pick logged with no stake (the day's limit was used up, before Dec 15, or quarter Kelly had no edge then) is
+logged again the same way, at the price then, the first time the card gives it a stake (Dec 15, Hasan).
 
 Each entry gets the facts around it (enrich): the sportsbook line from ESPN (the opening line and the one when we
 logged it, then the last one before the game), injury reports dated after the wallets bet, each team's record and
@@ -102,7 +104,8 @@ ON CONFLICT (token_id) DO UPDATE SET
     shift = EXCLUDED.shift, rule = EXCLUDED.rule, backed_by = EXCLUDED.backed_by, against = EXCLUDED.against,
     drivers = EXCLUDED.drivers, wallets_bet_at = EXCLUDED.wallets_bet_at, entry = EXCLUDED.entry, bid = EXCLUDED.bid,
     taker_cost = EXCLUDED.taker_cost, filled = EXCLUDED.filled, enriched_at = NULL, updated_at = now()
-WHERE NOT paper_picks.is_pick AND EXCLUDED.is_pick AND paper_picks.graded_at IS NULL
+WHERE paper_picks.graded_at IS NULL AND EXCLUDED.is_pick
+  AND (NOT paper_picks.is_pick OR (paper_picks.stake = 0 AND EXCLUDED.stake > 0))
 RETURNING token_id, (xmax = 0) AS inserted, is_pick
 """
 

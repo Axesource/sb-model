@@ -802,7 +802,8 @@ FROM v;
 --             then all bets on one game together at most 1%, cut pro rata when several share a game (bets already
 --             logged on it count). No daily limit since Dec 15 (Hasan); a max_day_pct row brings one back: at most
 --             that share of the bankroll a day (Toronto time; today's logged bets count), the biggest Kelly first.
---             A side already logged as a bet keeps its logged stake. Nothing while paused.
+--             A side already logged as a bet keeps its logged stake, unless it was logged with none: then it is
+--             sized again, and logged again with its stake the first time it gets one. Nothing while paused.
 --   entry     how a bet goes in (resting_bids, ask 6): 'bid', a resting buy for the stake at the best bid (bid),
 --             cancelled at the start if it hasn't filled; or 'ask', taking the ask up to max_price. A bet already
 --             logged shows how it was logged (and its bid).
@@ -825,10 +826,13 @@ today AS (
       AND (logged_at AT TIME ZONE 'America/Toronto')::date = (now() AT TIME ZONE 'America/Toronto')::date
 ),
 b AS (
-    SELECT bb.*, coalesce(pp.is_pick, false) AS logged_bet, pp.stake AS logged_stake, pp.logged_at,
+    -- A bet logged with no stake (the day's limit was used up, or quarter Kelly had no edge then) is sized again;
+    -- if it gets a stake the paper log logs it again with it, once (Dec 15, Hasan). staked_bet: logged with one.
+    SELECT bb.*, coalesce(pp.is_pick, false) AS pick_logged, coalesce(pp.is_pick, false) AND pp.stake > 0 AS staked_bet,
+           pp.stake AS logged_stake, pp.logged_at,
            pp.price AS logged_price, pp.entry AS logged_entry, pp.bid AS logged_bid, pp.line_text, pp.line_before_view, pp.line_after_view, pp.stakes_text,
            pp.sigorum, pp.sigorum_view, pp.proven, pp.proven_view, pp.injuries, pp.injury_view,
-           CASE WHEN bb.eligible AND NOT coalesce(pp.is_pick, false)
+           CASE WHEN bb.eligible AND NOT (coalesce(pp.is_pick, false) AND pp.stake > 0)
                 THEN greatest(0, least(prm.kf * bb.kelly, prm.max_bet)) * prm.bankroll ELSE 0 END AS want
     FROM dash.best_bets bb CROSS JOIN prm LEFT JOIN paper_picks pp ON pp.token_id = bb.token_id
 ),
@@ -842,17 +846,20 @@ d AS (
     SELECT s.*, coalesce(sum(want2) OVER (ORDER BY kelly DESC, token_id
                                           ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0) AS day_before
     FROM s
-)
+),
+e AS (
+    SELECT d.*, CASE WHEN st.mode = 'paused' THEN 0
+                     ELSE round(greatest(0, CASE WHEN prm.max_day > 0
+                                                 THEN least(d.want2, prm.max_day * prm.bankroll - td.staked - d.day_before)
+                                                 ELSE d.want2 END)) END AS stake_now
+    FROM d CROSS JOIN prm CROSS JOIN st CROSS JOIN today td
+),
+f AS (SELECT e.*, e.staked_bet OR (e.pick_logged AND e.stake_now = 0) AS logged_bet FROM e)
 SELECT d.game_start, d.game_start_ts, d.sport, d.event_title, d.question, d.market_type, d.line, d.outcome,
        d.token_id, d.condition_id, d.game_key, d.price, d.mid, round((100 * d.mid)::numeric, 1)::float8 AS market_pct,
        d.model_pct, d.edge_pts, d.max_price, d.spread, d.price_at, d.confidence, d.strength, d.eligible,
        d.min_edge_pts, d.shift, d.kelly, d.quarter_kelly_pct, d.rule, d.cost, d.p_model,
-       (CASE WHEN d.logged_bet THEN d.logged_stake
-             WHEN st.mode = 'paused' THEN 0
-             ELSE round(greatest(0, CASE WHEN prm.max_day > 0
-                                         THEN least(d.want2, prm.max_day * prm.bankroll - td.staked - d.day_before)
-                                         ELSE d.want2 END))
-        END)::float8 AS stake,
+       (CASE WHEN d.logged_bet THEN d.logged_stake ELSE d.stake_now END)::float8 AS stake,
        CASE WHEN d.logged_bet THEN 'bet logged' WHEN d.eligible THEN 'bet' ELSE 'watch' END AS status,
        CASE WHEN d.logged_bet AND d.logged_entry = 'bid' THEN d.logged_bid ELSE d.best_bid END AS bid,
        CASE WHEN d.logged_bet THEN coalesce(d.logged_entry, 'ask') WHEN prm.resting_bids > 0 THEN 'bid' ELSE 'ask' END
@@ -865,7 +872,7 @@ SELECT d.game_start, d.game_start_ts, d.sport, d.event_title, d.question, d.mark
        d.sigorum ->> 'url' AS sigorum_url, d.sigorum_view,
        (d.proven ->> 'for_usd')::float8 AS proven_for_usd, (d.proven ->> 'against_usd')::float8 AS proven_against_usd,
        d.proven_view, d.injury_view
-FROM d CROSS JOIN prm CROSS JOIN st CROSS JOIN today td
+FROM f d CROSS JOIN prm CROSS JOIN st
 ORDER BY d.eligible DESC, d.edge_pts DESC, d.kelly DESC, d.token_id;
 
 -- Grading (ask 5): bets (picks that met the bet rule and happened: a resting bid that never filled is left out)
