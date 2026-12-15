@@ -179,3 +179,36 @@ def test_review_does_not_keep_a_wallet_without_game_bets(conn):
     assert rows[AL]["verdict"] == "too few bets"
     tracked = {r["wallet"] for r in conn.execute("SELECT wallet FROM sources")}
     assert nobody not in tracked and {AL, BL} <= tracked
+
+
+def test_a_tape_candidate_gets_no_pass_from_the_cleanup(conn, monkeypatch):
+    """Research tape candidates (--via tape) are read and scored like a hand-sent wallet, but tagged 'tape', so the
+    cleanup drops one that doesn't hold up; a wallet already sent by hand keeps its 'manual' pass."""
+    monkeypatch.setattr(config, "MIN_SETTLED", 1)
+    client = ReviewClient(boards={AL: {"user_id": AL, "user_name": "alpha", "pnl": 5000, "volume": 90000,
+                                       "rank_pnl": 4321}})
+    rows = review.review(conn, client, [AL, BL], via="tape")
+    assert [r["wallet"] for r in rows] == [AL, BL] and rows[0]["was_tracked"] is False
+    tags = {r["wallet"]: r["discovered_via"] for r in conn.execute("SELECT wallet, discovered_via FROM sources")}
+    assert tags == {AL: ["tape"], BL: ["tape"]}
+    # B is then sent by hand: it keeps both tags, and with them the hand-sent wallet's pass.
+    review.review(conn, client, [BL])
+    assert conn.execute("SELECT discovered_via FROM sources WHERE wallet = %s", (BL,)).fetchone()[
+        "discovered_via"] == ["tape", "manual"]
+    # The nightly keeps a tape candidate's lifetime record current too.
+    client.boards[AL]["pnl"] = 6000
+    assert review.refresh_lifetime(conn, client) == 1
+    assert float(conn.execute("SELECT lb_pnl FROM sources WHERE wallet = %s", (AL,)).fetchone()["lb_pnl"]) == 6000
+    # Too few bets: the cleanup drops the tape candidate and keeps the hand-sent one.
+    conn.execute("UPDATE scores SET role = 'thin', n_clv = 3")
+    conn.commit()
+    cleanup.remove_wallets(conn, compact=False)
+    assert {r["wallet"] for r in conn.execute("SELECT wallet FROM sources")} == {BL}
+    assert conn.execute("SELECT reason FROM removed_wallets WHERE wallet = %s", (AL,)).fetchone()[
+        "reason"].startswith("low activity")
+    try:
+        review.add_wallets(conn, [(AL, None)], via="sheet")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("an unknown tag is refused")

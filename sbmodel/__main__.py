@@ -24,7 +24,8 @@
   closecheck  sample tokens' price histories around the game start, to check closing prices (debugging)
   trim        give the tables' empty space back, deleting nothing (the nightly ends with it; sbmodel/prune.py)
   review      wallets sent by hand (--wallet, any number: 0x addresses, profile links or @names): track them for
-              good, read and score them now, and print a verdict for each as a "REVIEW {...}" line
+              good, read and score them now, and print a verdict for each as a "REVIEW {...}" line; with
+              --via tape, research tape candidates, which the cleanup may drop like any discovered wallet
   alerts      claim the new staked bets' alerts (claim_bet_alerts in alerts.sql: marks them sent) and print each as
               an "ALERT {...}" line, for when the scheduled task can't reach the database itself
   simbids     the paper bets taken at the ask (before Dec 14) replayed as resting buys at the bid, with no fee,
@@ -62,6 +63,9 @@ def main(argv=None):
                     help="nightly only if none finished in the last 12 hours (the workflow's backup slots)")
     ap.add_argument("--wallet", action="append", default=[],
                     help="wallet(s) for inspect or review, or the only ones to sync")
+    ap.add_argument("--via", default="manual", choices=["manual", "tape"],
+                    help="review: manual (sent by hand: kept whatever its record) or tape (a research tape "
+                         "candidate: the cleanup treats it like any discovered wallet)")
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -154,7 +158,7 @@ def main(argv=None):
                  sync.sync_all(conn, client, deadline=time.time() + 25 * 60, only=roles))
     if "review" in cmds:
         from .review import print_verdicts, review
-        print_verdicts(review(conn, client, args.wallet, deadline=time.time() + 40 * 60))
+        print_verdicts(review(conn, client, args.wallet, deadline=time.time() + 40 * 60, via=args.via))
     if cmds & {"sync", "picks", "score", "nightly", "dash", "cleanup", "pregame", "review"}:
         from .dashboard import refresh
         # After scoring (and before games), every side the card shows with an edge goes into the paper log.

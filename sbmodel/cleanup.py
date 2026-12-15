@@ -18,6 +18,7 @@ Discovery never adds a bot or hedger back; a wallet removed for too little activ
 QUIET_BLOCK_DAYS, if it shows up again on a leaderboard or in a big game. Everything about a wallet can be read
 again from Polymarket: delete its removed_wallets row and run discover and sync, or send it for review.
 Wallets sent by hand for review (discovered_via 'manual') are kept whatever their record, unless they are bots.
+Research tape candidates reviewed with --via tape (discovered_via 'tape') get no such pass: they go like any other.
 """
 from __future__ import annotations
 

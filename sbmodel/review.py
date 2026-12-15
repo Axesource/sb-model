@@ -9,6 +9,10 @@ straight away, not only after the next nightly.
 
 Each input ends as one "REVIEW {...}" line: the verdict (tail, hold, fade, neutral, too few bets, bot or hedger,
 bot, no bets, not read yet, not found) with the numbers behind it.
+
+Candidates from the research tape (research/tape_board.py, Dec 15) come in through the same review with --via tape:
+read and scored the same way, but tagged 'tape' instead of 'manual', so the cleanup treats them like any discovered
+wallet and drops the ones that don't hold up on our own scoring. A wallet already tagged 'manual' keeps that tag.
 """
 from __future__ import annotations
 
@@ -33,12 +37,12 @@ VERDICTS = {"tail": "tail", "light_tail": "hold", "fade": "fade", "neutral": "ne
 
 ADD = """
 INSERT INTO sources (wallet, name, x_handle, discovered_via, lb_pnl, lb_vol)
-VALUES (%s, %s, %s, ARRAY['manual'], %s, %s)
+VALUES (%(wallet)s, %(name)s, %(x)s, ARRAY[%(via)s::text], %(pnl)s, %(vol)s)
 ON CONFLICT (wallet) DO UPDATE SET
     name = COALESCE(EXCLUDED.name, sources.name),
     x_handle = COALESCE(NULLIF(EXCLUDED.x_handle, ''), sources.x_handle),
-    discovered_via = CASE WHEN 'manual' = ANY(sources.discovered_via) THEN sources.discovered_via
-                          ELSE sources.discovered_via || 'manual'::text END,
+    discovered_via = CASE WHEN %(via)s::text = ANY(sources.discovered_via) THEN sources.discovered_via
+                          ELSE sources.discovered_via || %(via)s::text END,
     lb_pnl = COALESCE(EXCLUDED.lb_pnl, sources.lb_pnl),
     lb_vol = COALESCE(EXCLUDED.lb_vol, sources.lb_vol),
     active = true
@@ -146,21 +150,28 @@ def _life_row(life: dict | None) -> tuple:
     return (life.get("user_name") or None, _num(life.get("pnl")), _num(life.get("vol", life.get("volume"))))
 
 
-def add_wallets(conn, found: list[tuple[str, dict | None]]) -> None:
-    """Track each wallet for good, with its lifetime record and profile name where the lookup gave them. A wallet
-    removed by an earlier cleanup is back: its removed_wallets row goes, so discovery treats it as tracked."""
+VIA = ("manual", "tape")  # sent by hand (kept for good), or a research tape candidate (the cleanup may drop it)
+
+
+def add_wallets(conn, found: list[tuple[str, dict | None]], via: str = "manual") -> None:
+    """Track each wallet, tagged via (see VIA), with its lifetime record and profile name where the lookup gave
+    them. A wallet removed by an earlier cleanup is back: its removed_wallets row goes, so discovery treats it as
+    tracked."""
+    if via not in VIA:
+        raise ValueError(f"via must be one of {VIA}, not {via!r}")
     with conn.cursor() as cur:
-        cur.executemany(ADD, [(w, name, (life or {}).get("x_username") or None, pnl, vol)
+        cur.executemany(ADD, [{"wallet": w, "name": name, "x": (life or {}).get("x_username") or None, "via": via,
+                               "pnl": pnl, "vol": vol}
                               for w, life in found for name, pnl, vol in [_life_row(life)]])
         cur.execute("DELETE FROM removed_wallets WHERE wallet = ANY(%s)", ([w for w, _ in found],))
     conn.commit()
 
 
 def refresh_lifetime(conn, client: PolymarketClient) -> int:
-    """The nightly keeps the hand-picked wallets' lifetime records current: its board read covers the top 1,000
-    only. A bot it stopped reading stays stopped."""
+    """The nightly keeps the reviewed wallets' lifetime records current (hand-picked and tape candidates): its board
+    read covers the top 1,000 only. A bot it stopped reading stays stopped."""
     wallets = [r["wallet"] for r in conn.execute(
-        "SELECT wallet FROM sources WHERE 'manual' = ANY(discovered_via) ORDER BY wallet")]
+        "SELECT wallet FROM sources WHERE discovered_via && %s::text[] ORDER BY wallet", (list(VIA),))]
     conn.commit()
     rows = [(*_life_row(life), w) for w in wallets if (life := lifetime(client, w))]
     with conn.cursor() as cur:
@@ -254,8 +265,10 @@ def verdicts(conn, wallets: list[str], day: date, given: dict[str, str], extra: 
     return out
 
 
-def review(conn, client: PolymarketClient, texts: list[str], deadline: float | None = None) -> list[dict]:
-    """Add, read and score the wallets named in texts; one verdict per input (see the module doc)."""
+def review(conn, client: PolymarketClient, texts: list[str], deadline: float | None = None,
+           via: str = "manual") -> list[dict]:
+    """Add, read and score the wallets named in texts, tagged via (see VIA); one verdict per input (see the module
+    doc)."""
     deadline = deadline or time.time() + 45 * 60
     results, found, given = [], [], {}
     for kind, value, as_given in parse_inputs(texts):
@@ -285,7 +298,7 @@ def review(conn, client: PolymarketClient, texts: list[str], deadline: float | N
     tracked = {r["wallet"] for r in conn.execute("SELECT wallet FROM sources WHERE wallet = ANY(%s)", (wallets,))}
     conn.commit()
     extra = {w: {"rank": (life or {}).get("rank_pnl"), "was_tracked": w in tracked} for w, life in found}
-    add_wallets(conn, found)
+    add_wallets(conn, found, via)
     stats = sync.sync_all(conn, client, deadline=deadline, only=wallets)
     log.info("review: read %d wallets: %s", len(wallets), stats)
     log.info("review: picks settled: %d", picks.settle_picks(conn))
