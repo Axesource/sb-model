@@ -152,7 +152,9 @@ through ntfy (a free phone app), each bet once (`bet_pushes`), a failed send tri
 The bets sheet in Claude ("SB Model bets", `dash.bets` and `dash.bets_summary`): every bet the paper log has logged,
 read live each time it opens. Open bets (not started, in play or awaiting a result) with their limit price, stake,
 confidence and edge, then the whole history with the close, CLV, result and P&L, a sport filter and a staked-only
-switch, and the totals.
+switch, and the totals. Its Fill column says whether an open limit order has filled yet: every nightly and pre-game
+run (and `fills` on its own) reads each open resting buy's prices since it went in and applies grading's fill test
+to what has traded so far (`check_open_fills`), keeping the lowest price seen; grading still decides at the start.
 
 Other commands: `init-db`, `discover`, `sync`, `picks`, `score`, `report`, `validate`
 (phase 0 test: our P&L vs Polymarket's own on the same markets, for 20 wallets, should be within 2%),
