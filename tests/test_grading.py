@@ -371,6 +371,41 @@ def test_a_postponed_game_is_graded_at_its_new_start(conn):
     assert grading.grade(conn, FakeClient())["open"] == 0  # nothing to read before the new start
 
 
+def test_a_game_that_started_earlier_is_graded_again_at_its_start(conn):
+    """Dec 16, Demin: a match brought forward and decided before the start it was logged with. Graded at that start,
+    its close reads as the result (in play), so the resting buy counts as never filled. Once Polymarket shows the
+    earlier start, the pick is graded again there, once."""
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    _spurs_game(conn, now + timedelta(hours=10), now - timedelta(hours=3))
+    assert grading.log_picks(conn)["new_picks"] == 1
+    gs = _settle_spurs(conn)  # the Spurs won
+    early = gs - 1800         # the game really began half an hour before
+
+    class Prices(FakeClient):
+        def price_history(self, token_id, start, end, bucket):
+            pts = [(gs - 4 * 3600, 0.52), (early - 3600, 0.50), (early - 600, 0.53), (early + 600, 0.49),
+                   (early + 1200, 0.99)]
+            return [{"timestamp": ts, "price": p} for ts, p in pts]
+
+    res = grading.grade(conn, Prices())
+    assert res["graded"] == 1 and "started_early" not in res
+    p = conn.execute("SELECT * FROM paper_picks WHERE token_id = 'sA'").fetchone()
+    assert p["close_price"] == 0.99 and p["bid_touched"] and p["filled"] is False and p["pnl"] == 0
+    assert p["clv_pts"] is None and conn.execute("SELECT graded FROM dash.golive").fetchone()["graded"] == 0
+
+    conn.execute("UPDATE markets SET game_start = to_timestamp(%s) WHERE condition_id = 'cS'", (early,))
+    conn.commit()
+    res = grading.grade(conn, Prices())
+    assert res["started_early"] == 1 and res["graded"] == 1
+    p = conn.execute("SELECT * FROM paper_picks WHERE token_id = 'sA'").fetchone()
+    assert int(p["game_start"].timestamp()) == early and p["graded_at"] is not None
+    assert p["close_price"] == 0.53 and p["filled"] and p["clv_pts"] == pytest.approx(3.0)
+    assert p["pnl"] == pytest.approx(float(p["stake"]))  # bought at 50c, won
+    g = conn.execute("SELECT graded, clv FROM dash.golive").fetchone()
+    assert g["graded"] == 1 and g["clv"] == 3.0
+    assert grading.grade(conn, Prices())["open"] == 0  # graded at its real start: not again
+
+
 def test_resting_bids_off_takes_the_ask(conn):
     now = datetime.now(timezone.utc).replace(microsecond=0)
     _spurs_game(conn, now + timedelta(hours=10), now - timedelta(hours=3))

@@ -296,10 +296,16 @@ def close_price(client, token_id: str, gs: datetime) -> float | None:
 
 
 def grade(conn, client, sources: Sources | None = None) -> dict:
+    # Ungraded picks whose game has started, and picks graded in the last 3 days whose game Polymarket now says
+    # started earlier than the time they were graded at (see STARTED_EARLY): those are graded again.
     rows = conn.execute(
         """SELECT pp.*, t.outcome_index FROM paper_picks pp LEFT JOIN tokens t ON t.token_id = pp.token_id
-           WHERE pp.graded_at IS NULL AND pp.game_start < now() - interval '5 minutes'
-           ORDER BY pp.game_start""").fetchall()
+           WHERE pp.game_start < now() - interval '5 minutes'
+             AND (pp.graded_at IS NULL
+                  OR (pp.graded_at > now() - interval '3 days' AND EXISTS (
+                      SELECT 1 FROM markets m WHERE m.condition_id = pp.condition_id
+                         AND m.game_start < pp.game_start - %s AND m.game_start >= pp.game_start - %s)))
+           ORDER BY pp.game_start""", (STARTED_EARLY, STARTED_EARLY_MAX)).fetchall()
     conn.commit()
     out = {"open": len(rows), "closes": 0, "results": 0, "graded": 0, "bids_filled": 0, "bids_missed": 0}
     if not rows:
@@ -321,6 +327,9 @@ def grade(conn, client, sources: Sources | None = None) -> dict:
     for r in rows:
         payout = payouts.get(r["token_id"])
         moved = starts.get(r["token_id"])
+        if moved is not None and r["game_start"] - STARTED_EARLY_MAX <= moved < r["game_start"] - STARTED_EARLY:
+            r = _postpone(conn, r, moved, why="started earlier")
+            out["started_early"] = out.get("started_early", 0) + 1
         if payout is None and moved is not None and moved > r["game_start"] + POSTPONED:
             r = _postpone(conn, r, moved)
             out["postponed"] = out.get("postponed", 0) + 1
@@ -362,19 +371,29 @@ def grade(conn, client, sources: Sources | None = None) -> dict:
 # and is graded then. One it refunds at 50/50 instead (cancelled, or not played in time) grades as void (payout 0.5):
 # out of the record, CLV and calibration (dash.golive), with what the refund paid kept in P&L.
 POSTPONED = timedelta(hours=3)
+# A game Polymarket says started earlier than the time a pick was logged with (a tennis match brought forward, Dec 16:
+# Demin's, logged for 04:00 UTC, started by 03:40 and was over by 04:00, so its "close" was the result) is graded at
+# the earlier start, even when it was graded already, within 3 days; a move of more than 12 hours is left alone.
+STARTED_EARLY = timedelta(minutes=1)
+STARTED_EARLY_MAX = timedelta(hours=12)
+# A resting buy whose close reads as a result (2c or less, 98c or more) from a price between 10c and 90c when it was
+# logged was read in play: the game began before any start we know of. Its fill can't be told either, so it counts
+# as never filled: no bet, out of the record.
+IN_PLAY_CLOSE = 0.02
 
 
-def _postpone(conn, r: dict, start: datetime) -> dict:
-    """Move a logged pick to its game's new start, and forget what was read at the old one (the close and whether a
-    resting bid filled), so it is graded at the new start's close."""
-    log.info("postponed: %s, %s -> %s", r["event_title"], r["game_start"], start)
+def _postpone(conn, r: dict, start: datetime, why: str = "postponed") -> dict:
+    """Move a logged pick to its game's new start, and forget what was read and graded at the old one (the close,
+    whether a resting bid filled, the result's ROI and P&L), so it is graded at the new start's close."""
+    log.info("%s: %s, %s -> %s", why, r["event_title"], r["game_start"], start)
     conn.execute("""UPDATE paper_picks SET game_start = %s, close_price = NULL, clv_pts = NULL, clv_price_pts = NULL,
                         clv_taker_pts = NULL, bid_touched = NULL, bid_through = NULL,
-                        filled = CASE WHEN entry = 'bid' THEN NULL ELSE filled END, updated_at = now()
+                        filled = CASE WHEN entry = 'bid' THEN NULL ELSE filled END, roi = NULL, pnl = NULL,
+                        graded_at = NULL, updated_at = now()
                     WHERE token_id = %s""", (start, r["token_id"]))
     conn.commit()
     return {**r, "game_start": start, "close_price": None, "bid_touched": None, "bid_through": None,
-            "filled": None if r["entry"] == "bid" else r["filled"]}
+            "filled": None if r["entry"] == "bid" else r["filled"], "graded_at": None}
 
 
 def _grade_taker(conn, client, r: dict, payout) -> dict:
@@ -427,7 +446,12 @@ def _grade_bid(conn, client, r: dict, payout) -> dict:
         if close is not None:
             touched = bool(bid_filled(pts, placed, end, bid))
             through = bool(bid_filled(pts, placed, end, bid - tick(bid)))
-    filled = bool(touched) if close is not None else None
+    mid = float(r["mid"]) if r.get("mid") is not None else bid
+    in_play = close is not None and 0.10 <= mid <= 0.90 and (
+        float(close) <= IN_PLAY_CLOSE or float(close) >= 1 - IN_PLAY_CLOSE)
+    if in_play:
+        log.warning("close read in play for %s (%s): %s, logged at %s", r["event_title"], r["outcome"], close, mid)
+    filled = (bool(touched) and not in_play) if close is not None else None
     taker = r["taker_cost"]
     upd = {"close_price": close, "bid_touched": touched, "bid_through": through, "filled": filled,
            "clv_taker_pts": round(100 * (close - float(taker)), 3) if close is not None and taker is not None else None,
