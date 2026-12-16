@@ -117,12 +117,14 @@ def tracked_wallets() -> dict[str, str]:
     return out
 
 
-def summarize(df, known: dict[str, str], top: int = 50) -> dict:
+def summarize(df, known: dict[str, str], top: int | None = None) -> dict:
+    """Every untracked tail, best shrunk edge first (top caps the list if given)."""
     df = df.assign(status=df["wallet"].map(known).fillna("untracked" if known else "unknown"))
     tails = df[df["role"] == "tail"]
     cols = ["wallet", "n", "n_lag", "lag_clv", "lag_se", "raw_clv", "roi", "pnl", "staked", "median_stake",
             "maker_share", "both_sides", "top_sport", "status"]
-    best = tails[tails["status"] != "tracked"].sort_values("shrunk_edge", ascending=False).head(top)
+    best = tails[tails["status"] != "tracked"].sort_values("shrunk_edge", ascending=False)
+    best = best if top is None else best.head(top)
     return {
         "wallets": int(len(df)), "wallets_50plus": int((df["n_lag"] >= MIN_PICKS).sum()),
         "roles": df["role"].value_counts().to_dict(),
