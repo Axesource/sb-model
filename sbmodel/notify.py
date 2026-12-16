@@ -7,7 +7,8 @@ right after the paper log (sbmodel.dashboard.refresh), through ntfy (https://ntf
 shows whatever is sent to a topic it subscribes to. The topic acts as a password: Hasan picks one only he knows
 and stores it as the NTFY_TOPIC secret. With no topic set nothing is sent.
 
-Each staked bet is pushed once (bet_pushes), on a game that hasn't started. A push that fails is tried again by
+Off for now: on Dec 16 Hasan chose to keep the alerts in Claude, so no topic is set. Each staked bet is pushed
+once (bet_pushes), on a game that hasn't started. A push that fails is tried again by
 the next run, and one that went out is never sent twice. The scheduled task's posts in the project go on as before.
 The topic goes in the request body, never the address, so an error message can't show it.
 """

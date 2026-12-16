@@ -144,11 +144,10 @@ been sent and marks them sent in `bet_alerts`, including one logged in the last 
 the task ran ("already started"). $0 bets and the fast trigger's signals (hundreds a day, with no confidence score)
 aren't sent.
 
-Phone alerts (`sbmodel/notify.py`, since Dec 16): the run that logs a staked bet pushes it to Hasan's phone right
-away, through ntfy (a free phone app), whichever run it is, so a bet no longer waits for the next scheduled task.
-Each bet goes once (`bet_pushes`); a send that fails is tried again by the next run. It needs the repository
-secret `NTFY_TOPIC`: the topic the app subscribes to, which only Hasan knows (Setup). `notifytest` sends one test
-alert. A tap on an alert opens the bets sheet.
+Phone alerts (`sbmodel/notify.py`): off. On Dec 16 Hasan chose to keep the alerts in Claude, so no `NTFY_TOPIC`
+secret is set and nothing is sent. With one set, the run that logs a staked bet would push it to the phone at once
+through ntfy (a free phone app), each bet once (`bet_pushes`), a failed send tried again by the next run;
+`notifytest` sends a test alert, and a tap on an alert opens the bets sheet.
 
 The bets sheet in Claude ("SB Model bets", `dash.bets` and `dash.bets_summary`): every bet the paper log has logged,
 read live each time it opens. Open bets (not started, in play or awaiting a result) with their limit price, stake,
@@ -193,9 +192,9 @@ release; if that upload fails, nothing is deleted (`sbmodel/archive.py`).
   fine-grained token for this repository only, with Actions: read and write
   ([pre-filled form](https://github.com/settings/personal-access-tokens/new?name=sb-model+dispatch&description=Supabase+starts+the+sb-model+runs+on+time&expires_in=366&actions=write);
   pick "Only select repositories" and sb-model). No redeploy is needed; `dispatch_log` shows the next slot's result.
-- Phone alerts: install the ntfy app, subscribe to a topic name only you know (it works as a password: make it long
-  and random, letters, digits, `-` and `_`), and store the same name as the repository secret `NTFY_TOPIC`. Then run
-  `notifytest` from the Actions tab to check the phone gets it.
+- Optional, off by choice (Dec 16): phone alerts. Install the ntfy app, subscribe to a topic name only you know (it
+  works as a password: make it long and random, letters, digits, `-` and `_`), and store the same name as the
+  repository secret `NTFY_TOPIC`. Then run `notifytest` from the Actions tab to check the phone gets it.
 - Run the workflow by hand from the Actions tab (`nightly` with limit `25` for a quick first test).
   GitHub's schedule also starts it three times each morning; the dispatcher starts the timed runs.
 
