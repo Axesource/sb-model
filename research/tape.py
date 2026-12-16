@@ -151,7 +151,8 @@ def build_catalogue(rel, http: Http, old: list[dict], full: bool = False) -> lis
     since = datetime.fromisoformat(CATALOGUE_FROM).replace(tzinfo=timezone.utc)
     if old and not full:   # a later run: the last 10 days again (markets settle), and what's ahead
         since = max(since, datetime.now(timezone.utc) - timedelta(days=10))
-    until = datetime.now(timezone.utc) + timedelta(days=4)
+    since = since.replace(minute=0, second=0, microsecond=0)
+    until = (datetime.now(timezone.utc) + timedelta(days=4)).replace(minute=0, second=0, microsecond=0)
     new, seen = [], set()
     for ev in gamma_events(http, since, until):
         if ev.get("id") in seen:
@@ -204,7 +205,9 @@ def decode_fill(topics: list[str], data: str, address: str) -> dict:
             "fee": fee / 1e6, "ex": BY_ADDRESS.get(address, "?")}
 
 
-CONCURRENCY = int(os.environ.get("TAPE_CONCURRENCY", 16))
+# 1: one request at a time. The stream (more) read no faster on the free tier (rate-limited) and failed with
+# "inner receiver" on Dec 16.
+CONCURRENCY = int(os.environ.get("TAPE_CONCURRENCY", 1))
 BLOCKS_PER_DAY = 43_200        # Polygon: a block every ~2 seconds
 RECENT_DAYS = int(os.environ.get("TAPE_RECENT_DAYS", 90))
 
