@@ -30,6 +30,8 @@
               an "ALERT {...}" line, for when the scheduled task can't reach the database itself
   simbids     the paper bets taken at the ask (before Dec 14) replayed as resting buys at the bid, with no fee,
               counted only if the price came down to the bid before the start (read-only; sbmodel/simbids.py)
+  notifytest  send one test phone alert through ntfy, to check the NTFY_TOPIC secret (sbmodel/notify.py); every
+              run that logs a staked bet pushes it the same way
 """
 from __future__ import annotations
 
@@ -54,7 +56,7 @@ def main(argv=None):
     ap.add_argument("commands", nargs="+", choices=["init-db", "discover", "sync", "picks", "score", "nightly", "report",
                                         "validate", "dbstats", "inspect", "apispec", "sheetrows", "prune", "dash",
                                         "cleanup", "export", "probe", "grade", "pregame", "auto", "review", "trim",
-                                        "closecheck", "alerts", "simbids"])
+                                        "closecheck", "alerts", "simbids", "notifytest"])
     ap.add_argument("--limit", type=int, default=None, help="max wallets / tokens this run")
     ap.add_argument("--skip-discover", action="store_true")
     ap.add_argument("--no-compact", action="store_true",
@@ -199,6 +201,9 @@ def main(argv=None):
         except Exception:
             conn.rollback()
             log.exception("space not given back this run")
+    if "notifytest" in cmds:
+        from .notify import send_test
+        log.info("phone alerts: %s", send_test())
     if "alerts" in cmds:
         rows = conn.execute("SELECT * FROM claim_bet_alerts()").fetchall()
         conn.commit()

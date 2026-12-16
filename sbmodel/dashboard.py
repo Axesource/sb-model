@@ -77,6 +77,8 @@ def refresh(conn, client=None, log_signals: bool = False, sources=None) -> dict:
     if log_signals:
         from .grading import log_picks, log_shadow
         out["paper_log"] = log_picks(conn, sources)
+        from .notify import push_new_bets
+        out["phone_alerts"] = push_new_bets(conn)  # each new staked bet to Hasan's phone, now (sbmodel/notify.py)
         try:  # the shadow log is research: its failure doesn't stop the card
             out["shadow_log"] = log_shadow(conn)
         except Exception as e:

@@ -375,6 +375,13 @@ CREATE TABLE IF NOT EXISTS pick_reviews (
     reviewed_at     timestamptz NOT NULL DEFAULT now()
 );
 
+-- Phone pushes (sbmodel/notify.py): each staked bet pushed once, by the run that logged it.
+CREATE TABLE IF NOT EXISTS bet_pushes (
+    token_id        text PRIMARY KEY,
+    pushed_at       timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE bet_pushes ENABLE ROW LEVEL SECURITY;   -- no policies: only the owner reads it
+
 -- Finished nightlies. GitHub's scheduler can fire hours late or not at all, so the workflow has backup slots
 -- that run the nightly only when none has finished lately (sbmodel nightly --if-stale).
 CREATE TABLE IF NOT EXISTS pipeline_runs (
@@ -999,6 +1006,86 @@ FROM paper_picks
 WHERE game_start > now() - interval '14 days'
 ORDER BY paper_picks.game_start DESC, paper_picks.event_title, paper_picks.token_id
 LIMIT 300;
+
+-- The bets sheet in Claude (Hasan, Dec 16: "an artifact spreadsheet with open/new bets and the entire bet history
+-- that can be viewed at any time"): every bet the paper log has logged (is_pick; sides logged only to grade the
+-- model aren't bets), newest first, with no time limit. bet is worded as the alerts word it (alerts.sql); prices
+-- are in cents.
+--   order_type   Limit: a resting buy at the best bid, cancelled at the start if the price never came down to it
+--                (every bet since Dec 14); Market: took the ask, fee paid
+--   status       Open (not started) / In play (started in the last 4 hours, no result yet) / Awaiting result /
+--                Won / Lost / Void (refunded at 50/50: postponed or cancelled) / Not filled (the limit order never
+--                filled: no bet, nothing won or lost; side_result says how the side did anyway)
+--   is_new       logged in the last 24 hours
+CREATE VIEW dash.bets AS
+SELECT p.token_id,
+       to_char(p.logged_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS logged_at,
+       to_char(p.game_start AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS starts,
+       upper(p.sport) AS sport, p.event_title AS game,
+       CASE
+           WHEN p.market_type IN ('spreads', 'map_handicap') AND q.qline IS NOT NULL
+               THEN p.outcome || ' ' || CASE WHEN t.tline > 0 THEN '+' ELSE '' END || t.tline::text
+           WHEN p.market_type = 'totals' THEN p.outcome || ' ' || coalesce(p.line::text, '')
+           WHEN p.market_type = 'both_teams_to_score' THEN 'Both teams to score: ' || p.outcome
+           WHEN p.question ~* '^Will .* end in a draw'
+               THEN CASE WHEN p.outcome = 'Yes' THEN 'Draw' ELSE 'No draw' END
+           WHEN p.question ~* '^Will .* win'
+               THEN regexp_replace(p.question, '^Will (.*?) win.*$', '\1', 'i')
+                    || CASE WHEN p.outcome = 'Yes' THEN ' to win' ELSE ' not to win' END
+           ELSE p.outcome || ' to win'
+       END AS bet,
+       CASE WHEN p.entry = 'bid' THEN 'Limit' ELSE 'Market' END AS order_type,
+       round((100 * p.price)::numeric, 1)::float8 AS price_c,
+       round((100 * p.max_price)::numeric, 1)::float8 AS max_c,
+       p.stake::float8 AS stake, p.confidence,
+       round((100 * p.p_model)::numeric, 1)::float8 AS model_pct,
+       round((100 * p.mid)::numeric, 1)::float8 AS market_pct,
+       round(p.edge_pts::numeric, 1)::float8 AS edge_pts,
+       p.backed_by, nullif(p.against, '') AS against,
+       CASE WHEN p.graded_at IS NULL AND p.game_start > now() THEN 'Open'
+            WHEN p.graded_at IS NULL AND p.game_start > now() - interval '4 hours' THEN 'In play'
+            WHEN p.graded_at IS NULL THEN 'Awaiting result'
+            WHEN p.filled IS FALSE THEN 'Not filled'
+            WHEN p.payout = 0.5 THEN 'Void'
+            WHEN p.payout = 1 THEN 'Won'
+            WHEN p.payout = 0 THEN 'Lost'
+            ELSE 'Graded' END AS status,
+       CASE WHEN p.graded_at IS NULL THEN NULL WHEN p.payout = 0.5 THEN 'Void'
+            WHEN p.payout = 1 THEN 'Won' WHEN p.payout = 0 THEN 'Lost' END AS side_result,
+       p.logged_at > now() - interval '24 hours' AS is_new,
+       round((100 * p.close_price)::numeric, 1)::float8 AS close_c,
+       round(p.clv_pts::numeric, 1)::float8 AS clv_pts,
+       round(p.pnl::numeric, 2)::float8 AS pnl,
+       round((100 * p.roi)::numeric, 1)::float8 AS roi_pct,
+       p.mode
+FROM paper_picks p
+CROSS JOIN LATERAL (SELECT substring(p.question FROM '\(([-+]?[0-9.]+)\)')::numeric AS qline) q
+CROSS JOIN LATERAL (SELECT CASE WHEN position(p.outcome IN p.question) > 0 THEN q.qline
+                                ELSE -q.qline END AS tline) t
+WHERE p.is_pick
+ORDER BY p.logged_at DESC, p.game_start, p.token_id;
+
+-- The bets sheet's totals: the open bets, and the record of the settled bets that happened (a limit order that
+-- never filled is no bet). Money as in dash.golive: staked and P&L over the settled bets, voids included; won
+-- and lost, and CLV in points (as graded, at our entry price), without the voids.
+CREATE VIEW dash.bets_summary AS
+WITH b AS (SELECT * FROM paper_picks WHERE is_pick),
+s AS (SELECT * FROM b WHERE graded_at IS NOT NULL AND coalesce(filled, true))
+SELECT (SELECT count(*) FROM b)::int AS bets,
+       (SELECT count(*) FROM b WHERE stake > 0)::int AS staked_bets,
+       (SELECT count(*) FROM b WHERE graded_at IS NULL)::int AS open_bets,
+       (SELECT count(*) FROM b WHERE graded_at IS NULL AND game_start > now())::int AS not_started,
+       (SELECT coalesce(sum(stake), 0) FROM b WHERE graded_at IS NULL)::float8 AS open_stake,
+       (SELECT count(*) FROM b WHERE logged_at > now() - interval '24 hours')::int AS new_24h,
+       (SELECT count(*) FROM s)::int AS settled,
+       (SELECT count(*) FROM s WHERE payout = 1)::int AS won,
+       (SELECT count(*) FROM s WHERE payout = 0)::int AS lost,
+       (SELECT count(*) FROM s WHERE payout = 0.5)::int AS void,
+       (SELECT count(*) FROM b WHERE graded_at IS NOT NULL AND filled IS FALSE)::int AS not_filled,
+       (SELECT coalesce(sum(stake), 0) FROM s)::float8 AS staked,
+       (SELECT round(coalesce(sum(pnl), 0)::numeric, 2) FROM s)::float8 AS pnl,
+       (SELECT round((100 * sum(pnl) / nullif(sum(stake), 0))::numeric, 1) FROM s)::float8 AS return_pct,
+       (SELECT round(avg(clv_pts)::numeric, 2) FROM s WHERE payout <> 0.5)::float8 AS avg_clv;
 
 -- Resting bids against taking the ask (ask 6), on the paper log's bets: how often the bid filled (the price
 -- traded down to it before the start, and the stricter test, a tick below it), what the filled ones got at the bid

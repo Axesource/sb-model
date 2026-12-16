@@ -139,9 +139,21 @@ save Actions minutes: a pre-game run bills about 2 minutes.
 
 Bet alerts (`sbmodel/alerts.sql`): the same Claude scheduled tasks, right after each refresh they start and at
 6:23, 8:23, 10:23 AM and 12:23 PM for runs they didn't start, call `claim_bet_alerts()` and post each new staked card bet in
-the project with its price, stake, edge and confidence (0-100). The function returns the staked bets on games not
-started yet that haven't been sent and marks them sent in `bet_alerts`. $0 bets and the fast trigger's signals
-(hundreds a day, with no confidence score) aren't sent.
+the project with its price, stake, edge and confidence (0-100). The function returns the staked bets that haven't
+been sent and marks them sent in `bet_alerts`, including one logged in the last 24 hours whose game started before
+the task ran ("already started"). $0 bets and the fast trigger's signals (hundreds a day, with no confidence score)
+aren't sent.
+
+Phone alerts (`sbmodel/notify.py`, since Dec 16): the run that logs a staked bet pushes it to Hasan's phone right
+away, through ntfy (a free phone app), whichever run it is, so a bet no longer waits for the next scheduled task.
+Each bet goes once (`bet_pushes`); a send that fails is tried again by the next run. It needs the repository
+secret `NTFY_TOPIC`: the topic the app subscribes to, which only Hasan knows (Setup). `notifytest` sends one test
+alert. A tap on an alert opens the bets sheet.
+
+The bets sheet in Claude ("SB Model bets", `dash.bets` and `dash.bets_summary`): every bet the paper log has logged,
+read live each time it opens. Open bets (not started, in play or awaiting a result) with their limit price, stake,
+confidence and edge, then the whole history with the close, CLV, result and P&L, a sport filter and a staked-only
+switch, and the totals.
 
 Other commands: `init-db`, `discover`, `sync`, `picks`, `score`, `report`, `validate`
 (phase 0 test: our P&L vs Polymarket's own on the same markets, for 20 wallets, should be within 2%),
@@ -181,6 +193,9 @@ release; if that upload fails, nothing is deleted (`sbmodel/archive.py`).
   fine-grained token for this repository only, with Actions: read and write
   ([pre-filled form](https://github.com/settings/personal-access-tokens/new?name=sb-model+dispatch&description=Supabase+starts+the+sb-model+runs+on+time&expires_in=366&actions=write);
   pick "Only select repositories" and sb-model). No redeploy is needed; `dispatch_log` shows the next slot's result.
+- Phone alerts: install the ntfy app, subscribe to a topic name only you know (it works as a password: make it long
+  and random, letters, digits, `-` and `_`), and store the same name as the repository secret `NTFY_TOPIC`. Then run
+  `notifytest` from the Actions tab to check the phone gets it.
 - Run the workflow by hand from the Actions tab (`nightly` with limit `25` for a quick first test).
   GitHub's schedule also starts it three times each morning; the dispatcher starts the timed runs.
 
