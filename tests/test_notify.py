@@ -84,3 +84,37 @@ def test_the_bets_sheet_rows(conn):
     assert rows["b"]["status"] == "Not filled" and rows["b"]["side_result"] == "Won"
     s = conn.execute("SELECT * FROM dash.bets_summary").fetchone()
     assert (s["bets"], s["open_bets"], s["not_filled"], s["settled"], s["open_stake"]) == (2, 1, 1, 0, 8)
+
+
+def test_open_resting_buys_are_checked_for_fills(conn):
+    import time
+
+    from sbmodel import grading
+    _bet(conn, "a", 8)   # resting buys at 45c on a game 5 hours away
+    _bet(conn, "b", 10)
+    conn.execute("UPDATE paper_picks SET logged_at = now() - interval '2 hours'")
+    conn.commit()
+    now = int(time.time())
+
+    class Prices:
+        def __init__(self, lows):
+            self.lows = lows
+
+        def price_history(self, token_id, start, end, bucket):
+            return [{"timestamp": now - 7000, "price": 0.50}, {"timestamp": now - 3600, "price": self.lows[token_id]},
+                    {"timestamp": now - 600, "price": 0.48}]
+
+    out = grading.check_open_fills(conn, Prices({"a": 0.44, "b": 0.47}), now=now)
+    assert out == {"open": 2, "filled": 1, "resting": 1, "unread": 0}
+    rows = {r["token_id"]: r for r in conn.execute("SELECT token_id, fill, low_c FROM dash.bets")}
+    assert (rows["a"]["fill"], rows["a"]["low_c"]) == ("Filled", 44)
+    assert (rows["b"]["fill"], rows["b"]["low_c"]) == ("Resting", 47)
+    # A later read never undoes a fill or raises the low.
+    grading.check_open_fills(conn, Prices({"a": 0.50, "b": 0.49}), now=now)
+    rows = {r["token_id"]: r for r in conn.execute("SELECT token_id, fill, low_c FROM dash.bets")}
+    assert (rows["a"]["fill"], rows["a"]["low_c"]) == ("Filled", 44)
+    assert (rows["b"]["fill"], rows["b"]["low_c"]) == ("Resting", 47)
+    # Once the game starts the order is closed and grading decides.
+    conn.execute("UPDATE paper_picks SET game_start = now() - interval '1 minute' WHERE token_id = 'b'")
+    conn.commit()
+    assert conn.execute("SELECT fill FROM dash.bets WHERE token_id = 'b'").fetchone()["fill"] == "Decided at grading"

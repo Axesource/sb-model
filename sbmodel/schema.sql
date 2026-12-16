@@ -303,6 +303,11 @@ ALTER TABLE paper_picks ADD COLUMN IF NOT EXISTS bid_through boolean;      -- ..
 ALTER TABLE paper_picks ADD COLUMN IF NOT EXISTS filled boolean;           -- the bet happened: 'ask' always; 'bid'
                                                                            --   when bid_touched (as the shadow log)
 ALTER TABLE paper_picks ADD COLUMN IF NOT EXISTS clv_taker_pts double precision;  -- 100 x (close - taker_cost)
+-- Before the start (Dec 16): each scan reads an open resting buy's prices since it went in (check_open_fills in
+-- sbmodel/grading.py), so the bets sheet shows it as filled or still resting. Grading decides for good at the start.
+ALTER TABLE paper_picks ADD COLUMN IF NOT EXISTS fill_seen boolean;          -- the price has traded down to the bid
+ALTER TABLE paper_picks ADD COLUMN IF NOT EXISTS low_since double precision; -- the lowest price since it went in
+ALTER TABLE paper_picks ADD COLUMN IF NOT EXISTS fill_checked_at timestamptz;
 UPDATE paper_picks SET entry = 'ask', taker_cost = cost, filled = true,
                        clv_taker_pts = coalesce(clv_taker_pts, clv_pts)
 WHERE entry IS NULL;
@@ -1017,6 +1022,9 @@ LIMIT 300;
 --                Won / Lost / Void (refunded at 50/50: postponed or cancelled) / Not filled (the limit order never
 --                filled: no bet, nothing won or lost; side_result says how the side did anyway)
 --   is_new       logged in the last 24 hours
+--   fill         Filled / Resting (a limit order on a game still to come that the price hasn't traded down to:
+--                low_c is the lowest price since it went in, as of fill_checked_at, each scan) / Decided at grading
+--                (started, not yet graded) / Not filled. A market order is filled.
 CREATE VIEW dash.bets AS
 SELECT p.token_id,
        to_char(p.logged_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS logged_at,
@@ -1057,7 +1065,14 @@ SELECT p.token_id,
        round(p.clv_pts::numeric, 1)::float8 AS clv_pts,
        round(p.pnl::numeric, 2)::float8 AS pnl,
        round((100 * p.roi)::numeric, 1)::float8 AS roi_pct,
-       p.mode
+       p.mode,
+       CASE WHEN p.entry IS DISTINCT FROM 'bid' THEN 'Filled'
+            WHEN p.graded_at IS NOT NULL THEN CASE WHEN p.filled THEN 'Filled' WHEN p.filled IS FALSE THEN 'Not filled' END
+            WHEN p.fill_seen THEN 'Filled'
+            WHEN p.game_start <= now() THEN 'Decided at grading'
+            ELSE 'Resting' END AS fill,
+       round((100 * p.low_since)::numeric, 1)::float8 AS low_c,
+       to_char(p.fill_checked_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS fill_checked_at
 FROM paper_picks p
 CROSS JOIN LATERAL (SELECT substring(p.question FROM '\(([-+]?[0-9.]+)\)')::numeric AS qline) q
 CROSS JOIN LATERAL (SELECT CASE WHEN position(p.outcome IN p.question) > 0 THEN q.qline

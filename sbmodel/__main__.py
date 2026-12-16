@@ -32,6 +32,8 @@
               counted only if the price came down to the bid before the start (read-only; sbmodel/simbids.py)
   notifytest  send one test phone alert through ntfy, to check the NTFY_TOPIC secret (sbmodel/notify.py); every
               run that logs a staked bet pushes it the same way
+  fills       check the open resting buys against the prices since they went in: filled so far, or still resting
+              (the nightly and every pre-game run do it too; check_open_fills in sbmodel/grading.py)
 """
 from __future__ import annotations
 
@@ -56,7 +58,7 @@ def main(argv=None):
     ap.add_argument("commands", nargs="+", choices=["init-db", "discover", "sync", "picks", "score", "nightly", "report",
                                         "validate", "dbstats", "inspect", "apispec", "sheetrows", "prune", "dash",
                                         "cleanup", "export", "probe", "grade", "pregame", "auto", "review", "trim",
-                                        "closecheck", "alerts", "simbids", "notifytest"])
+                                        "closecheck", "alerts", "simbids", "notifytest", "fills"])
     ap.add_argument("--limit", type=int, default=None, help="max wallets / tokens this run")
     ap.add_argument("--skip-discover", action="store_true")
     ap.add_argument("--no-compact", action="store_true",
@@ -177,6 +179,13 @@ def main(argv=None):
         except Exception:
             conn.rollback()
             log.exception("shadow log not graded this run")
+    if cmds & {"nightly", "pregame", "fills"}:
+        from .grading import check_open_fills
+        try:
+            log.info("open resting buys: %s", check_open_fills(conn, client))
+        except Exception:
+            conn.rollback()
+            log.exception("open resting buys not checked this run")
     if "nightly" in cmds:
         sheets.push(conn)
         size = conn.execute("SELECT pg_database_size(current_database()) AS b").fetchone()["b"]

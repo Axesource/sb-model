@@ -64,7 +64,7 @@ jobs:
   test:
     # A run started by hand also runs the tests; the timed pre-game runs (dispatcher, scheduled task), wallet
     # reviews and trims don't, to save Actions minutes (a private repository gets about 2,000 free a month).
-    if: github.event_name == 'workflow_dispatch' && !contains(fromJSON('["pregame","auto","review","trim","closecheck","notifytest"]'), github.event.inputs.command)
+    if: github.event_name == 'workflow_dispatch' && !contains(fromJSON('["pregame","auto","review","trim","closecheck","notifytest","fills"]'), github.event.inputs.command)
     runs-on: ubuntu-latest
     services:
       postgres:

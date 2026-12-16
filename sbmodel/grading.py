@@ -476,6 +476,46 @@ def bid_filled(points: list[tuple[int, float]], since: int, gs: int, bid: float 
     return any(p <= bid + 1e-9 for p in seen) if seen else None
 
 
+OPEN_FILLS_SQL = """
+SELECT token_id, condition_id, logged_at, bid FROM paper_picks
+WHERE is_pick AND entry = 'bid' AND bid IS NOT NULL AND graded_at IS NULL AND game_start > now()
+ORDER BY game_start, token_id
+"""
+
+
+def check_open_fills(conn, client, now: int | None = None) -> dict:
+    """The resting buys on games still to come: has the price traded down to the bid since the order went in? The
+    test grading makes at the start (bid_filled, on the side's minute prices), on what has traded so far, so the
+    bets sheet can show an order as filled or still resting, with the lowest price since (Dec 16, Hasan asked which
+    orders had filled). Once seen filled an order stays filled. Grading still decides the fill for good after the
+    start, over the whole time to it."""
+    rows = conn.execute(OPEN_FILLS_SQL).fetchall()
+    conn.commit()
+    now = int(datetime.now(timezone.utc).timestamp()) if now is None else now
+    out = {"open": len(rows), "filled": 0, "resting": 0, "unread": 0}
+    for r in rows:
+        placed = int(r["logged_at"].timestamp())
+        try:
+            pts = _side_history(conn, client, r["token_id"], r["condition_id"], placed - 60, now)
+        except Exception as e:
+            log.warning("prices for %s: %s", r["token_id"], e)
+            conn.rollback()
+            out["unread"] += 1
+            continue
+        seen = [p for t, p in pts if placed < t < now]
+        if not seen:  # nothing has traded since the order went in, or the read came back empty
+            out["unread"] += 1
+            continue
+        touched = bool(bid_filled(pts, placed, now, float(r["bid"])))
+        conn.execute(
+            """UPDATE paper_picks SET fill_seen = coalesce(fill_seen, false) OR %s,
+                                      low_since = least(low_since, %s), fill_checked_at = now()
+               WHERE token_id = %s AND graded_at IS NULL""", (touched, min(seen), r["token_id"]))
+        conn.commit()
+        out["filled" if touched else "resting"] += 1
+    return out
+
+
 SHADOW_DAYS = 10  # a shadow row with no close this long after its start is left ungraded
 
 
