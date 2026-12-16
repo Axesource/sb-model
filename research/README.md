@@ -42,7 +42,9 @@ Every fill on a Polymarket sports game since the V2 exchanges went live (28 Apr 
 `HYPERSYNC_API` repository secret), kept to the scored game markets Gamma lists. Each event is one order's fill from
 its owner's side (taker order or resting), so every wallet's buys and sells are counted once. The files live on the
 repository's `tape` release (catalogue, fills per ~100,000 blocks, the next block to read), never in the database.
-Run `tape` in `job.txt` (resumable: each run reads on from where the last stopped, up to ~4.5 hours), then
+Run `tape` in `job.txt`: each run reads for up to ~4.5 hours and starts the next one itself until it reaches the
+chain's head. The free HyperSync tier reads ~900 blocks a minute (~10 days for the whole tape), so the last 90 days
+go first (`TAPE_RECENT_DAYS`), then the older months. Then run
 `tape_board`: every wallet's pre-game picks with raw and lagged CLV against the tape's own close, ROI, and the
 tracker's tail test, marking the wallets the tracker doesn't follow (`results/tape_board.json`, and
 `data/tape_board.csv.gz` on the branch). Send the best of them to `python -m sbmodel review --wallet ...`.

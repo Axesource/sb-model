@@ -205,6 +205,23 @@ def decode_fill(topics: list[str], data: str, address: str) -> dict:
 
 
 CONCURRENCY = int(os.environ.get("TAPE_CONCURRENCY", 16))
+BLOCKS_PER_DAY = 43_200        # Polygon: a block every ~2 seconds
+RECENT_DAYS = int(os.environ.get("TAPE_RECENT_DAYS", 90))
+
+
+def plan_ranges(state: dict, head: int) -> list[list]:
+    """The block ranges still to read, in order: [from, to) with to None for "up to the head". The free HyperSync
+    tier reads about 900 blocks a minute (~10 days for the whole tape), so the last RECENT_DAYS go first, once: the
+    rest of the history is read after them, and the head range is kept up to date before older gaps on each run."""
+    todo = [list(r) for r in state.get("todo") or [[int(state.get("next_block", START_BLOCK)), None]]]
+    if RECENT_DAYS and not state.get("recent_first"):
+        p = head - RECENT_DAYS * BLOCKS_PER_DAY
+        p -= p % PART_BLOCKS
+        a, z = todo[0]
+        if z is None and a < p:
+            todo = [[p, None], [a, p]] + todo[1:]
+        state["recent_first"] = True
+    return todo
 
 
 async def pages(client, query, b: int, end: int):
@@ -248,12 +265,18 @@ async def read_chain(rel, tid_of: dict[str, int], state: dict, deadline: float) 
     def query(a: int, z: int):
         return Query(from_block=a, to_block=z, logs=selection, field_selection=fields)
 
-    stats = {"from": frm, "head": head, "logs": 0, "kept": 0, "parts": 0}
+    todo = plan_ranges(state, head)
+    stats = {"from": todo[0][0] if todo else frm, "head": head, "logs": 0, "kept": 0, "parts": 0}
     calls, t0 = 0, time.time()
     unknown: dict[str, int] = {}          # this run's tokens not in the catalogue, one file per run
-    unk = f"unknown-{frm:09d}.csv.gz"
-    while frm < head and time.time() < deadline:
-        part_end = min(frm - frm % PART_BLOCKS + PART_BLOCKS, head)
+    unk = f"unknown-{stats['from']:09d}.csv.gz"
+    while time.time() < deadline:
+        i = next((k for k, (a, z) in enumerate(todo) if a < (head if z is None else min(z, head))), None)
+        if i is None:
+            break
+        frm, z = todo[i]
+        end = head if z is None else min(z, head)
+        part_end = min(frm - frm % PART_BLOCKS + PART_BLOCKS, end)
         rows, b = [], frm
         async with contextlib.aclosing(pages(client, query, b, part_end)) as it:
             async for res in it:
@@ -288,7 +311,10 @@ async def read_chain(rel, tid_of: dict[str, int], state: dict, deadline: float) 
         name = f"fills-{frm:09d}-{part_end:09d}.csv.gz"
         write_csv_gz(WORK / name, FILL_COLS, rows)
         write_csv_gz(WORK / unk, ["token", "fills"], sorted(unknown.items(), key=lambda kv: -kv[1]))
-        state = {**state, "next_block": part_end, "updated": datetime.now(timezone.utc).isoformat()}
+        todo[i][0] = part_end
+        todo = [r for r in todo if r[1] is None or r[0] < r[1]]
+        state = {**state, "todo": todo, "next_block": todo[0][0] if todo else part_end,
+                 "updated": datetime.now(timezone.utc).isoformat()}
         (WORK / "state.json").write_text(json.dumps(state))
         if rel:
             rel.upload(WORK / name)
@@ -299,8 +325,9 @@ async def read_chain(rel, tid_of: dict[str, int], state: dict, deadline: float) 
         stats["parts"] += 1
         emit("TAPE_PART", {"file": name, "fills": len(rows), "unknown_tokens_run": len(unknown),
                            "unknown_fills_run": sum(unknown.values()), "to_head": head - part_end})
-        frm = part_end
-    stats["next_block"] = frm
+    stats["todo"] = todo
+    stats["next_block"] = todo[0][0] if todo else head
+    stats["more"] = any(a < (head if z is None else min(z, head)) for a, z in todo)
     return stats
 
 
@@ -337,6 +364,21 @@ def main():
     stats = asyncio.run(read_chain(rel, tid_of, state, t0 + a.minutes * 60))
     stats["minutes"] = round((time.time() - t0) / 60, 1)
     emit("TAPE_DONE", stats)
+    if stats.get("more") and rel and os.environ.get("TAPE_CHAIN", "1") == "1":
+        start_next_run()
+
+
+def start_next_run() -> None:
+    """Start the workflow again on the same branch, to carry on (GITHUB_TOKEN may start workflow_dispatch runs)."""
+    import httpx
+    repo, ref, wf = os.environ.get("GITHUB_REPOSITORY"), os.environ.get("GITHUB_REF_NAME"), os.environ.get(
+        "GITHUB_WORKFLOW_REF", "").split("@")[0].rsplit("/", 1)[-1]
+    if not (repo and ref and wf):
+        return
+    r = httpx.post(f"https://api.github.com/repos/{repo}/actions/workflows/{wf}/dispatches", json={"ref": ref},
+                   headers={"Authorization": f"Bearer {os.environ['GITHUB_TOKEN']}",
+                            "Accept": "application/vnd.github+json"}, timeout=30)
+    emit("TAPE_NEXT_RUN", {"status": r.status_code, "workflow": wf, "ref": ref})
 
 
 if __name__ == "__main__":

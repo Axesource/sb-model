@@ -45,6 +45,7 @@ jobs:
       matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
     permissions:
       contents: write    # the sports tape keeps its files on the repository's "tape" release
+      actions: write     # and starts the next run itself until it has read up to the chain's head
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       HYPERSYNC_API: ${{ secrets.HYPERSYNC_API }}

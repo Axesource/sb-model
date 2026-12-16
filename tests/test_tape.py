@@ -241,3 +241,31 @@ def test_gamma_windows_split_when_offsets_run_out():
     t0 = datetime(2026, 5, 1, tzinfo=timezone.utc)
     evs = list(T.gamma_events(h, t0, t0.replace(day=3), step_days=2))
     assert len({e["id"] for e in evs}) == 300       # both days whole, after the 2-day window was split
+
+
+def test_recent_days_go_first_then_the_older_gap(monkeypatch):
+    monkeypatch.setattr(T, "RECENT_DAYS", 90)
+    state = {"next_block": 86_175_000}
+    todo = T.plan_ranges(state, head=99_000_000)
+    p = 99_000_000 - 90 * T.BLOCKS_PER_DAY
+    p -= p % T.PART_BLOCKS
+    assert todo == [[p, None], [86_175_000, p]] and state["recent_first"]
+    # Later runs keep the saved plan.
+    assert T.plan_ranges({"todo": todo, "recent_first": True}, head=99_100_000) == todo
+
+
+def test_chain_reads_the_head_range_then_the_gap(tmp_path, monkeypatch):
+    ex = T.EXCHANGES["c"]
+    t = [T.ORDER_FILLED, "0x" + "33" * 32, topic_addr(WALLET), topic_addr(OTHER)]
+    logs = [FakeLog(12, 0, t, log_data(0, 1, 50_000_000, 100_000_000), ex),
+            FakeLog(31, 0, t, log_data(0, 1, 50_000_000, 100_000_000), ex)]
+    monkeypatch.setitem(sys.modules, "hypersync", fake_hypersync(logs, head=35 + T.CONFIRMATIONS))
+    monkeypatch.setattr(T, "WORK", tmp_path)
+    monkeypatch.setattr(T, "PART_BLOCKS", 10)
+    monkeypatch.setenv("HYPERSYNC_API", "x")
+    stats = asyncio.run(T.read_chain(None, {"1": 7}, {"todo": [[30, None], [10, 30]], "recent_first": True},
+                                     deadline=1e12))
+    assert stats["kept"] == 2 and not stats["more"] and stats["todo"] == [[35, None]]
+    names = sorted(p.name for p in tmp_path.glob("fills-*"))
+    assert names == ["fills-000000010-000000020.csv.gz", "fills-000000020-000000030.csv.gz",
+                     "fills-000000030-000000035.csv.gz"]
