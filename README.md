@@ -133,12 +133,14 @@ time. GitHub's schedule fires its slots hours late or drops them (Dec 12-14: no 
 times, Toronto time, it starts the workflow through GitHub's API: `auto` at 5:23, 8:23 and 11:23 AM, `pregame` at
 1:23, 3:23, 4:59, 6:23, 7:23 and 9:23 PM (1:23 and 4:59 PM since Dec 15), and at 12:23 PM too on weekends. It skips
 a slot when a run started in the last 20 minutes. It needs the Edge Function secret `GITHUB_DISPATCH_TOKEN` (Setup);
-until that is set it only notes each slot in `dispatch_log`, and two Claude scheduled tasks start the runs from
-11:23 AM on instead (the morning `auto` runs come from GitHub's schedule). Those timed runs skip the test job, to
-save Actions minutes: a pre-game run bills about 2 minutes.
+until that is set it only notes each slot in `dispatch_log`, and two Claude scheduled tasks start the runs instead
+(the morning `auto` runs come from GitHub's schedule). Since Dec 17 they start two a day, to limit Hasan's Claude
+usage: `auto` at 11:23 AM and `pregame` at 4:59 PM. Once the token is set, the dispatcher should keep to those two
+until he asks for more. Those timed runs skip the test job, to save Actions minutes: a pre-game run bills about
+2 minutes.
 
-Bet alerts (`sbmodel/alerts.sql`): the same Claude scheduled tasks, right after each refresh they start and at
-6:23, 8:23, 10:23 AM and 12:23 PM for runs they didn't start, call `claim_bet_alerts()` and post each new staked card bet in
+Bet alerts (`sbmodel/alerts.sql`): the same two Claude scheduled tasks, right after each refresh they start, call
+`claim_bet_alerts()` and post each new staked card bet in
 the project with its price, stake, edge and confidence (0-100). The function returns the staked bets that haven't
 been sent and marks them sent in `bet_alerts`, including one logged in the last 24 hours whose game started before
 the task ran ("already started"). $0 bets and the fast trigger's signals (hundreds a day, with no confidence score)
