@@ -24,6 +24,8 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
+import tempfile
 from pathlib import Path
 
 from .common import OUT, emit
@@ -93,7 +95,9 @@ ORDER BY lag_clv DESC
 def board(cat: Path, fills_glob: str, min_n: int = 20):
     import duckdb
     # The tape is ~100M fill rows: work in an on-disk database so DuckDB can spill instead of running out of memory.
-    tmp = Path(os.environ.get("TAPE_BOARD_TMP", str(WORK / "duckdb_tmp")))
+    # Scratch space defaults to a fresh system temp directory, removed afterwards, so nothing lands in the repo.
+    base = os.environ.get("TAPE_BOARD_TMP")
+    tmp = Path(base) if base else Path(tempfile.mkdtemp(prefix="tape_board_"))
     tmp.mkdir(parents=True, exist_ok=True)
     (tmp / "board.duckdb").unlink(missing_ok=True)
     con = duckdb.connect(str(tmp / "board.duckdb"))
@@ -106,6 +110,11 @@ def board(cat: Path, fills_glob: str, min_n: int = 20):
     for s in setup:
         con.execute(s)
     df = con.execute(final).df()
+    con.close()
+    if base:
+        (tmp / "board.duckdb").unlink(missing_ok=True)
+    else:
+        shutil.rmtree(tmp, ignore_errors=True)
     df["shrunk_edge"] = df["lag_clv"] * df["n_lag"] / (df["n_lag"] + 150)
     t = df["lag_clv"] / df["lag_se"]
     df["role"] = "neutral"
