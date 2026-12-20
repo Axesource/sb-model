@@ -135,7 +135,9 @@ times, Toronto time, it starts the workflow through GitHub's API: `auto` at 5:23
 a slot when a run started in the last 20 minutes. It needs the Edge Function secret `GITHUB_DISPATCH_TOKEN` (Setup);
 until that is set it only notes each slot in `dispatch_log`, and two Claude scheduled tasks start the runs instead
 (the morning `auto` runs come from GitHub's schedule). Since Dec 17 they start two a day, to limit Hasan's Claude
-usage: `auto` at 11:23 AM and `pregame` at 4:59 PM. Once the token is set, the dispatcher should keep to those two
+usage: `auto` at 12:23 PM and `pregame` at 4:59 PM. The morning one was at 11:23 AM until Dec 19, when Hasan moved
+it so the bets from the morning nightly (usually done by noon) are alerted before the afternoon games. Once the token
+is set, the dispatcher should keep to those two
 until he asks for more. Those timed runs skip the test job, to save Actions minutes: a pre-game run bills about
 2 minutes.
 

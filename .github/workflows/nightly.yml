@@ -7,7 +7,7 @@ on:
   # otherwise a pre-game run. The refreshes through the day come from the dispatcher instead
   # (supabase/functions/dispatcher: pg_cron starts this workflow at the times it names, Toronto time), and until
   # its GitHub token is set, from two Claude scheduled tasks: since Dec 17, to limit Hasan's Claude usage, only
-  # "auto" at 11:23 AM and a pre-game run at 4:59 PM. The 11 AM slot here was dropped on Dec 15 when the
+  # "auto" at 12:23 PM (11:23 AM until Dec 19) and a pre-game run at 4:59 PM. The 11 AM slot here was dropped on Dec 15 when the
   # 11:23 AM run took its place.
   schedule:
     # On time: 5:17, 6:47 and 8:17 AM Toronto.
