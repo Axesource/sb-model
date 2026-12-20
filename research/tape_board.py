@@ -24,6 +24,8 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
+import tempfile
 from pathlib import Path
 
 from .common import OUT, emit
@@ -35,22 +37,24 @@ CLOSE_WINDOW = 900
 LAG = 600
 
 SQL = """
-CREATE TEMP TABLE cat AS SELECT * FROM read_csv_auto('{cat}', header=true);
-CREATE TEMP TABLE fills AS SELECT * FROM read_csv_auto('{fills}', header=true, union_by_name=true);
-CREATE TEMP TABLE f AS
+CREATE OR REPLACE TABLE cat AS SELECT * FROM read_csv_auto('{cat}', header=true, quote='"', escape='"', sample_size=-1);
+CREATE OR REPLACE TABLE fills AS SELECT ts, wallet, role, side, tid, usdc, shares FROM read_csv('{fills}', header=true,
+  columns={{'ts': 'BIGINT', 'block': 'BIGINT', 'log_index': 'INTEGER', 'ex': 'VARCHAR', 'wallet': 'VARCHAR', 'role': 'VARCHAR',
+           'side': 'VARCHAR', 'tid': 'BIGINT', 'usdc': 'DOUBLE', 'shares': 'DOUBLE', 'fee': 'DOUBLE'}});
+CREATE OR REPLACE TABLE f AS
   SELECT f.ts, f.wallet, f.role, f.side, f.usdc, f.shares, c.tid, c.condition_id, c.outcome_index, c.sport, c.gs,
          c.payout, c.closed,
          CASE WHEN c.outcome_index = 0 THEN f.usdc / f.shares ELSE 1 - f.usdc / f.shares END AS p0
   FROM fills f JOIN cat c USING (tid)
   WHERE f.shares > 0 AND f.ts IS NOT NULL AND c.gs IS NOT NULL;
-CREATE TEMP TABLE closes AS
+CREATE OR REPLACE TABLE closes AS
   WITH pre AS (SELECT * FROM f WHERE ts < gs),
   win AS (SELECT condition_id, sum(p0 * shares) / sum(shares) AS c FROM pre WHERE ts >= gs - {window}
           GROUP BY condition_id),
   last AS (SELECT condition_id, arg_max(p0, ts) AS c FROM pre GROUP BY condition_id)
   SELECT last.condition_id, coalesce(win.c, last.c) AS close0 FROM last LEFT JOIN win USING (condition_id);
-CREATE TEMP TABLE series AS SELECT condition_id, ts, p0 FROM f ORDER BY condition_id, ts;
-CREATE TEMP TABLE picks AS
+CREATE OR REPLACE TABLE series AS SELECT condition_id, ts, p0 FROM f ORDER BY condition_id, ts;
+CREATE OR REPLACE TABLE picks AS
   SELECT wallet, tid, any_value(condition_id) AS condition_id, any_value(outcome_index) AS outcome_index,
          any_value(sport) AS sport, any_value(gs) AS gs, any_value(payout) AS payout,
          sum(usdc) FILTER (WHERE side = 'B') AS buy_usdc, sum(shares) FILTER (WHERE side = 'B') AS buy_shares,
@@ -59,21 +63,21 @@ CREATE TEMP TABLE picks AS
          min(ts) FILTER (WHERE side = 'B') AS first_ts
   FROM f WHERE ts < gs GROUP BY wallet, tid
   HAVING sum(usdc) FILTER (WHERE side = 'B') >= 5;
-CREATE TEMP TABLE lagged AS
+CREATE OR REPLACE TABLE lagged AS
   SELECT p.wallet, p.tid, s.p0 AS lag0
   FROM picks p ASOF LEFT JOIN series s ON p.condition_id = s.condition_id AND s.ts <= least(p.first_ts + {lag}, p.gs - 1);
-CREATE TEMP TABLE scored AS
+CREATE OR REPLACE TABLE scored AS
   SELECT p.*, p.buy_usdc / p.buy_shares AS avg_price,
          CASE WHEN p.outcome_index = 0 THEN c.close0 ELSE 1 - c.close0 END AS close,
          CASE WHEN p.outcome_index = 0 THEN l.lag0 ELSE 1 - l.lag0 END AS lag_price
   FROM picks p JOIN closes c USING (condition_id) LEFT JOIN lagged l USING (wallet, tid);
-CREATE TEMP TABLE kept AS
+CREATE OR REPLACE TABLE kept AS
   SELECT *, 100 * (close - avg_price) AS raw_clv, 100 * (close - lag_price) AS lag_clv,
          buy_shares * payout - buy_usdc AS pnl
   FROM scored
   WHERE payout IS NOT NULL AND payout <> 0.5 AND sell_shares < 0.5 * buy_shares AND avg_price < 0.97
     AND abs(avg_price - close) < 0.25 AND close > 0.01 AND close < 0.99;
-CREATE TEMP TABLE sides AS
+CREATE OR REPLACE TABLE sides AS
   SELECT wallet, count(*) FILTER (WHERE n > 1) AS both_sides
   FROM (SELECT wallet, condition_id, count(DISTINCT outcome_index) AS n FROM picks GROUP BY 1, 2) GROUP BY wallet;
 SELECT k.wallet, count(*) AS n, sum(buy_usdc) AS staked, sum(pnl) AS pnl, sum(pnl) / sum(buy_usdc) AS roi,
@@ -90,12 +94,27 @@ ORDER BY lag_clv DESC
 
 def board(cat: Path, fills_glob: str, min_n: int = 20):
     import duckdb
-    con = duckdb.connect()
+    # The tape is ~100M fill rows: work in an on-disk database so DuckDB can spill instead of running out of memory.
+    # Scratch space defaults to a fresh system temp directory, removed afterwards, so nothing lands in the repo.
+    base = os.environ.get("TAPE_BOARD_TMP")
+    tmp = Path(base) if base else Path(tempfile.mkdtemp(prefix="tape_board_"))
+    tmp.mkdir(parents=True, exist_ok=True)
+    (tmp / "board.duckdb").unlink(missing_ok=True)
+    con = duckdb.connect(str(tmp / "board.duckdb"))
+    con.execute(f"SET temp_directory = '{tmp}'")
+    con.execute("SET preserve_insertion_order = false")
+    con.execute(f"SET threads = {os.environ.get('TAPE_BOARD_THREADS', '4')}")
+    con.execute(f"SET memory_limit = '{os.environ.get('TAPE_BOARD_MEM', '4GB')}'")
     *setup, final = [s for s in SQL.format(cat=cat, fills=fills_glob, window=CLOSE_WINDOW, lag=LAG,
                                            min_n=min_n).split(";") if s.strip()]
     for s in setup:
         con.execute(s)
     df = con.execute(final).df()
+    con.close()
+    if base:
+        (tmp / "board.duckdb").unlink(missing_ok=True)
+    else:
+        shutil.rmtree(tmp, ignore_errors=True)
     df["shrunk_edge"] = df["lag_clv"] * df["n_lag"] / (df["n_lag"] + 150)
     t = df["lag_clv"] / df["lag_se"]
     df["role"] = "neutral"
@@ -123,7 +142,8 @@ def summarize(df, known: dict[str, str], top: int | None = None) -> dict:
     tails = df[df["role"] == "tail"]
     cols = ["wallet", "n", "n_lag", "lag_clv", "lag_se", "raw_clv", "roi", "pnl", "staked", "median_stake",
             "maker_share", "both_sides", "top_sport", "status"]
-    best = tails[tails["status"] != "tracked"].sort_values("shrunk_edge", ascending=False)
+    # Hand off only wallets nobody has tracked or removed, and only those in profit (Hasan, Dec 2026).
+    best = tails[tails["status"].isin(["untracked", "unknown"]) & (tails["pnl"] > 0)].sort_values("shrunk_edge", ascending=False)
     best = best if top is None else best.head(top)
     return {
         "wallets": int(len(df)), "wallets_50plus": int((df["n_lag"] >= MIN_PICKS).sum()),
