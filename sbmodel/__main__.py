@@ -25,7 +25,8 @@
   trim        give the tables' empty space back, deleting nothing (the nightly ends with it; sbmodel/prune.py)
   review      wallets sent by hand (--wallet, any number: 0x addresses, profile links or @names): track them for
               good, read and score them now, and print a verdict for each as a "REVIEW {...}" line; with
-              --via tape, research tape candidates, which the cleanup may drop like any discovered wallet
+              --via tape, research tape candidates, which the cleanup may drop like any discovered wallet; with
+              --via hold, quiet tape candidates, kept while they don't bet so they're read again when they do
   alerts      claim the new staked bets' alerts (claim_bet_alerts in alerts.sql: marks them sent) and print each as
               an "ALERT {...}" line, for when the scheduled task can't reach the database itself
   simbids     the paper bets taken at the ask (before Dec 14) replayed as resting buys at the bid, with no fee,
@@ -67,9 +68,10 @@ def main(argv=None):
                     help="nightly only if none finished in the last 12 hours (the workflow's backup slots)")
     ap.add_argument("--wallet", action="append", default=[],
                     help="wallet(s) for inspect or review, or the only ones to sync")
-    ap.add_argument("--via", default="manual", choices=["manual", "tape"],
-                    help="review: manual (sent by hand: kept whatever its record) or tape (a research tape "
-                         "candidate: the cleanup treats it like any discovered wallet)")
+    ap.add_argument("--via", default="manual", choices=["manual", "tape", "hold"],
+                    help="review: manual (sent by hand: kept whatever its record), tape (a research tape "
+                         "candidate: the cleanup treats it like any discovered wallet) or hold (a quiet tape "
+                         "candidate: kept while it doesn't bet, so it's read again when it does)")
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 

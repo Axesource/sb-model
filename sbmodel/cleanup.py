@@ -19,6 +19,9 @@ QUIET_BLOCK_DAYS, if it shows up again on a leaderboard or in a big game. Everyt
 again from Polymarket: delete its removed_wallets row and run discover and sync, or send it for review.
 Wallets sent by hand for review (discovered_via 'manual') are kept whatever their record, unless they are bots.
 Research tape candidates reviewed with --via tape (discovered_via 'tape') get no such pass: they go like any other.
+Quiet tape candidates put on hold (--via hold, discovered_via 'hold'; Hasan, Dec 20) stay while they don't bet, like a
+wallet on a profit leaderboard, so they're read again as soon as they do; bots, hedgers and settled neutral wallets
+still go.
 """
 from __future__ import annotations
 
@@ -44,7 +47,7 @@ WITH latest AS (SELECT wallet, role, n_clv, flags, n_settled, pnl, roi, lag_clv,
 w AS (
     SELECT s.wallet, s.id, s.name, s.lb_pnl, s.active, s.last_synced_ts, l.role, l.n_clv, l.flags,
            l.n_settled, l.pnl, l.roi, l.lag_clv, l.lag_clv_se, s.discovered_via && %(boards)s::text[] AS on_board,
-           'manual' = ANY(s.discovered_via) AS manual
+           'manual' = ANY(s.discovered_via) AS manual, 'hold' = ANY(s.discovered_via) AS hold
     FROM sources s LEFT JOIN latest l ON l.wallet = s.wallet
 )
 SELECT wallet, id, name, lb_pnl, n_settled, pnl, roi, lag_clv,
@@ -55,7 +58,7 @@ SELECT wallet, id, name, lb_pnl, n_settled, pnl, roi, lag_clv,
             WHEN role = 'neutral' AND n_clv >= %(settled)s AND lag_clv_se > 0 AND abs(lag_clv) < lag_clv_se
                  AND coalesce(lb_pnl, 0) < %(proven)s
                  THEN 'neutral: no edge either way over ' || n_clv || ' bets'
-            WHEN on_board THEN NULL
+            WHEN on_board OR hold THEN NULL  -- quiet is fine: tracked again as soon as it bets
             WHEN role = 'thin' AND n_clv < %(low)s THEN 'low activity: under 10 bets in 90 days'
             WHEN role IS NULL AND last_synced_ts > 0
                  AND NOT EXISTS (SELECT 1 FROM picks p WHERE p.wallet_id = w.id) THEN 'no bets that count'

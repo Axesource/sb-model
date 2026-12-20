@@ -212,3 +212,24 @@ def test_a_tape_candidate_gets_no_pass_from_the_cleanup(conn, monkeypatch):
         pass
     else:
         raise AssertionError("an unknown tag is refused")
+
+
+def test_a_quiet_wallet_on_hold_stays_until_it_bets(conn, monkeypatch):
+    """Quiet tape candidates put on hold (--via hold, Hasan Dec 20) stay tracked while they don't bet, so the nightly
+    reads them again as soon as they do: review keeps one with no game bets, and the cleanup's low-activity and
+    no-bets rules pass it like a wallet on a profit leaderboard. A bot or hedger still goes."""
+    monkeypatch.setattr(config, "MIN_SETTLED", 1)
+    nobody = "0x" + "c3" * 20                 # no bets on games lately
+    client = ReviewClient()
+    rows = {r["wallet"]: r for r in review.review(conn, client, [nobody, AL], via="hold")}
+    assert rows[nobody]["verdict"] == "no bets" and not rows[nobody]["why"].endswith("not tracked")
+    tags = {r["wallet"]: r["discovered_via"] for r in conn.execute("SELECT wallet, discovered_via FROM sources")}
+    assert tags == {nobody: ["hold"], AL: ["hold"]}
+    conn.execute("UPDATE scores SET role = 'thin', n_clv = 3")
+    conn.commit()
+    cleanup.remove_wallets(conn, compact=False)
+    assert {r["wallet"] for r in conn.execute("SELECT wallet FROM sources")} == {nobody, AL}
+    conn.execute("UPDATE scores SET role = 'excluded'")
+    conn.commit()
+    cleanup.remove_wallets(conn, compact=False)
+    assert {r["wallet"] for r in conn.execute("SELECT wallet FROM sources")} == {nobody}

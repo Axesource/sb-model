@@ -177,8 +177,10 @@ input prints one `REVIEW {...}` line: tail, hold, fade, neutral, too few bets, b
 read yet or not found, with the numbers behind it. A wallet the review added that has no game bets at all (not a
 sports bettor, or not one lately) isn't kept ("no bets ...; not tracked"). Send the wallets in the project chat and
 Claude runs it. Candidates from the research tape (`research/tape_board.py`) go through the same
-review with `--via tape`, in batches of at most 20: tagged 'tape', not 'manual', so the cleanup can drop the ones that
-don't hold up on our own scoring.
+review with `--via tape`: tagged 'tape', not 'manual', so the cleanup can drop the ones that don't hold up on our own
+scoring (sync's 440 MB hold-back keeps their first reads from filling the database). Quiet candidates, with no bets
+in the last 30 days, go in with `--via hold` instead (Hasan, Dec 20): tagged 'hold', they stay tracked while they
+don't bet, so the nightly reads them again as soon as they do. A bot, hedger or settled neutral wallet still goes.
 
 Each nightly ends with a plain vacuum, then `trim` (`sbmodel/prune.py`), which deletes nothing: the holes deleted
 rows leave still count toward the 500 MB (and toward sync's 440 MB hold-back) until the files shrink, so the small

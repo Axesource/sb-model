@@ -13,6 +13,11 @@ bot, no bets, not read yet, not found) with the numbers behind it.
 Candidates from the research tape (research/tape_board.py, Dec 15) come in through the same review with --via tape:
 read and scored the same way, but tagged 'tape' instead of 'manual', so the cleanup treats them like any discovered
 wallet and drops the ones that don't hold up on our own scoring. A wallet already tagged 'manual' keeps that tag.
+
+Tape candidates that are quiet lately (Hasan, Dec 20: no bets in the last 30 days) come in with --via hold: tagged
+'hold', they stay tracked while they don't bet, like a wallet on a profit leaderboard, so the nightly reads them again
+as soon as they do. Review keeps one even with no game bets, and the cleanup's low-activity and no-bets rules pass it;
+a bot, hedger or settled neutral wallet still goes. Their role comes from the scoring like any wallet's.
 """
 from __future__ import annotations
 
@@ -150,7 +155,9 @@ def _life_row(life: dict | None) -> tuple:
     return (life.get("user_name") or None, _num(life.get("pnl")), _num(life.get("vol", life.get("volume"))))
 
 
-VIA = ("manual", "tape")  # sent by hand (kept for good), or a research tape candidate (the cleanup may drop it)
+# Sent by hand (kept for good), a research tape candidate (the cleanup may drop it), or a quiet tape candidate on
+# hold (kept while it doesn't bet; see the module doc).
+VIA = ("manual", "tape", "hold")
 
 
 def add_wallets(conn, found: list[tuple[str, dict | None]], via: str = "manual") -> None:
@@ -310,7 +317,8 @@ def review(conn, client: PolymarketClient, texts: list[str], deadline: float | N
     conn.commit()
     log.info("review: roles on %s: %s", day, scoring.score_all(conn, day=day, wallets=wallets))
     out = verdicts(conn, wallets, day, given, extra, held_back=stats.get("held_back", 0) > 0)
-    log.info("review: not kept, no game bets: %s", sorted(drop_idle(conn, out)))
+    if via != "hold":  # a wallet on hold stays even with no game bets: it's kept for when it bets again
+        log.info("review: not kept, no game bets: %s", sorted(drop_idle(conn, out)))
     return out + results
 
 
