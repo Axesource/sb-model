@@ -236,10 +236,18 @@ def test_a_run_logs_bets_and_skips_and_grades_them(conn):
     # The SKIP's resting buy would have filled too (it is graded so the skips that would have filled count beside
     # the bets that did), but a SKIP has no P&L.
     assert b["filled"] and b["pnl"] is None and b["clv"] == pytest.approx(0.50 / 0.493 - 1, abs=1e-5)
+    conn.execute("UPDATE model_params SET value = %s WHERE key = 'paper_start'", (gs - 3600,))
     rec = {r["verdict"]: r for r in conn.execute("SELECT * FROM dash.rule_record")}
     assert rec["BET"]["filled"] == 1 and rec["BET"]["staked"] == 267 and rec["BET"]["pnl"] == pytest.approx(277.9)
     assert rec["SKIP"]["counted"] == 1 and rec["SKIP"]["clv_pct"] == pytest.approx(1.42)
     assert conn.execute("SELECT count(*) AS n FROM dash.rule_log").fetchone()["n"] == 2
+    t = conn.execute("SELECT * FROM dash.paper_test").fetchone()
+    assert (t["state"], t["bets"], t["needed"], t["skips"]) == ("testing", 1, 50, 1)
+    assert t["bets_clv_pct"] == pytest.approx(8.16) and t["skips_clv_pct"] == pytest.approx(1.42)
+    # The record leaves out a game that started before the results were reset.
+    conn.execute("UPDATE model_params SET value = %s WHERE key = 'paper_start'", (gs,))
+    assert conn.execute("SELECT count(*) AS n FROM dash.rule_record").fetchone()["n"] == 0
+    assert conn.execute("SELECT bets FROM dash.paper_test").fetchone()["bets"] == 0
     # The monthly check: both sides scored 59 and beat the close at my price.
     band = conn.execute("SELECT * FROM dash.rule_confidence").fetchall()
     assert [(r["band"], r["alerts"], r["avg_score"], r["beat_close_pct"], r["warn"]) for r in band] == [
@@ -257,6 +265,18 @@ def _decision(conn, token, verdict="SKIP", hours=5, check="edge", edge=0.01, con
     conn.commit()
 
 
+def test_the_dashboards_list_puts_bets_first_then_the_closest_skips(conn):
+    _decision(conn, "late", "BET", hours=9, check="passed")
+    _decision(conn, "soon", "BET", hours=2, check="passed")
+    _decision(conn, "far", check="record", edge=0.09)
+    _decision(conn, "near", check="edge", edge=0.001)
+    _decision(conn, "nearer", check="minimum", edge=0.004)
+    _decision(conn, "started", "BET", hours=-1, check="passed")
+    rows = conn.execute("SELECT * FROM dash.rule_card").fetchall()
+    assert [r["token_id"] for r in rows] == ["soon", "late", "nearer", "near", "far"]
+    assert rows[0]["bet"] == "Heat to win" and rows[0]["fill"] == "Resting" and rows[2]["fill"] is None
+
+
 def test_a_moved_game_is_read_again_at_its_new_start(conn):
     """A bet whose game Polymarket moves later forgets the close and the fill read at the old start, and is open."""
     _decision(conn, "m", "BET", hours=-1, check="passed")
@@ -266,6 +286,7 @@ def test_a_moved_game_is_read_again_at_its_new_start(conn):
     assert rules.grade(conn, None)["moved"] == 1
     r = conn.execute("SELECT * FROM rule_picks").fetchone()
     assert r["filled"] is None and r["close_price"] is None and r["clv"] is None
+    assert conn.execute("SELECT status, fill FROM dash.paper_bets").fetchone() == {"status": "Open", "fill": "Resting"}
 
 
 def test_pruning_keeps_the_markets_the_rules_wait_on(conn):

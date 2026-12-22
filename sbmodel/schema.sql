@@ -443,13 +443,19 @@ CREATE TABLE IF NOT EXISTS rule_picks (
     gap             double precision,                     -- my price / its entry - 1
     close_price     double precision,
     clv             double precision,                     -- close / my price - 1, BET or SKIP
-    filled          boolean,                              -- a BET's resting buy filled before the start
+    fill_seen       boolean,                              -- an open BET's resting buy has filled so far
+    low_since       double precision,                     -- the lowest price since it went in,
+    fill_checked_at timestamptz,                          --   as of the last scan (grading.check_open_fills)
+    filled          boolean,                              -- the resting buy filled before the start (a SKIP's would)
     payout          double precision,
     roi             double precision,                     -- payout / my price - 1
     pnl             double precision,                     -- a filled BET's stake x roi; 0 if it never filled
     graded_at       timestamptz,
     updated_at      timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE rule_picks ADD COLUMN IF NOT EXISTS fill_seen boolean;  -- databases built before Dec 22, 3 PM
+ALTER TABLE rule_picks ADD COLUMN IF NOT EXISTS low_since double precision;
+ALTER TABLE rule_picks ADD COLUMN IF NOT EXISTS fill_checked_at timestamptz;
 CREATE INDEX IF NOT EXISTS rule_picks_game_start ON rule_picks (game_start);
 INSERT INTO model_params (key, value, note) VALUES
     ('unit', 100, 'dollars'),
@@ -465,7 +471,8 @@ INSERT INTO model_params (key, value, note) VALUES
     ('rule_conf_min', 50, 'Hasan''s rules: the side''s confidence needed to bet, the chance it beats the no-vig close at my price (50 since Dec 22; his rules first said 65)'),
     ('rule_conf_prior_hits', 25, 'Hasan''s rules: confidence = 100 x (hits + this) / (past bets + rule_conf_prior_bets)'),
     ('rule_conf_prior_bets', 50, 'Hasan''s rules: see rule_conf_prior_hits'),
-    ('rule_habit_max_pct', 10, 'Hasan''s rules: betting both sides of a market, or selling a quarter of a position or more before the start, more often than this (percent of markets or bets) is a habit')
+    ('rule_habit_max_pct', 10, 'Hasan''s rules: betting both sides of a market, or selling a quarter of a position or more before the start, more often than this (percent of markets or bets) is a habit'),
+    ('paper_start', 1797969188, 'the paper results count the bets on games that start after this time (seconds since 1970): Dec 22, 2:53 PM Toronto, when Hasan adopted his rules and reset the results to the open and new bets. The earlier bets are archived (dash.paper_archive), not deleted; 0 counts them again')
 ON CONFLICT (key) DO NOTHING;
 
 -- Read-only views for the dashboard in Claude, which reads them live through the Supabase connector.
@@ -1084,95 +1091,126 @@ WHERE game_start > now() - interval '14 days'
 ORDER BY paper_picks.game_start DESC, paper_picks.event_title, paper_picks.token_id
 LIMIT 300;
 
--- The bets sheet in Claude (Hasan, Dec 16: "an artifact spreadsheet with open/new bets and the entire bet history
--- that can be viewed at any time"): every bet the paper log has logged (is_pick; sides logged only to grade the
--- model aren't bets), newest first, with no time limit. bet is worded as the alerts word it (alerts.sql); prices
--- are in cents.
---   order_type   Limit: a resting buy at the best bid, cancelled at the start if the price never came down to it
---                (every bet since Dec 14); Market: took the ask, fee paid
+-- How a bet reads: "Nets +6.5", "Under 227.5", "Raptors to win", "Draw" (as alerts.sql words it).
+CREATE FUNCTION dash.bet_text(market_type text, outcome text, question text, line double precision) RETURNS text
+LANGUAGE sql IMMUTABLE AS $$
+    SELECT CASE
+               WHEN market_type IN ('spreads', 'map_handicap') AND q.qline IS NOT NULL
+                   THEN outcome || ' ' || CASE WHEN t.tline > 0 THEN '+' WHEN t.tline < 0 THEN '−' ELSE '' END
+                        || abs(t.tline)::text
+               WHEN market_type = 'totals' THEN outcome || ' ' || coalesce(line::text, '')
+               WHEN market_type = 'both_teams_to_score' THEN 'Both teams to score: ' || outcome
+               WHEN question ~* '^Will .* end in a draw' THEN CASE WHEN outcome = 'Yes' THEN 'Draw' ELSE 'No draw' END
+               WHEN question ~* '^Will .* win'
+                   THEN regexp_replace(question, '^Will (.*?) win.*$', '\1', 'i')
+                        || CASE WHEN outcome = 'Yes' THEN ' to win' ELSE ' not to win' END
+               ELSE outcome || ' to win'
+           END
+    FROM (SELECT substring(question FROM '\(([-+]?[0-9.]+)\)')::numeric AS qline) q
+    CROSS JOIN LATERAL (SELECT CASE WHEN position(outcome IN question) > 0 THEN q.qline ELSE -q.qline END AS tline) t
+$$;
+
+-- The paper bets (the bets sheet and the dashboard in Claude). Hasan's rules decide them since Dec 22, 2:53 PM
+-- Toronto ("also adopt the current grading rules and reset the paper trade results to the new and open bets only"):
+-- each BET in rule_picks. The old card's bets (paper_picks) count only if it logged them before then, and a side both
+-- bet counts once, as his rules bet it. The card goes on logging, to compare the two; what it logs since is no bet.
+-- The results count the games that start after paper_start (model_params): the bets open at the reset, and every one
+-- since. The earlier ones are archived, not deleted: dash.paper_archive lists them, and paper_start 0 counts them again.
+--   rules        new (Hasan's) / old (the card's: its price only, since it worked out its chance, edge and
+--                confidence differently)
+--   order_type   Limit: a resting buy at the best bid, cancelled at the start if the price never came down to it;
+--                Market: took the ask, fee paid (the card, before Dec 14)
 --   status       Open (not started) / In play (started in the last 4 hours, no result yet) / Awaiting result /
 --                Won / Lost / Void (refunded at 50/50: postponed or cancelled) / Not filled (the limit order never
 --                filled: no bet, nothing won or lost; side_result says how the side did anyway)
 --   is_new       logged in the last 24 hours
 --   fill         Filled / Resting (a limit order on a game still to come that the price hasn't traded down to:
 --                low_c is the lowest price since it went in, as of fill_checked_at, each scan) / Decided at grading
---                (started, not yet graded) / Not filled. A market order is filled.
-CREATE VIEW dash.bets AS
-SELECT p.token_id,
-       to_char(p.logged_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS logged_at,
-       to_char(p.game_start AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS starts,
-       upper(p.sport) AS sport, p.event_title AS game,
-       CASE
-           WHEN p.market_type IN ('spreads', 'map_handicap') AND q.qline IS NOT NULL
-               THEN p.outcome || ' ' || CASE WHEN t.tline > 0 THEN '+' ELSE '' END || t.tline::text
-           WHEN p.market_type = 'totals' THEN p.outcome || ' ' || coalesce(p.line::text, '')
-           WHEN p.market_type = 'both_teams_to_score' THEN 'Both teams to score: ' || p.outcome
-           WHEN p.question ~* '^Will .* end in a draw'
-               THEN CASE WHEN p.outcome = 'Yes' THEN 'Draw' ELSE 'No draw' END
-           WHEN p.question ~* '^Will .* win'
-               THEN regexp_replace(p.question, '^Will (.*?) win.*$', '\1', 'i')
-                    || CASE WHEN p.outcome = 'Yes' THEN ' to win' ELSE ' not to win' END
-           ELSE p.outcome || ' to win'
-       END AS bet,
-       CASE WHEN p.entry = 'bid' THEN 'Limit' ELSE 'Market' END AS order_type,
-       round((100 * p.price)::numeric, 1)::float8 AS price_c,
-       round((100 * p.max_price)::numeric, 1)::float8 AS max_c,
-       p.stake::float8 AS stake, p.confidence,
-       round((100 * p.p_model)::numeric, 1)::float8 AS model_pct,
-       round((100 * p.mid)::numeric, 1)::float8 AS market_pct,
-       round(p.edge_pts::numeric, 1)::float8 AS edge_pts,
-       p.backed_by, nullif(p.against, '') AS against,
-       CASE WHEN p.graded_at IS NULL AND p.game_start > now() THEN 'Open'
-            WHEN p.graded_at IS NULL AND p.game_start > now() - interval '4 hours' THEN 'In play'
-            WHEN p.graded_at IS NULL THEN 'Awaiting result'
-            WHEN p.filled IS FALSE THEN 'Not filled'
-            WHEN p.payout = 0.5 THEN 'Void'
-            WHEN p.payout = 1 THEN 'Won'
-            WHEN p.payout = 0 THEN 'Lost'
+--                (started, not read yet) / Not filled. A market order is filled.
+--   clv_pct      the close / what we paid - 1, in percent; none for an order that never filled
+-- Prices are in cents.
+CREATE VIEW dash.paper_all AS
+WITH b AS (
+    SELECT r.token_id, 'new' AS rules, r.decided_at AS logged_at, r.game_start, r.sport, r.event_title, r.question,
+           r.market_type, r.line, r.outcome, 'bid' AS entry, r.my_price AS price, r.fair_price AS fair, r.edge, r.stake,
+           r.confidence, r.bettor, r.bettor_price, nullif(r.against, '') AS against, r.filled, r.fill_seen, r.low_since,
+           r.fill_checked_at, r.close_price, r.clv, r.payout, r.roi, r.pnl, r.graded_at
+    FROM rule_picks r WHERE r.verdict = 'BET'
+    UNION ALL
+    SELECT p.token_id, 'old', p.logged_at, p.game_start, p.sport, p.event_title, p.question, p.market_type, p.line,
+           p.outcome, p.entry, p.price, NULL, NULL, p.stake, NULL, p.backed_by, NULL, nullif(p.against, ''),
+           p.filled, p.fill_seen, p.low_since, p.fill_checked_at, p.close_price, p.clv_pts / (100 * p.cost), p.payout,
+           p.roi, p.pnl, p.graded_at
+    FROM paper_picks p
+    WHERE p.is_pick AND p.logged_at < timestamptz '2026-12-22 19:53:08+00'
+      AND NOT EXISTS (SELECT 1 FROM rule_picks r WHERE r.token_id = p.token_id AND r.verdict = 'BET')
+)
+SELECT b.token_id, b.rules,
+       to_char(b.logged_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS logged_at,
+       to_char(b.game_start AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS starts,
+       upper(b.sport) AS sport, b.event_title AS game,
+       dash.bet_text(b.market_type, b.outcome, b.question, b.line) AS bet,
+       CASE WHEN b.entry = 'bid' THEN 'Limit' ELSE 'Market' END AS order_type,
+       round((100 * b.price)::numeric, 1)::float8 AS price_c,
+       round((100 * b.fair)::numeric, 1)::float8 AS fair_c,
+       round((100 * b.edge)::numeric, 2)::float8 AS edge_pct,
+       b.stake::float8 AS stake, round(b.confidence::numeric)::int AS confidence,
+       b.bettor, round((100 * b.bettor_price)::numeric, 1)::float8 AS bettor_c, b.against,
+       CASE WHEN b.filled IS FALSE THEN 'Not filled'
+            WHEN b.graded_at IS NULL AND b.game_start > now() THEN 'Open'
+            WHEN b.graded_at IS NULL AND b.game_start > now() - interval '4 hours' THEN 'In play'
+            WHEN b.graded_at IS NULL THEN 'Awaiting result'
+            WHEN b.payout = 0.5 THEN 'Void'
+            WHEN b.payout = 1 THEN 'Won'
+            WHEN b.payout = 0 THEN 'Lost'
             ELSE 'Graded' END AS status,
-       CASE WHEN p.graded_at IS NULL THEN NULL WHEN p.payout = 0.5 THEN 'Void'
-            WHEN p.payout = 1 THEN 'Won' WHEN p.payout = 0 THEN 'Lost' END AS side_result,
-       p.logged_at > now() - interval '24 hours' AS is_new,
-       round((100 * p.close_price)::numeric, 1)::float8 AS close_c,
-       round(p.clv_pts::numeric, 1)::float8 AS clv_pts,
-       round(p.pnl::numeric, 2)::float8 AS pnl,
-       round((100 * p.roi)::numeric, 1)::float8 AS roi_pct,
-       p.mode,
-       CASE WHEN p.entry IS DISTINCT FROM 'bid' THEN 'Filled'
-            WHEN p.graded_at IS NOT NULL THEN CASE WHEN p.filled THEN 'Filled' WHEN p.filled IS FALSE THEN 'Not filled' END
-            WHEN p.fill_seen THEN 'Filled'
-            WHEN p.game_start <= now() THEN 'Decided at grading'
+       CASE b.payout WHEN 0.5 THEN 'Void' WHEN 1 THEN 'Won' WHEN 0 THEN 'Lost' END AS side_result,
+       b.logged_at > now() - interval '24 hours' AS is_new,
+       round((100 * b.close_price)::numeric, 1)::float8 AS close_c,
+       CASE WHEN b.filled IS NOT FALSE THEN round((100 * b.clv)::numeric, 2)::float8 END AS clv_pct,
+       round(b.pnl::numeric, 2)::float8 AS pnl,
+       CASE WHEN b.filled IS NOT FALSE THEN round((100 * b.roi)::numeric, 1)::float8 END AS roi_pct,
+       CASE WHEN b.entry IS DISTINCT FROM 'bid' OR b.filled THEN 'Filled'
+            WHEN b.filled IS FALSE THEN 'Not filled'
+            WHEN b.fill_seen THEN 'Filled'
+            WHEN b.game_start <= now() THEN 'Decided at grading'
             ELSE 'Resting' END AS fill,
-       round((100 * p.low_since)::numeric, 1)::float8 AS low_c,
-       to_char(p.fill_checked_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS fill_checked_at
-FROM paper_picks p
-CROSS JOIN LATERAL (SELECT substring(p.question FROM '\(([-+]?[0-9.]+)\)')::numeric AS qline) q
-CROSS JOIN LATERAL (SELECT CASE WHEN position(p.outcome IN p.question) > 0 THEN q.qline
-                                ELSE -q.qline END AS tline) t
-WHERE p.is_pick
-ORDER BY p.logged_at DESC, p.game_start, p.token_id;
+       round((100 * b.low_since)::numeric, 1)::float8 AS low_c,
+       to_char(b.fill_checked_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS fill_checked_at,
+       b.game_start <= to_timestamp(coalesce((SELECT value FROM model_params WHERE key = 'paper_start'), 0)) AS archived
+FROM b;
 
--- The bets sheet's totals: the open bets, and the record of the settled bets that happened (a limit order that
--- never filled is no bet). Money as in dash.golive: staked and P&L over the settled bets, voids included; won
--- and lost, and CLV in points (as graded, at our entry price), without the voids.
-CREATE VIEW dash.bets_summary AS
-WITH b AS (SELECT * FROM paper_picks WHERE is_pick),
-s AS (SELECT * FROM b WHERE graded_at IS NOT NULL AND coalesce(filled, true))
-SELECT (SELECT count(*) FROM b)::int AS bets,
-       (SELECT count(*) FROM b WHERE stake > 0)::int AS staked_bets,
-       (SELECT count(*) FROM b WHERE graded_at IS NULL)::int AS open_bets,
-       (SELECT count(*) FROM b WHERE graded_at IS NULL AND game_start > now())::int AS not_started,
-       (SELECT coalesce(sum(stake), 0) FROM b WHERE graded_at IS NULL)::float8 AS open_stake,
-       (SELECT count(*) FROM b WHERE logged_at > now() - interval '24 hours')::int AS new_24h,
-       (SELECT count(*) FROM s)::int AS settled,
-       (SELECT count(*) FROM s WHERE payout = 1)::int AS won,
-       (SELECT count(*) FROM s WHERE payout = 0)::int AS lost,
-       (SELECT count(*) FROM s WHERE payout = 0.5)::int AS void,
-       (SELECT count(*) FROM b WHERE graded_at IS NOT NULL AND filled IS FALSE)::int AS not_filled,
-       (SELECT coalesce(sum(stake), 0) FROM s)::float8 AS staked,
-       (SELECT round(coalesce(sum(pnl), 0)::numeric, 2) FROM s)::float8 AS pnl,
-       (SELECT round((100 * sum(pnl) / nullif(sum(stake), 0))::numeric, 1) FROM s)::float8 AS return_pct,
-       (SELECT round(avg(clv_pts)::numeric, 2) FROM s WHERE payout <> 0.5)::float8 AS avg_clv;
+CREATE VIEW dash.paper_bets AS
+SELECT * FROM dash.paper_all WHERE NOT archived ORDER BY logged_at DESC, starts, token_id;
+
+CREATE VIEW dash.paper_archive AS
+SELECT * FROM dash.paper_all WHERE archived ORDER BY logged_at DESC, starts, token_id;
+
+-- The totals since the reset: the open bets, and the record of the settled bets that happened (a limit order that
+-- never filled is no bet). Staked and P&L are over the settled bets, voids included; won and lost, and CLV at the
+-- price paid, without the voids.
+CREATE VIEW dash.paper_results AS
+WITH b AS (
+    SELECT *, status IN ('Open', 'In play', 'Awaiting result') AS is_open,
+           status IN ('Won', 'Lost', 'Void', 'Graded') AS settled
+    FROM dash.paper_bets
+)
+SELECT count(*)::int AS bets, count(*) FILTER (WHERE is_open)::int AS open_bets,
+       count(*) FILTER (WHERE status = 'Open')::int AS not_started,
+       coalesce(sum(stake) FILTER (WHERE is_open), 0)::float8 AS open_stake,
+       count(*) FILTER (WHERE is_new)::int AS new_24h, count(*) FILTER (WHERE settled)::int AS settled,
+       count(*) FILTER (WHERE status = 'Won')::int AS won, count(*) FILTER (WHERE status = 'Lost')::int AS lost,
+       count(*) FILTER (WHERE status = 'Void')::int AS void,
+       count(*) FILTER (WHERE status = 'Not filled')::int AS not_filled,
+       coalesce(sum(stake) FILTER (WHERE settled), 0)::float8 AS staked,
+       round(coalesce(sum(pnl) FILTER (WHERE settled), 0)::numeric, 2)::float8 AS pnl,
+       round((100 * sum(pnl) FILTER (WHERE settled) / nullif(sum(stake) FILTER (WHERE settled), 0))::numeric, 1)::float8
+           AS return_pct,
+       round((avg(clv_pct) FILTER (WHERE status IN ('Won', 'Lost')))::numeric, 2)::float8 AS avg_clv_pct,
+       (SELECT to_char(to_timestamp(value) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') FROM model_params
+        WHERE key = 'paper_start' AND value > 0) AS since,
+       (SELECT count(*) FROM dash.paper_archive)::int AS archived
+FROM b;
 
 -- Resting bids against taking the ask (ask 6), on the paper log's bets: how often the bid filled (the price
 -- traded down to it before the start, and the stricter test, a tick below it), what the filled ones got at the bid
@@ -1264,8 +1302,8 @@ FROM (SELECT max(day) AS day,
              count(*) FILTER (WHERE role = 'excluded')::int AS excluded
       FROM scores WHERE day = (SELECT max(day) FROM scores)) r;
 
--- Hasan's rules (sbmodel/rules.py): every decision, newest first, and the record so far, BETs apart from SKIPs,
--- next to the old card's (dash.golive). CLV and ROI are at my price; a refund (payout 0.5) is left out of both, and
+-- Hasan's rules (sbmodel/rules.py): every decision, newest first, and the record since the reset (paper_start; see
+-- dash.paper_all), BETs apart from SKIPs. CLV and ROI are at my price; a refund (payout 0.5) is left out of both, and
 -- a side counts only if its resting buy filled: a BET's, and for a SKIP the one it would have placed (Dec 22, so
 -- the bets are set beside the skips the way the backtest, sbmodel/rulecheck.py, sets them).
 CREATE VIEW dash.rule_log AS
@@ -1289,6 +1327,7 @@ CREATE VIEW dash.rule_record AS
 WITH g AS (
     SELECT *, graded_at IS NOT NULL AND coalesce(payout, 0) <> 0.5 AND filled AS counts
     FROM rule_picks
+    WHERE game_start > to_timestamp(coalesce((SELECT value FROM model_params WHERE key = 'paper_start'), 0))
 )
 SELECT verdict, count(*)::int AS logged, count(*) FILTER (WHERE graded_at IS NOT NULL)::int AS graded,
        count(*) FILTER (WHERE filled)::int AS filled,
@@ -1305,6 +1344,38 @@ SELECT verdict, count(*)::int AS logged, count(*) FILTER (WHERE graded_at IS NOT
              1)::float8 AS roi_pct,
        coalesce(sum(stake) FILTER (WHERE verdict = 'BET' AND graded_at IS NULL), 0)::float8 AS open_stake
 FROM g GROUP BY verdict ORDER BY verdict;
+
+-- Hasan's test of his rules (Dec 22): the bets they take must beat the bets they skip on CLV, with 50 or more bets
+-- taken; with fewer it is inconclusive. He adopted the rules before it had an answer, so it goes on beside the bets,
+-- which stay on paper. Only his rules' own bets count (dash.rule_record), not one carried over from the old card.
+CREATE VIEW dash.paper_test AS
+SELECT 50 AS needed, coalesce(b.counted, 0) AS bets, b.clv_pct AS bets_clv_pct, b.clv_se_pct AS bets_clv_se_pct,
+       coalesce(k.counted, 0) AS skips, k.clv_pct AS skips_clv_pct, k.clv_se_pct AS skips_clv_se_pct,
+       CASE WHEN coalesce(b.counted, 0) < 50 THEN 'testing'
+            WHEN b.clv_pct > k.clv_pct THEN 'passed' ELSE 'failed' END AS state
+FROM (SELECT 1) one
+LEFT JOIN dash.rule_record b ON b.verdict = 'BET'
+LEFT JOIN dash.rule_record k ON k.verdict = 'SKIP';
+
+-- The dashboard's list: every side of a game still to come that the rules have decided, the BETs first (soonest
+-- game first), then the SKIPs, those that got furthest through the checks first (rules.CHECKS). The numbers are
+-- those the side was decided on; a SKIP is looked at again at each scan, and becomes a BET if it passes.
+CREATE VIEW dash.rule_card AS
+SELECT token_id, to_char(game_start AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS starts,
+       upper(sport) AS sport, event_title AS game, dash.bet_text(market_type, outcome, question, line) AS bet,
+       verdict, decided_by, stake::float8 AS stake,
+       CASE WHEN verdict = 'BET' THEN CASE WHEN fill_seen THEN 'Filled' ELSE 'Resting' END END AS fill,
+       round((100 * my_price)::numeric, 1)::float8 AS price_c, round((100 * bettor_price)::numeric, 1)::float8 AS bettor_c,
+       round((100 * fair_price)::numeric, 1)::float8 AS fair_c, round((100 * edge)::numeric, 1)::float8 AS edge_pct,
+       round(confidence::numeric)::int AS confidence, bettor, bettor_bets,
+       round((100 * bettor_avg_clv)::numeric, 1)::float8 AS bettor_clv_pct, nullif(against, '') AS against,
+       to_char(decided_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS decided_at
+FROM rule_picks
+WHERE game_start > now()
+ORDER BY verdict = 'BET' DESC, CASE WHEN verdict = 'BET' THEN game_start END,
+         array_position(ARRAY['numbers', 'fresh', 'record', 'clv', 'past_bets', 'confidence', 'both_sides', 'sells',
+                              'both_here', 'size', 'edge', 'price', 'minimum', 'game_cap'], check_code) DESC,
+         edge DESC NULLS LAST, rule_picks.token_id;
 
 -- The monthly confidence check (Hasan, Dec 22): every graded side with a score, BET or SKIP, grouped by score, its
 -- average score beside how often it beat the no-vig close at my price; warn once a group of 100 or more is off by

@@ -477,24 +477,27 @@ def bid_filled(points: list[tuple[int, float]], since: int, gs: int, bid: float 
 
 
 OPEN_FILLS_SQL = """
-SELECT token_id, condition_id, logged_at, bid FROM paper_picks
+SELECT 'rule_picks' AS log, token_id, condition_id, decided_at AS placed_at, my_price AS bid, game_start FROM rule_picks
+WHERE verdict = 'BET' AND graded_at IS NULL AND game_start > now()
+UNION ALL
+SELECT 'paper_picks', token_id, condition_id, logged_at, bid, game_start FROM paper_picks
 WHERE is_pick AND entry = 'bid' AND bid IS NOT NULL AND graded_at IS NULL AND game_start > now()
-ORDER BY game_start, token_id
+ORDER BY game_start, token_id, log
 """
 
 
 def check_open_fills(conn, client, now: int | None = None) -> dict:
-    """The resting buys on games still to come: has the price traded down to the bid since the order went in? The
-    test grading makes at the start (bid_filled, on the side's minute prices), on what has traded so far, so the
-    bets sheet can show an order as filled or still resting, with the lowest price since (Dec 16, Hasan asked which
-    orders had filled). Once seen filled an order stays filled. Grading still decides the fill for good after the
-    start, over the whole time to it."""
+    """The resting buys on games still to come, Hasan's rules' bets and the old card's: has the price traded down to
+    the bid since the order went in? The test grading makes at the start (bid_filled, on the side's minute prices),
+    on what has traded so far, so the bets sheet can show an order as filled or still resting, with the lowest price
+    since (Dec 16, Hasan asked which orders had filled). Once seen filled an order stays filled. Grading still decides
+    the fill for good after the start, over the whole time to it."""
     rows = conn.execute(OPEN_FILLS_SQL).fetchall()
     conn.commit()
     now = int(datetime.now(timezone.utc).timestamp()) if now is None else now
     out = {"open": len(rows), "filled": 0, "resting": 0, "unread": 0}
     for r in rows:
-        placed = int(r["logged_at"].timestamp())
+        placed = int(r["placed_at"].timestamp())
         try:
             pts = _side_history(conn, client, r["token_id"], r["condition_id"], placed - 60, now)
         except Exception as e:
@@ -508,9 +511,9 @@ def check_open_fills(conn, client, now: int | None = None) -> dict:
             continue
         touched = bool(bid_filled(pts, placed, now, float(r["bid"])))
         conn.execute(
-            """UPDATE paper_picks SET fill_seen = coalesce(fill_seen, false) OR %s,
-                                      low_since = least(low_since, %s), fill_checked_at = now()
-               WHERE token_id = %s AND graded_at IS NULL""", (touched, min(seen), r["token_id"]))
+            f"""UPDATE {r['log']} SET fill_seen = coalesce(fill_seen, false) OR %s,
+                                     low_since = least(low_since, %s), fill_checked_at = now()
+                WHERE token_id = %s AND graded_at IS NULL""", (touched, min(seen), r["token_id"]))
         conn.commit()
         out["filled" if touched else "resting"] += 1
     return out

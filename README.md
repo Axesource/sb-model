@@ -97,9 +97,7 @@ only"). They count the bets on games that start after `paper_start` (`model_para
 the bets open then and every one since. A bet is a BET in `rule_picks`, or one the old card logged before the restart
 (one, Inter Milano -1.5, was still open; it keeps its stake); a side both had bet counts once, as the rules bet it. The
 86 earlier bets are archived, not deleted (`dash.paper_archive`; the rows are still in `paper_picks`), and setting
-`paper_start` to 0 counts them again. These views, `dash.rule_card`, `dash.paper_test` and the fill checks on the rules'
-bets go in with the next database update, once Hasan approves it; until then both pages run the same queries on the
-tables.
+`paper_start` to 0 counts them again.
 
 ## The card and the bet rule (only logged, to compare, since Dec 22)
 
