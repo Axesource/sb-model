@@ -1265,7 +1265,8 @@ FROM (SELECT max(day) AS day,
 
 -- Hasan's rules (sbmodel/rules.py): every decision, newest first, and the record so far, BETs apart from SKIPs,
 -- next to the old card's (dash.golive). CLV and ROI are at my price; a refund (payout 0.5) is left out of both, and
--- a BET counts only once its resting buy filled.
+-- a side counts only if its resting buy filled: a BET's, and for a SKIP the one it would have placed (Dec 22, so
+-- the bets are set beside the skips the way the backtest, sbmodel/rulecheck.py, sets them).
 CREATE VIEW dash.rule_log AS
 SELECT to_char(decided_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS decided_at,
        to_char(game_start AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS game_start, sport, event_title,
@@ -1285,12 +1286,12 @@ ORDER BY rule_picks.decided_at DESC, rule_picks.token_id;
 
 CREATE VIEW dash.rule_record AS
 WITH g AS (
-    SELECT *, graded_at IS NOT NULL AND coalesce(payout, 0) <> 0.5 AND (verdict = 'SKIP' OR filled) AS counts
+    SELECT *, graded_at IS NOT NULL AND coalesce(payout, 0) <> 0.5 AND filled AS counts
     FROM rule_picks
 )
 SELECT verdict, count(*)::int AS logged, count(*) FILTER (WHERE graded_at IS NOT NULL)::int AS graded,
-       count(*) FILTER (WHERE verdict = 'BET' AND filled)::int AS filled,
-       count(*) FILTER (WHERE verdict = 'BET' AND filled IS FALSE)::int AS never_filled,
+       count(*) FILTER (WHERE filled)::int AS filled,
+       count(*) FILTER (WHERE filled IS FALSE)::int AS never_filled,
        count(*) FILTER (WHERE counts)::int AS counted,
        round((100 * avg(clv) FILTER (WHERE counts))::numeric, 2)::float8 AS clv_pct,
        round((100 * stddev_samp(clv) FILTER (WHERE counts)

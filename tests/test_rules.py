@@ -226,14 +226,16 @@ def test_a_run_logs_bets_and_skips_and_grades_them(conn):
                  " WHERE condition_id IN ('up', 'up2')", (gs,))
     conn.commit()
     books.prices = {"upA": [(now - 4 * 3600, 0.50), (now - 3 * 3600, 0.48), (gs - 300, 0.53)],
-                    "up2A": [(now - 4 * 3600, 0.50), (gs - 300, 0.50)]}
+                    "up2A": [(now - 4 * 3600, 0.50), (now - 3 * 3600, 0.49), (gs - 300, 0.50)]}
     out = rules.grade(conn, books)
     assert out["graded"] == 2 and out["filled"] == 1, out
     log = {r["token_id"]: r for r in conn.execute("SELECT * FROM rule_picks")}
     a, b = log["upA"], log["up2A"]
     assert a["filled"] and a["close_price"] == 0.53 and a["clv"] == pytest.approx(0.53 / 0.49 - 1, abs=1e-5)
     assert a["roi"] == pytest.approx(1 / 0.49 - 1, abs=1e-5) and a["pnl"] == pytest.approx(267 * (1 / 0.49 - 1), abs=0.01)
-    assert b["filled"] is None and b["pnl"] is None and b["clv"] == pytest.approx(0.50 / 0.493 - 1, abs=1e-5)
+    # The SKIP's resting buy would have filled too (it is graded so the skips that would have filled count beside
+    # the bets that did), but a SKIP has no P&L.
+    assert b["filled"] and b["pnl"] is None and b["clv"] == pytest.approx(0.50 / 0.493 - 1, abs=1e-5)
     rec = {r["verdict"]: r for r in conn.execute("SELECT * FROM dash.rule_record")}
     assert rec["BET"]["filled"] == 1 and rec["BET"]["staked"] == 267 and rec["BET"]["pnl"] == pytest.approx(277.9)
     assert rec["SKIP"]["counted"] == 1 and rec["SKIP"]["clv_pct"] == pytest.approx(1.42)

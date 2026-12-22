@@ -449,9 +449,10 @@ def run(conn, client) -> dict:
 # ---- grading ---------------------------------------------------------------------------------------------------
 
 def grade(conn, client) -> dict:
-    """After the start: the close, CLV at my price for every side (BET or SKIP), and for a BET whether its resting
-    buy filled (the price traded down to it after it was decided and before the start, as the paper log tests it);
-    after the result, ROI at my price for every side and the P&L of the BETs that filled. A game Polymarket moved
+    """After the start: the close, CLV at my price for every side (BET or SKIP), and whether a resting buy there
+    filled (the price traded down to it after it was decided and before the start, as the paper log tests it; for a
+    SKIP, whether it would have); after the result, ROI at my price for every side and the P&L of the BETs that
+    filled. A game Polymarket moved
     later is graded at its new start; one it says started earlier, at that start."""
     rows = conn.execute(
         """SELECT r.*, m.game_start AS market_start FROM rule_picks r
@@ -485,10 +486,11 @@ def grade(conn, client) -> dict:
         price = r["my_price"]
         in_play = (close is not None and price is not None and 0.10 <= price <= 0.90
                    and (close <= G.IN_PLAY_CLOSE or close >= 1 - G.IN_PLAY_CLOSE))
-        filled = None
-        if r["verdict"] == "BET" and close is not None:
+        filled = None  # a SKIP's too, so the record sets the bets that filled beside the skips that would have
+        if close is not None and price is not None:
             filled = bool(G.bid_filled(pts, placed, end, price)) and not in_play
-            out["filled" if filled else "missed"] += 1
+            if r["verdict"] == "BET":
+                out["filled" if filled else "missed"] += 1
         payout = payouts.get(r["token_id"])
         clv = round(close / price - 1, 5) if close is not None and price and not in_play else None
         raw_roi = payout / price - 1 if payout is not None and price else None
