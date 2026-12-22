@@ -154,30 +154,28 @@ to the private Storage bucket `books` (outside the database), for modelling rest
 in `book_runs`; `book_storage` shows the space used by day.
 
 The dispatcher (`supabase/functions/dispatcher`, set up by `sbmodel/dispatch.sql`) starts this repository's runs on
-time. GitHub's schedule fires its slots hours late or drops them (Dec 12-14: no scheduled run started between
-11:20 AM and 8 PM Toronto), so pg_cron calls the dispatcher at 23 and 59 minutes past every hour, and at the slot
-times, Toronto time, it starts the workflow through GitHub's API: `auto` at 5:23, 8:23 and 11:23 AM, `pregame` at
-1:23, 3:23, 4:59, 6:23, 7:23 and 9:23 PM (1:23 and 4:59 PM since Dec 15), and at 12:23 PM too on weekends. It skips
-a slot when a run started in the last 20 minutes. It needs the Edge Function secret `GITHUB_DISPATCH_TOKEN` (Setup);
-until that is set it only notes each slot in `dispatch_log`, and Claude scheduled tasks start the timed runs instead,
-each a `pregame` that sends its new bets: at 12:23 PM and 4:59 PM (the two Hasan kept on Dec 17 to limit his Claude
-usage), and since Dec 22 at 8:41 AM, 6:41 PM and 7:41 PM, when he asked for "more scans that only look for new bets
-and don't work towards the wallet changes". `pregame` is that scan: it reads the tracked wallets' new bets, refreshes
-the card, logs new bets under both sets of rules and grades finished games; it never finds, scores or removes a
-wallet. The nightly does, and the 8:41 AM task starts it once its scan is done (Hasan moved it there from 12:23 PM on
-Dec 22), if none finished in the last 12 hours. The three times come from the fast trigger's signals of Dec 14-22: in
-the sports that have had bets, 12:23 and 4:59 PM saw 68% of the tails' new sides before their games, and with the
-three 81%. GitHub's schedule adds a `pregame` every hour at no Claude usage (`--if-stale`: it skips when a scan
-finished in the last 30 minutes); it starts 4 to 10 hours late, so those come about hourly at no set minute, and the
-next alert check sends their bets. Those timed runs skip the test job, to save Actions minutes: a pre-game run bills
-about 2 minutes.
+time. GitHub's schedule fires its slots hours late or drops them (Dec 12-14: no scheduled run started between 11:20
+AM and 8 PM Toronto), so pg_cron calls the dispatcher at 23 and 59 minutes past every hour, and at the slot times,
+Toronto time, it starts the workflow through GitHub's API: `auto` at 5:23, 8:23 and 11:23 AM, `pregame` at 1:23,
+3:23, 4:59, 6:23, 7:23 and 9:23 PM (1:23 and 4:59 PM since Dec 15), and at 12:23 PM too on weekends. It skips a slot
+when a run started in the last 20 minutes. It needs the Edge Function secret `GITHUB_DISPATCH_TOKEN` (Setup); until
+that is set it only notes each slot in `dispatch_log` (its slots are older than the times below: set them to those
+when the token is added), and a Claude scheduled task starts the timed runs instead, each a `pregame` that sends its
+new bets. Hasan set the times on Dec 22, when he asked for "more scans that only look for new bets and don't work
+towards the wallet changes": 8:41 AM, then every hour from 11:41 AM to 7:41 PM. `pregame` is that scan: it reads the
+tracked wallets' new bets, refreshes the card, logs new bets under both sets of rules and grades finished games; it
+never finds, scores or removes a wallet. The nightly does, and the 8:41 AM firing starts it once its scan is done, if
+none finished in the last 12 hours. GitHub's schedule adds a `pregame` every hour at no Claude usage (`--if-stale`:
+it skips when a scan finished in the last 30 minutes); it starts 4 to 10 hours late, so those come about hourly at no
+set minute, and the next alert check sends their bets. Those timed runs skip the test job, to save Actions minutes: a
+pre-game run bills about 2 minutes.
 
-Bet alerts (`sbmodel/alerts.sql`): the Claude scheduled tasks call `claim_bet_alerts()` and post each new staked card
+Bet alerts (`sbmodel/alerts.sql`): the Claude scheduled task calls `claim_bet_alerts()` and posts each new staked card
 bet in the project with its price, stake and edge (its confidence is left out since Dec 22: Hasan wants no score that
 doesn't come from his rules' numbers). The function returns the staked bets that haven't been sent and marks them
 sent in `bet_alerts`, including one logged in the last 24 hours whose game started before the task ran ("already
 started"). $0 bets and the fast trigger's signals (hundreds a day) aren't sent. Once Hasan's rules pass his test and
-he says so, the tasks call `claim_rule_alerts()` instead, which returns each new BET under them as a ready line: the
+he says so, the task calls `claim_rule_alerts()` instead, which returns each new BET under them as a ready line: the
 bettor's price, my price, the fair price, the edge, the confidence, the stake in units and dollars and the check that
 decided it.
 

@@ -6,9 +6,9 @@ on:
   # finished in the last 20 hours (between 8:00 and 22:00 UTC, after US games settle; at any hour past 30 hours),
   # otherwise a pre-game run. The refreshes through the day come from the dispatcher instead
   # (supabase/functions/dispatcher: pg_cron starts this workflow at the times it names, Toronto time), and until
-  # its GitHub token is set, from Claude scheduled tasks: pre-game runs at 12:23 PM and 4:59 PM and, since Dec 22
-  # (Hasan: "add more scans that only look for new bets and don't work towards the wallet changes"), at 8:41 AM,
-  # 6:41 PM and 7:41 PM, and the nightly right after the 8:41 AM one (Hasan moved it there from 12:23 PM that day).
+  # its GitHub token is set, from a Claude scheduled task, at the times Hasan set on Dec 22 ("add more scans that only
+  # look for new bets and don't work towards the wallet changes"): pre-game runs at 8:41 AM and every hour from
+  # 11:41 AM to 7:41 PM, and the nightly right after the 8:41 AM one.
   # The hourly slot below is for the same ask: a pre-game run only, never a nightly, so it reads the tracked wallets'
   # new bets and changes no wallet. It costs no Claude usage. The slots start 4 to 10 hours late (Dec 16-22), so with
   # one an hour a scan still comes about every hour, at no set minute, and the "auto" slots, landing after 8:41 AM,
