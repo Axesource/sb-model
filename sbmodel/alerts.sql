@@ -61,3 +61,81 @@ BEGIN
         REVOKE ALL ON FUNCTION claim_bet_alerts() FROM anon, authenticated;
     END IF;
 END $$;
+
+-- Hasan's rules (sbmodel/rules.py, Dec 22) replace the alerts above: claim_rule_alerts() returns each BET not yet
+-- sent, as the line the Claude scheduled tasks post, and marks it sent (rule_alerts). A line gives what the rules
+-- ask of every alert: BET, the bettor's price, my price (the resting buy), the fair price, the edge, the stake in
+-- units and dollars and the check that decided it, then the bettor's record behind it. Its confidence is the
+-- rules' own (the chance it beats the no-vig close at my price; sbmodel/rules.py). Every number in it was worked
+-- out in code; this only formats them. Apply by hand.
+CREATE TABLE IF NOT EXISTS rule_alerts (
+    token_id   text PRIMARY KEY,
+    alerted_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE rule_alerts ENABLE ROW LEVEL SECURITY;   -- no policies: only the owner reads it
+
+CREATE OR REPLACE FUNCTION claim_rule_alerts()
+RETURNS TABLE (token_id text, line text)
+LANGUAGE sql VOLATILE AS $$
+    WITH fresh AS (
+        INSERT INTO rule_alerts (token_id)
+        SELECT r.token_id FROM rule_picks r
+        WHERE r.verdict = 'BET' AND r.stake > 0 AND (r.game_start > now() OR r.decided_at > now() - interval '24 hours')
+        ON CONFLICT ON CONSTRAINT rule_alerts_pkey DO NOTHING
+        RETURNING rule_alerts.token_id
+    ),
+    f AS (
+        SELECT r.*,
+               to_char(r.game_start AT TIME ZONE 'America/Toronto', 'Dy FMHH12:MI AM')
+                   || CASE WHEN r.game_start <= now() THEN ', already started' ELSE '' END AS starts,
+               CASE
+                   WHEN r.market_type IN ('spreads', 'map_handicap') AND q.qline IS NOT NULL
+                       THEN r.outcome || ' ' || CASE WHEN t.tline > 0 THEN '+' WHEN t.tline < 0 THEN '−' ELSE '' END
+                            || abs(t.tline)::text
+                   WHEN r.market_type = 'totals' THEN r.outcome || ' ' || coalesce(r.line::text, '')
+                   WHEN r.market_type = 'both_teams_to_score' THEN 'Both teams to score: ' || r.outcome
+                   WHEN r.question ~* '^Will .* end in a draw'
+                       THEN CASE WHEN r.outcome = 'Yes' THEN 'Draw' ELSE 'No draw' END
+                   WHEN r.question ~* '^Will .* win'
+                       THEN regexp_replace(r.question, '^Will (.*?) win.*$', '\1', 'i')
+                            || CASE WHEN r.outcome = 'Yes' THEN ' to win' ELSE ' not to win' END
+                   ELSE r.outcome || ' to win'
+               END AS bet,
+               upper(coalesce(r.sport, '?')) || ' ' || CASE r.market_type WHEN 'spreads' THEN 'spread'
+                   WHEN 'totals' THEN 'total' WHEN 'child_moneyline' THEN 'map winner'
+                   WHEN 'map_handicap' THEN 'map handicap' WHEN 'both_teams_to_score' THEN 'both teams to score'
+                   ELSE coalesce(r.market_type, '?') END AS kind
+        FROM fresh JOIN rule_picks r ON r.token_id = fresh.token_id
+        CROSS JOIN LATERAL (SELECT substring(r.question FROM '\(([-+]?[0-9.]+)\)')::numeric AS qline) q
+        CROSS JOIN LATERAL (SELECT CASE WHEN position(r.outcome IN r.question) > 0 THEN q.qline
+                                        ELSE -q.qline END AS tline) t
+    )
+    SELECT f.token_id,
+           '**' || f.bet || '** (' || upper(coalesce(f.sport, '?')) || ', ' || coalesce(f.event_title, '') || ', '
+           || f.starts || '): BET. Bettor''s price ' || c.bettor || ', my price ' || c.mine
+           || ' (resting buy), fair price ' || c.fair || ', edge ' || to_char(round((100 * f.edge)::numeric, 1), 'FM990.0')
+           || '%, confidence ' || to_char(round(f.confidence::numeric), 'FM990') || '/100, stake '
+           || rtrim(rtrim(to_char(f.stake / 100, 'FM990.00'), '0'), '.')
+           || CASE WHEN f.stake = 100 THEN ' unit' ELSE ' units' END
+           || ' ($' || to_char(f.stake, 'FM999,990') || '). Decided by: ' || f.decided_by || '. Bettor: '
+           || coalesce(f.bettor, '?') || ', ' || f.bettor_bets || ' ' || f.kind || ' bets, CLV '
+           || CASE WHEN f.bettor_avg_clv >= 0 THEN '+' ELSE '−' END
+           || to_char(round(abs(100 * f.bettor_avg_clv)::numeric, 1), 'FM990.0') || '%.'
+           || coalesce(' Against: ' || f.against || '.', '')
+    FROM f
+    CROSS JOIN LATERAL (
+        SELECT rtrim(rtrim(to_char(f.bettor_price * 100, 'FM990.0'), '0'), '.') || '¢' AS bettor,
+               rtrim(rtrim(to_char(f.my_price * 100, 'FM990.0'), '0'), '.') || '¢' AS mine,
+               rtrim(rtrim(to_char(f.fair_price * 100, 'FM990.0'), '0'), '.') || '¢' AS fair
+    ) c
+    ORDER BY f.game_start, f.event_title, f.question
+$$;
+
+DO $$
+BEGIN
+    REVOKE ALL ON FUNCTION claim_rule_alerts() FROM PUBLIC;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+        REVOKE ALL ON rule_alerts FROM anon, authenticated;
+        REVOKE ALL ON FUNCTION claim_rule_alerts() FROM anon, authenticated;
+    END IF;
+END $$;

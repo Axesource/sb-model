@@ -396,6 +396,77 @@ CREATE TABLE IF NOT EXISTS pipeline_runs (
     finished_at     timestamptz NOT NULL DEFAULT now()
 );
 
+-- Hasan's bet rules (sbmodel/rules.py, Dec 22): each side a tail holds in the next 36 hours, decided once, BET or
+-- SKIP, with every number behind it; a SKIP that later passes is logged again as a BET, at the price then. Kept
+-- apart from the old card's paper record (paper_picks) so the two can be compared. Prices are chances (0 to 1);
+-- CLV, edge and ROI are ratios (0.02 is 2%).
+CREATE TABLE IF NOT EXISTS rule_picks (
+    token_id        text PRIMARY KEY,
+    condition_id    text NOT NULL,
+    first_at        timestamptz NOT NULL DEFAULT now(),   -- first decided
+    decided_at      timestamptz NOT NULL,                 -- the decision kept (a BET's, once one passes)
+    first_skip      text,                                 -- why it was a SKIP before it became a BET
+    game_start      timestamptz NOT NULL,
+    sport           text,
+    event_title     text,
+    question        text,
+    market_type     text,
+    line            double precision,
+    outcome         text,
+    game_key        text,
+    verdict         text NOT NULL,                        -- BET / SKIP
+    check_code      text,                                 -- the check that decided it (rules.CHECKS), or passed
+    decided_by      text NOT NULL,                        -- the same in words, with its numbers
+    bettor          text,                                 -- the tail whose numbers decided it
+    bettor_wallet   text,
+    bettor_bets     integer,                              -- its settled bets in this sport and bet type
+    bettor_avg_clv  double precision,                     -- their average CLV
+    bettor_clv      double precision,                     -- that x bets / (bets + 50)
+    bettor_price    double precision,                     -- its entry on this side
+    bettor_stake    double precision,
+    bettor_usual    double precision,                     -- its median stake
+    my_price        double precision,                     -- the resting buy: the best bid when decided
+    best_ask        double precision,
+    price_at        timestamptz,                          -- when the book was read
+    price_age_s     double precision,                     -- its age when the side was decided
+    fair_price      double precision,
+    edge            double precision,                     -- fair price / my price - 1
+    kelly_stake     double precision,                     -- full Kelly, before the game cap
+    stake           double precision NOT NULL DEFAULT 0,  -- dollars; 0 for a SKIP
+    backers         jsonb,                                -- every tail on the side: its numbers, first failed check
+    against         text,                                 -- tracked wallets on the other side
+    confidence      double precision,                     -- the side's: its tails' highest score (none under 50
+    confidence_by   text,                                 --   past bets), and the tail it came from
+    conf_hits       integer,                              -- that tail's past bets that beat the gap
+    conf_bets       integer,                              -- its past bets in this sport and bet type
+    gap             double precision,                     -- my price / its entry - 1
+    close_price     double precision,
+    clv             double precision,                     -- close / my price - 1, BET or SKIP
+    filled          boolean,                              -- a BET's resting buy filled before the start
+    payout          double precision,
+    roi             double precision,                     -- payout / my price - 1
+    pnl             double precision,                     -- a filled BET's stake x roi; 0 if it never filled
+    graded_at       timestamptz,
+    updated_at      timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS rule_picks_game_start ON rule_picks (game_start);
+INSERT INTO model_params (key, value, note) VALUES
+    ('unit', 100, 'dollars'),
+    ('rule_kelly_fraction', 1, 'Hasan''s rules (sbmodel/rules.py): share of Kelly staked; full Kelly since Dec 22 (Hasan)'),
+    ('rule_min_stake_units', 0.5, 'Hasan''s rules: the smallest stake, in units; a smaller one is a SKIP, never rounded up'),
+    ('rule_max_game_units', 3, 'Hasan''s rules: the most on one game, all its bets together, in units'),
+    ('rule_min_bets', 20, 'Hasan''s rules: settled bets the bettor needs in the sport and bet type'),
+    ('rule_prior_bets', 50, 'Hasan''s rules: bettor CLV = average CLV x bets / (bets + this)'),
+    ('rule_min_edge_pct', 2, 'Hasan''s rules: the smallest edge, fair price / my price - 1, in percent'),
+    ('rule_max_drop_pct', 3, 'Hasan''s rules: my price at most this far below the bettor''s entry, in percent'),
+    ('rule_max_price_age_s', 60, 'Hasan''s rules: my price must be younger than this, in seconds'),
+    ('rule_conf_min_bets', 50, 'Hasan''s rules: past bets in the sport and bet type needed for a confidence score; fewer is a SKIP (50 since Dec 22; his rules first said 100)'),
+    ('rule_conf_min', 50, 'Hasan''s rules: the side''s confidence needed to bet, the chance it beats the no-vig close at my price (50 since Dec 22; his rules first said 65)'),
+    ('rule_conf_prior_hits', 25, 'Hasan''s rules: confidence = 100 x (hits + this) / (past bets + rule_conf_prior_bets)'),
+    ('rule_conf_prior_bets', 50, 'Hasan''s rules: see rule_conf_prior_hits'),
+    ('rule_habit_max_pct', 10, 'Hasan''s rules: betting both sides of a market, or selling a quarter of a position or more before the start, more often than this (percent of markets or bets) is a habit')
+ON CONFLICT (key) DO NOTHING;
+
 -- Read-only views for the dashboard in Claude, which reads them live through the Supabase connector.
 -- Times are ISO text in UTC, which every browser parses.
 -- Only views live in this schema, so it is rebuilt from scratch each time (dropped at the top).
@@ -1191,6 +1262,64 @@ FROM (SELECT max(day) AS day,
              count(*) FILTER (WHERE role = 'thin')::int AS thin,
              count(*) FILTER (WHERE role = 'excluded')::int AS excluded
       FROM scores WHERE day = (SELECT max(day) FROM scores)) r;
+
+-- Hasan's rules (sbmodel/rules.py): every decision, newest first, and the record so far, BETs apart from SKIPs,
+-- next to the old card's (dash.golive). CLV and ROI are at my price; a refund (payout 0.5) is left out of both, and
+-- a BET counts only once its resting buy filled.
+CREATE VIEW dash.rule_log AS
+SELECT to_char(decided_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS decided_at,
+       to_char(game_start AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS game_start, sport, event_title,
+       question, market_type, outcome, verdict, decided_by, check_code, bettor, bettor_bets,
+       round((100 * bettor_avg_clv)::numeric, 2)::float8 AS bettor_avg_clv_pct,
+       round((100 * bettor_clv)::numeric, 2)::float8 AS bettor_clv_pct,
+       round(bettor_price::numeric, 4)::float8 AS bettor_price, round(my_price::numeric, 4)::float8 AS my_price,
+       round(fair_price::numeric, 4)::float8 AS fair_price, round((100 * edge)::numeric, 2)::float8 AS edge_pct,
+       stake::float8 AS stake, round((stake / 100)::numeric, 2)::float8 AS units, kelly_stake::float8 AS kelly_stake,
+       bettor_stake::float8 AS bettor_stake, bettor_usual::float8 AS bettor_usual, against, first_skip,
+       round(close_price::numeric, 4)::float8 AS close_price, round((100 * clv)::numeric, 2)::float8 AS clv_pct,
+       filled, payout, round((100 * roi)::numeric, 1)::float8 AS roi_pct, pnl::float8 AS pnl,
+       round(confidence::numeric, 1)::float8 AS confidence, confidence_by, conf_hits, conf_bets,
+       round((100 * gap)::numeric, 2)::float8 AS gap_pct, token_id
+FROM rule_picks
+ORDER BY rule_picks.decided_at DESC, rule_picks.token_id;
+
+CREATE VIEW dash.rule_record AS
+WITH g AS (
+    SELECT *, graded_at IS NOT NULL AND coalesce(payout, 0) <> 0.5 AND (verdict = 'SKIP' OR filled) AS counts
+    FROM rule_picks
+)
+SELECT verdict, count(*)::int AS logged, count(*) FILTER (WHERE graded_at IS NOT NULL)::int AS graded,
+       count(*) FILTER (WHERE verdict = 'BET' AND filled)::int AS filled,
+       count(*) FILTER (WHERE verdict = 'BET' AND filled IS FALSE)::int AS never_filled,
+       count(*) FILTER (WHERE counts)::int AS counted,
+       round((100 * avg(clv) FILTER (WHERE counts))::numeric, 2)::float8 AS clv_pct,
+       round((100 * stddev_samp(clv) FILTER (WHERE counts)
+              / sqrt(nullif(count(clv) FILTER (WHERE counts), 0)))::numeric, 2)::float8 AS clv_se_pct,
+       round((100 * avg(roi) FILTER (WHERE counts))::numeric, 1)::float8 AS roi_equal_pct,
+       coalesce(sum(stake) FILTER (WHERE verdict = 'BET' AND filled AND graded_at IS NOT NULL), 0)::float8 AS staked,
+       coalesce(sum(pnl) FILTER (WHERE graded_at IS NOT NULL), 0)::float8 AS pnl,
+       round((100 * sum(pnl) FILTER (WHERE graded_at IS NOT NULL)
+              / nullif(sum(stake) FILTER (WHERE verdict = 'BET' AND filled AND graded_at IS NOT NULL), 0))::numeric,
+             1)::float8 AS roi_pct,
+       coalesce(sum(stake) FILTER (WHERE verdict = 'BET' AND graded_at IS NULL), 0)::float8 AS open_stake
+FROM g GROUP BY verdict ORDER BY verdict;
+
+-- The monthly confidence check (Hasan, Dec 22): every graded side with a score, BET or SKIP, grouped by score, its
+-- average score beside how often it beat the no-vig close at my price; warn once a group of 100 or more is off by
+-- more than 10 points. A refund (payout 0.5) is left out.
+CREATE VIEW dash.rule_confidence AS
+WITH g AS (
+    SELECT CASE WHEN confidence < 55 THEN 'below 55' WHEN confidence < 65 THEN '55-64'
+                WHEN confidence < 75 THEN '65-74' ELSE '75+' END AS band,
+           confidence, (clv > 0)::int AS beat
+    FROM rule_picks
+    WHERE graded_at IS NOT NULL AND confidence IS NOT NULL AND clv IS NOT NULL AND coalesce(payout, 0) <> 0.5
+)
+SELECT band, count(*)::int AS alerts, round(avg(confidence)::numeric, 1)::float8 AS avg_score,
+       round((100 * avg(beat))::numeric, 1)::float8 AS beat_close_pct,
+       round((avg(confidence) - 100 * avg(beat))::numeric, 1)::float8 AS off_by_pts,
+       count(*) >= 100 AND abs(avg(confidence) - 100 * avg(beat)) > 10 AS warn
+FROM g GROUP BY band ORDER BY min(confidence);
 
 -- Nothing here is served through Supabase's REST API, so its public roles get no access.
 DO $$

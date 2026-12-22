@@ -65,6 +65,21 @@ price we could still get 10 minutes after their entry, and scores each wallet ev
 Each wallet also gets a rating in each sport it bets (its overall rating moved toward its record in that
 sport by its number of bets there), and the card uses the rating for the game's sport.
 
+## Hasan's rules: the bets he is sent (Dec 22)
+
+`sbmodel/rules.py` decides the bets Hasan is sent; it replaced the card's grading and sizing below (its model
+chance, points, confidence and quarter Kelly), which still keep their own paper record so the two can be compared.
+Every side a tail holds in the next 36 hours is checked once per run, after the snapshot: a tail's fair price is its
+entry x (1 + its average CLV in that sport and bet type x bets / (bets + 50)), my price is a resting buy at the best
+bid (read then, no fee), edge = fair / my price - 1, and the stake is full Kelly on the $10,000 bankroll, rounded
+down, from 0.5 units up to 3 units a game. A BET needs a tail with 20+ settled bets there at a CLV above zero, no
+habit of betting both sides or selling early, a bet at least its usual size, a 2%+ edge and my price no more than 3%
+below its entry, and the side's confidence (the chance it beats the no-vig close at my price, from that tail's past
+bets: 100 x (hits + 25) / (past bets + 50)) at 50 or more, from 50+ past bets. Each side goes into `rule_picks`,
+BET or SKIP with every number and the check that decided it; `dash.rule_log` lists them, `dash.rule_record` is the
+record (CLV at my price, fills, P&L) and `dash.rule_confidence` the monthly check of the score against how often
+each score band beat the close. The settings are `model_params` rows named `rule_*`.
+
 ## The card and the bet rule (paper only)
 
 `dash.best_bets` scores both sides of every market the tails, holds and fades hold in the next 36
@@ -141,8 +156,10 @@ is set, the dispatcher should keep to those two
 until he asks for more. Those timed runs skip the test job, to save Actions minutes: a pre-game run bills about
 2 minutes.
 
-Bet alerts (`sbmodel/alerts.sql`): the same two Claude scheduled tasks, right after each refresh they start, call
-`claim_bet_alerts()` and post each new staked card bet in
+Bet alerts (`sbmodel/alerts.sql`): since Dec 22 the two Claude scheduled tasks call `claim_rule_alerts()`, which
+returns each new BET under Hasan's rules (above) as a ready line: the bettor's price, my price, the fair price, the
+edge, the confidence, the stake in units and dollars and the check that decided it. Before then they called
+`claim_bet_alerts()` and posted each new staked card bet in
 the project with its price, stake, edge and confidence (0-100). The function returns the staked bets that haven't
 been sent and marks them sent in `bet_alerts`, including one logged in the last 24 hours whose game started before
 the task ran ("already started"). $0 bets and the fast trigger's signals (hundreds a day, with no confidence score)

@@ -181,6 +181,12 @@ def main(argv=None):
         except Exception:
             conn.rollback()
             log.exception("shadow log not graded this run")
+        from . import rules
+        try:  # Hasan's rules keep their own record (sbmodel/rules.py)
+            log.info("rules graded: %s", rules.grade(conn, client))
+        except Exception:
+            conn.rollback()
+            log.exception("rules' record not graded this run")
     if cmds & {"nightly", "pregame", "fills"}:
         from .grading import check_open_fills
         try:

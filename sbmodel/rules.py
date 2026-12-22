@@ -1,0 +1,505 @@
+"""Hasan's bet rules (Dec 22): which tail bets to copy, at what price and for how much. They replace the card's
+grading and sizing (its model chance, points, confidence score and quarter Kelly) for the bets Hasan is sent. The
+old card still keeps its paper record (paper_picks, sbmodel/grading.py), so the two can be compared; these rules
+keep theirs apart, in rule_picks. Every number is worked out here, in code.
+
+Settings: a $10,000 bankroll and a $100 unit; a stake is 0.5 units or more, and a game takes 3 units at most, all
+its bets together. Prices are chances, 0 to 1.
+
+  CLV          a bet's no-vig closing price / its entry price - 1. Both sides of a Polymarket market trade on one
+               book, so its close (the last price before the start, as the paper log reads it) carries no vig.
+  bettor CLV   the bettor's average CLV in this sport and bet type (Polymarket's market type) over the 90 days we
+               keep, times bets / (bets + 50).
+  fair price   the bettor's entry (their average price on this side) x (1 + bettor CLV). No sharp book's price is
+               read (ESPN's lines are a retail book's), so it is the bettor's alone.
+  my price     the resting buy's price: the best bid in the side's CLOB order book, read as the side is decided.
+               Makers pay no fee on Polymarket, so nothing is added (Hasan, Dec 22: resting buys stay).
+  edge         fair price / my price - 1.
+  confidence   the chance the bet beats the no-vig close at my price, not the chance it wins (Hasan, Dec 22): the
+               gap is my price / the bettor's entry - 1; of the bettor's settled bets in this sport and bet type
+               with a close (its past bets), the hits closed more than the gap above their entry (close / entry -
+               1 > gap); confidence = 100 x (hits + 25) / (past bets + 50). With several tails on a side, the side
+               takes the highest score, never a sum (they may copy each other). It never changes the stake.
+
+A side is a BET only if a tail on it passes every check, in this order; the first one that fails decides a SKIP.
+  numbers      nothing is missing, and my price was read less than a minute ago.
+  record       20+ settled bets in this sport and bet type, with an average CLV above zero.
+  past bets    50+ of them, or there is no confidence score (Hasan, Dec 22: 50, where his rules first said 100).
+  confidence   the side's score is 50 or more (Dec 22: 50, where they first said 65).
+  habits       no habit of betting both sides or of selling before the start: each on at most 10% of their markets
+               or bets over the 90 days (selling a quarter of a position or more counts), and not holding both
+               sides of this market.
+  size         this bet is at least their usual (median) stake.
+  edge         2% or more.
+  price        my price isn't more than 3% below their entry: a drop that big usually means news.
+  minimum      the stake is 0.5 units or more. It is never rounded up.
+  game cap     3 units a game, BETs on it from earlier runs included.
+
+Stake = bankroll x (fair price - my price) / (1 - my price): full Kelly (Hasan, Dec 22, instead of the 0.25 in his
+spec), rounded down to the dollar, with no other multiplier.
+
+Several tails on one side count as one bet: each is checked (all but confidence, which is the side's), and when
+more than one passes, the side takes the lowest fair price among them, the way the spec takes the lower of the
+bettor's and a sharp book's price. A game's BETs share its 3 units in order of edge. Holds and fades never make a
+bet; they are named on the side they hold.
+
+Monthly, dash.rule_confidence groups every graded side with a score, BET or SKIP, by score (below 55, 55-64, 65-74,
+75+) and sets each group's average score beside how often its sides beat the close at my price; a group of 100 or
+more whose two differ by over 10 points is flagged.
+
+Each side is logged once (rule_picks), BET or SKIP, with every number above and the tails behind it. A SKIP that
+later passes is logged again as a BET, at the price then; a BET is left alone. Grading (grade) adds the close, CLV
+at my price for both, and for a BET whether the resting buy filled, its ROI and P&L.
+"""
+from __future__ import annotations
+
+import bisect
+import logging
+import math
+import re
+import time
+from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+
+from psycopg.types.json import Jsonb
+
+from . import config
+from . import grading as G
+from .scoring import classify
+
+log = logging.getLogger(__name__)
+
+# The settings, each overridden by a model_params row of the same key.
+DEFAULTS = {
+    "bankroll": 10_000.0,          # dollars
+    "unit": 100.0,                 # dollars
+    "rule_kelly_fraction": 1.0,    # full Kelly (Hasan, Dec 22: "do full kelly instead of quarter kelly")
+    "rule_min_stake_units": 0.5,
+    "rule_max_game_units": 3.0,
+    "rule_min_bets": 20,           # settled bets in the sport and bet type
+    "rule_prior_bets": 50,         # bettor CLV = average CLV x bets / (bets + this)
+    "rule_min_edge_pct": 2.0,
+    "rule_max_drop_pct": 3.0,      # my price at most this far below the bettor's entry
+    "rule_max_price_age_s": 60,
+    "rule_habit_max_pct": 10.0,    # both sides, or selling early, on more than this share of markets / bets
+    "rule_conf_min_bets": 50,      # past bets needed for a confidence score (Hasan, Dec 22: 50, not 100)
+    "rule_conf_min": 50.0,         # the side's score needed to bet (Hasan, Dec 22: 50, not 65)
+    "rule_conf_prior_hits": 25,    # confidence = 100 x (hits + 25) / (past bets + 50)
+    "rule_conf_prior_bets": 50,
+}
+SOLD_EARLY = 0.25                  # a bet that sold this share of its shares or more before the start
+WINDOW_HOURS = 36                  # sides decided: games starting in the next 36 hours, as on the card
+TYPE_NAMES = {"moneyline": "moneyline", "spreads": "spread", "totals": "total", "child_moneyline": "map winner",
+              "map_handicap": "map handicap", "both_teams_to_score": "both teams to score"}
+# The checks in order; a SKIP's check is the first one its best tail failed (rule_picks.check_code).
+CHECKS = ("numbers", "fresh", "record", "clv", "past_bets", "confidence", "both_sides", "sells", "both_here", "size",
+          "edge", "price", "minimum", "game_cap")
+
+
+def settings(conn) -> dict:
+    prm = dict(DEFAULTS)
+    for r in conn.execute("SELECT key, value FROM model_params WHERE key = ANY(%s)", (list(DEFAULTS),)):
+        prm[r["key"]] = float(r["value"])
+    conn.commit()
+    return prm
+
+
+def game_key(event_title: str | None, game_start: str | None) -> str:
+    """The card's game key (dash.sides_scored): the event without " - More Markets", and its start."""
+    return re.sub(r"\s*-\s*More Markets$", "", event_title or "") + "|" + (game_start or "")
+
+
+def label(sport: str | None, market_type: str | None) -> str:
+    return f"{(sport or '?').upper()} {TYPE_NAMES.get(market_type or '', market_type or '?')}"
+
+
+# ---- the bettors' records -------------------------------------------------------------------------------------
+
+STATS_SQL = """
+SELECT s.wallet, t.condition_id, t.token_id, m.sport, m.market_type, p.avg_price, p.buy_usdc, p.buy_shares,
+       p.sell_shares, p.lag_price, p.close_price, p.payout, p.settled
+FROM picks p JOIN sources s ON s.id = p.wallet_id JOIN tokens t ON t.id = p.token
+JOIN markets m ON m.condition_id = t.condition_id
+WHERE s.wallet = ANY(%s) AND p.buy_usdc >= %s
+  AND (m.game_start IS NULL OR m.game_start >= now() - make_interval(days => %s))
+"""
+
+
+def bettor_stats(conn, wallets: list[str]) -> dict:
+    """Each wallet's 90 days: per (sport, market type) the CLV of each of its settled bets with a close, sorted (the
+    bets scoring counts: not flipped, not side markets, refunds or near-certain prices), and how often it bets both
+    sides of a market or sells before the start (every pick)."""
+    rows = conn.execute(STATS_SQL, (wallets, config.MIN_PICK_USDC, config.LOOKBACK_DAYS)).fetchall()
+    conn.commit()
+    by_wallet = defaultdict(list)
+    for r in rows:
+        by_wallet[r["wallet"]].append(r)
+    out = {}
+    for w, ps in by_wallet.items():
+        record = defaultdict(list)
+        markets = defaultdict(set)
+        sold = 0
+        for p in ps:
+            markets[p["condition_id"]].add(p["token_id"])
+            buy = float(p["buy_shares"] or 0)
+            if buy > 0 and float(p["sell_shares"] or 0) >= SOLD_EARLY * buy:
+                sold += 1
+            if classify(p) is None and p["settled"] and p["close_price"] is not None and (p["avg_price"] or 0) > 0:
+                record[(p["sport"], p["market_type"])].append(float(p["close_price"]) / float(p["avg_price"]) - 1)
+        out[w] = {"record": {k: sorted(v) for k, v in record.items()},
+                  "both_pct": 100 * sum(1 for t in markets.values() if len(t) > 1) / len(markets),
+                  "sold_pct": 100 * sold / len(ps)}
+    return out
+
+
+# ---- one side --------------------------------------------------------------------------------------------------
+
+def kelly_stake(fair: float, price: float, prm: dict) -> int:
+    """bankroll x fraction x (fair - price) / (1 - price), rounded down to the dollar (0 without an edge)."""
+    if not (0 < price < 1) or fair <= price:
+        return 0
+    return int(math.floor(prm["bankroll"] * prm["rule_kelly_fraction"] * (fair - price) / (1 - price) + 1e-9))
+
+
+def _num(v) -> float | None:
+    try:
+        return None if v is None else float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def check_bettor(b: dict, st: dict | None, bid: float | None, price_at: float | None, both_here: bool,
+                 prm: dict, now: float) -> dict:
+    """One tail's bet on a side through the checks (see the module doc). b: its position (dash.positions_snap);
+    st: its record (bettor_stats); bid and price_at: my price and when it was read (epoch seconds)."""
+    sport, mtype = b.get("sport"), b.get("market_type")
+    past = ((st or {}).get("record") or {}).get((sport, mtype)) or []
+    n, avg = len(past), (sum(past) / len(past) if past else None)
+    entry, stake, usual = _num(b.get("avg_price")), _num(b.get("stake")), _num(b.get("median_stake"))
+    clv = avg * n / (n + prm["rule_prior_bets"]) if avg is not None else 0.0
+    fair = entry * (1 + clv) if entry else None
+    ok_bid = bid is not None and 0 < bid < 1
+    edge = fair / bid - 1 if fair and ok_bid else None
+    drop = bid / entry - 1 if entry and ok_bid else None
+    kelly = kelly_stake(fair, bid, prm) if fair and ok_bid else None
+    age = now - price_at if price_at is not None else None
+    gap, hits, conf = confidence(past, entry, bid if ok_bid else None, prm)
+    r = {"name": b.get("name"), "wallet": b.get("wallet"), "bets": n, "avg_clv": avg, "clv": clv, "entry": entry,
+         "stake": stake, "usual": usual, "fair": fair, "edge": edge, "kelly": kelly, "gap": gap, "hits": hits,
+         "confidence": conf, "both_pct": (st or {}).get("both_pct"), "sold_pct": (st or {}).get("sold_pct")}
+    minimum = prm["rule_min_stake_units"] * prm["unit"]
+    habit = prm["rule_habit_max_pct"]
+    where = label(sport, mtype)
+    missing = [k for k, v in (("the bettor's price", entry), ("the bettor's stake", stake),
+                              ("their usual size", usual), ("my price", bid if ok_bid else None),
+                              ("the sport", sport), ("the bet type", mtype)) if v is None]
+    if missing:
+        code, why = "numbers", "missing " + ", ".join(missing)
+    elif age is None or age >= prm["rule_max_price_age_s"]:
+        code, why = "fresh", f"my price is {age:.0f} seconds old" if age is not None else "my price has no time"
+    elif st is None:
+        code, why = "numbers", "missing their record"
+    elif n < prm["rule_min_bets"]:
+        code, why = "record", f"{n} settled {where} bets, needs {prm['rule_min_bets']:.0f}"
+    elif avg <= 0:
+        code, why = "clv", f"CLV {100 * avg:+.1f}% on {n} {where} bets, not above zero"
+    elif n < prm["rule_conf_min_bets"]:
+        code, why = "past_bets", (f"{n} past {where} bets, needs {prm['rule_conf_min_bets']:.0f} for a confidence"
+                                  " score")
+    elif st["both_pct"] > habit:
+        code, why = "both_sides", f"bets both sides of {st['both_pct']:.0f}% of their markets"
+    elif st["sold_pct"] > habit:
+        code, why = "sells", f"sells before the start on {st['sold_pct']:.0f}% of their bets"
+    elif both_here:
+        code, why = "both_here", "holds both sides of this market"
+    elif stake < usual:
+        code, why = "size", f"${stake:,.0f} bet, under their usual ${usual:,.0f}"
+    elif edge < prm["rule_min_edge_pct"] / 100:
+        code, why = "edge", f"edge {100 * edge:.1f}%, needs {prm['rule_min_edge_pct']:g}%"
+    elif drop < -prm["rule_max_drop_pct"] / 100:
+        code, why = "price", f"my price is {-100 * drop:.1f}% below their entry"
+    elif kelly < minimum:
+        code, why = "minimum", f"stake ${kelly}, under {prm['rule_min_stake_units']:g} units"
+    else:
+        code, why = None, None
+    r.update(check=code, fails=why, stage=CHECKS.index(code) if code else len(CHECKS))
+    return r
+
+
+def confidence(past: list[float], entry: float | None, price: float | None,
+               prm: dict) -> tuple[float | None, int | None, float | None]:
+    """(gap, hits, confidence) for a bet at price from a bettor whose entry was entry, from its past bets' CLVs
+    (sorted): see the module doc. No score under rule_conf_min_bets past bets."""
+    if not entry or price is None:
+        return None, None, None
+    gap = price / entry - 1
+    hits = len(past) - bisect.bisect_right(past, gap)  # past bets whose CLV beat the gap
+    if len(past) < prm["rule_conf_min_bets"]:
+        return gap, hits, None
+    return gap, hits, 100 * (hits + prm["rule_conf_prior_hits"]) / (len(past) + prm["rule_conf_prior_bets"])
+
+
+def decide_side(results: list[dict], prm: dict) -> dict:
+    """The side's decision from its tails' checks. Its confidence is the highest score among them. A BET needs that
+    score at rule_conf_min or more and a tail passing every other check; the stake comes from the lowest fair price
+    among the tails that pass. Otherwise a SKIP, decided by the first check that fails in order: the furthest tail's
+    (then the highest fair price), or the side's confidence if that comes first."""
+    scored = [r for r in results if r["confidence"] is not None]
+    top = max(scored, key=lambda r: (r["confidence"], r["bets"], r["name"] or "")) if scored else None
+    conf = top["confidence"] if top else None
+    side = {"confidence": conf, "conf_by": top}
+    conf_ok = conf is not None and conf >= prm["rule_conf_min"]
+    passing = [r for r in results if r["check"] is None]
+    if passing and conf_ok:
+        pick = min(passing, key=lambda r: (r["fair"], -r["bets"], r["name"] or ""))
+        return {**side, "verdict": "BET", "check": "passed", "decided_by": "every check passed", "pick": pick,
+                "stake": pick["kelly"]}
+    pick = max(results, key=lambda r: (r["stage"], r["fair"] or 0, r["bets"], r["name"] or ""))
+    if not conf_ok and pick["stage"] > CHECKS.index("confidence"):
+        why = f"confidence {conf:.0f}, needs {prm['rule_conf_min']:.0f}"
+        return {**side, "verdict": "SKIP", "check": "confidence", "decided_by": why, "pick": pick, "stake": 0}
+    return {**side, "verdict": "SKIP", "check": pick["check"], "decided_by": pick["fails"], "pick": pick, "stake": 0}
+
+
+def apply_game_cap(decisions: list[dict], placed: dict[str, float], prm: dict) -> None:
+    """A game's BETs share its cap (3 units, less what earlier runs bet on it) in order of edge. One the cap cuts
+    below the minimum stake is a SKIP."""
+    cap = prm["rule_max_game_units"] * prm["unit"]
+    minimum = prm["rule_min_stake_units"] * prm["unit"]
+    by_game = defaultdict(list)
+    for d in decisions:
+        if d["verdict"] == "BET":
+            by_game[d["game_key"]].append(d)
+    for g, ds in by_game.items():
+        room = cap - placed.get(g, 0.0)
+        for d in sorted(ds, key=lambda d: (-d["pick"]["edge"], d["token_id"])):
+            stake = int(min(d["stake"], math.floor(room + 1e-9)))
+            if stake < minimum:
+                left = max(0.0, room)
+                d.update(verdict="SKIP", check="game_cap", stake=0,
+                         decided_by=f"game cap: ${left:,.0f} of its {prm['rule_max_game_units']:g} units left")
+                continue
+            if stake < d["stake"]:
+                d["decided_by"] = (f"every check passed; stake cut from ${d['stake']:,} to the "
+                                   f"{prm['rule_max_game_units']:g}-unit game cap")
+            d["stake"] = stake
+            room -= stake
+
+
+def read_book(client, token_id: str) -> dict:
+    """The side's best bid and ask from its CLOB order book, and when they were read."""
+    book = client.book(token_id) or {}
+    at = time.time()
+
+    def levels(key):
+        out = []
+        for lv in book.get(key) or []:
+            try:
+                p, size = float(lv["price"]), float(lv["size"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            if 0 < p < 1 and size > 0:
+                out.append(p)
+        return out
+
+    bids, asks = levels("bids"), levels("asks")
+    return {"bid": max(bids) if bids else None, "ask": min(asks) if asks else None, "at": at}
+
+
+# ---- a run -----------------------------------------------------------------------------------------------------
+
+CANDIDATES_SQL = """
+SELECT * FROM dash.positions_snap
+WHERE game_start_ts > now() AND game_start_ts < now() + make_interval(hours => %s)
+ORDER BY game_start_ts, condition_id, token_id, wallet
+"""
+
+INSERT_SQL = """
+INSERT INTO rule_picks (token_id, condition_id, game_start, sport, event_title, question, market_type, line,
+                        outcome, game_key, verdict, check_code, decided_by, decided_at, bettor, bettor_wallet,
+                        bettor_bets, bettor_avg_clv, bettor_clv, bettor_price, bettor_stake, bettor_usual, my_price,
+                        best_ask, price_at, price_age_s, fair_price, edge, kelly_stake, stake, backers, against,
+                        confidence, confidence_by, conf_hits, conf_bets, gap)
+VALUES (%(token_id)s, %(condition_id)s, %(game_start)s, %(sport)s, %(event_title)s, %(question)s, %(market_type)s,
+        %(line)s, %(outcome)s, %(game_key)s, %(verdict)s, %(check)s, %(decided_by)s, %(decided_at)s, %(bettor)s,
+        %(bettor_wallet)s, %(bettor_bets)s, %(bettor_avg_clv)s, %(bettor_clv)s, %(bettor_price)s, %(bettor_stake)s,
+        %(bettor_usual)s, %(my_price)s, %(best_ask)s, %(price_at)s, %(price_age_s)s, %(fair_price)s, %(edge)s,
+        %(kelly_stake)s, %(stake)s, %(backers)s, %(against)s, %(confidence)s, %(confidence_by)s, %(conf_hits)s,
+        %(conf_bets)s, %(gap)s)
+ON CONFLICT (token_id) DO UPDATE SET
+    verdict = EXCLUDED.verdict, check_code = EXCLUDED.check_code, decided_by = EXCLUDED.decided_by,
+    decided_at = EXCLUDED.decided_at, first_skip = rule_picks.decided_by, bettor = EXCLUDED.bettor,
+    bettor_wallet = EXCLUDED.bettor_wallet, bettor_bets = EXCLUDED.bettor_bets,
+    bettor_avg_clv = EXCLUDED.bettor_avg_clv, bettor_clv = EXCLUDED.bettor_clv,
+    bettor_price = EXCLUDED.bettor_price, bettor_stake = EXCLUDED.bettor_stake,
+    bettor_usual = EXCLUDED.bettor_usual, my_price = EXCLUDED.my_price, best_ask = EXCLUDED.best_ask,
+    price_at = EXCLUDED.price_at, price_age_s = EXCLUDED.price_age_s, fair_price = EXCLUDED.fair_price,
+    edge = EXCLUDED.edge, kelly_stake = EXCLUDED.kelly_stake, stake = EXCLUDED.stake, backers = EXCLUDED.backers,
+    against = EXCLUDED.against, confidence = EXCLUDED.confidence, confidence_by = EXCLUDED.confidence_by,
+    conf_hits = EXCLUDED.conf_hits, conf_bets = EXCLUDED.conf_bets, gap = EXCLUDED.gap,
+    game_start = EXCLUDED.game_start, updated_at = now()
+WHERE rule_picks.verdict = 'SKIP' AND EXCLUDED.verdict = 'BET' AND rule_picks.graded_at IS NULL
+RETURNING token_id, (xmax = 0) AS inserted, verdict
+"""
+
+
+def _ts(epoch: float | None):
+    return datetime.fromtimestamp(epoch, timezone.utc) if epoch is not None else None
+
+
+def run(conn, client) -> dict:
+    """Decide every side a tail holds in the next 36 hours (see the module doc) and log the decisions."""
+    prm = settings(conn)
+    rows = conn.execute(CANDIDATES_SQL, (WINDOW_HOURS,)).fetchall()
+    conn.commit()
+    tails = [r for r in rows if r["role"] == "tail"]
+    if not tails:
+        return {"sides": 0}
+    tokens = sorted({r["token_id"] for r in tails})
+    keys = sorted({game_key(r["event_title"], r["game_start"]) for r in tails})
+    already = {r["token_id"] for r in conn.execute(
+        "SELECT token_id FROM rule_picks WHERE verdict = 'BET' AND token_id = ANY(%s)", (tokens,))}
+    placed = {r["game_key"]: float(r["staked"]) for r in conn.execute(
+        """SELECT game_key, sum(stake) AS staked FROM rule_picks
+           WHERE verdict = 'BET' AND game_key = ANY(%s) GROUP BY game_key""", (keys,))}
+    conn.commit()
+    stats = bettor_stats(conn, sorted({r["wallet"] for r in tails}))
+
+    held = defaultdict(set)              # (wallet, market) -> the sides it holds there
+    for r in rows:
+        held[(r["wallet"], r["condition_id"])].add(r["token_id"])
+    by_token = defaultdict(list)
+    for r in tails:
+        by_token[r["token_id"]].append(r)
+    others = defaultdict(list)           # market -> every tracked wallet on it, any role
+    for r in rows:
+        others[r["condition_id"]].append(r)
+    todo = [t for t in tokens if t not in already]
+
+    def one(token):
+        try:
+            book = read_book(client, token)
+        except Exception as e:  # a book that can't be read is a missing number: the side is a SKIP
+            log.warning("book %s: %s", token, e)
+            book = {"bid": None, "ask": None, "at": None}
+        now = time.time()
+        results = [check_bettor(b, stats.get(b["wallet"]), book["bid"], book["at"],
+                                len(held[(b["wallet"], b["condition_id"])]) > 1, prm, now)
+                   for b in by_token[token]]
+        return token, book, now, decide_side(results, prm), results
+
+    with ThreadPoolExecutor(max_workers=config.WORKERS) as pool:
+        got = list(pool.map(one, todo))
+
+    decisions = []
+    for token, book, now, d, results in got:
+        first = by_token[token][0]
+        d.update(token_id=token, game_key=game_key(first["event_title"], first["game_start"]), book=book,
+                 decided_at=now, results=results, first=first)
+        decisions.append(d)
+    apply_game_cap(decisions, placed, prm)
+
+    params = []
+    for d in decisions:
+        f, p, book = d["first"], d["pick"], d["book"]
+        against = sorted({(o["name"] or "") + {"light_tail": " (hold)", "fade": " (fade)"}.get(o["role"], "")
+                          for o in others[f["condition_id"]] if o["token_id"] != d["token_id"]})
+        params.append({
+            "token_id": d["token_id"], "condition_id": f["condition_id"], "game_start": f["game_start_ts"],
+            "sport": f["sport"], "event_title": f["event_title"], "question": f["question"],
+            "market_type": f["market_type"], "line": f["line"], "outcome": f["outcome"], "game_key": d["game_key"],
+            "verdict": d["verdict"], "check": d["check"], "decided_by": d["decided_by"],
+            "decided_at": _ts(d["decided_at"]), "bettor": p["name"], "bettor_wallet": p["wallet"],
+            "bettor_bets": p["bets"], "bettor_avg_clv": p["avg_clv"], "bettor_clv": p["clv"],
+            "bettor_price": p["entry"], "bettor_stake": p["stake"], "bettor_usual": p["usual"],
+            "my_price": book["bid"], "best_ask": book["ask"], "price_at": _ts(book["at"]),
+            "price_age_s": round(d["decided_at"] - book["at"], 1) if book["at"] is not None else None,
+            "fair_price": p["fair"], "edge": p["edge"], "kelly_stake": p["kelly"], "stake": d["stake"],
+            "backers": Jsonb([{k: r[k] for k in ("name", "wallet", "bets", "avg_clv", "clv", "entry", "stake",
+                                                 "usual", "fair", "edge", "kelly", "gap", "hits", "confidence",
+                                                 "both_pct", "sold_pct", "check", "fails")} for r in d["results"]]),
+            "against": ", ".join(a for a in against if a) or None,
+            "confidence": d["confidence"], "confidence_by": d["conf_by"]["name"] if d["conf_by"] else None,
+            "conf_hits": d["conf_by"]["hits"] if d["conf_by"] else None,
+            "conf_bets": d["conf_by"]["bets"] if d["conf_by"] else None,
+            "gap": d["conf_by"]["gap"] if d["conf_by"] else p["gap"]})
+    try:
+        with conn.cursor() as cur:
+            written = []
+            for prm_row in params:
+                cur.execute(INSERT_SQL, prm_row)
+                written.extend(cur.fetchall())
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    out = {"sides": len(tokens), "decided": len(decisions), "already_bet": len(already),
+           "bets": sum(1 for d in decisions if d["verdict"] == "BET"),
+           "new_bets": sum(1 for w in written if w["verdict"] == "BET"),
+           "new_skips": sum(1 for w in written if w["verdict"] == "SKIP"),
+           "skips_by_check": dict(Counter(d["check"] for d in decisions if d["verdict"] == "SKIP"))}
+    log.info("rules: %s", out)
+    return out
+
+
+# ---- grading ---------------------------------------------------------------------------------------------------
+
+def grade(conn, client) -> dict:
+    """After the start: the close, CLV at my price for every side (BET or SKIP), and for a BET whether its resting
+    buy filled (the price traded down to it after it was decided and before the start, as the paper log tests it);
+    after the result, ROI at my price for every side and the P&L of the BETs that filled. A game Polymarket moved
+    later is graded at its new start; one it says started earlier, at that start."""
+    rows = conn.execute(
+        """SELECT r.*, m.game_start AS market_start FROM rule_picks r
+           LEFT JOIN markets m ON m.condition_id = r.condition_id
+           WHERE r.graded_at IS NULL AND r.game_start < now() - interval '5 minutes'
+             AND r.game_start > now() - make_interval(days => %s)
+           ORDER BY r.game_start, r.token_id""", (G.SHADOW_DAYS,)).fetchall()
+    conn.commit()
+    out = {"open": len(rows), "graded": 0, "filled": 0, "missed": 0, "moved": 0}
+    if not rows:
+        return out
+    payouts = G._payouts(conn, [r["token_id"] for r in rows])
+    for r in rows:
+        start, moved = r["game_start"], r["market_start"]
+        if moved is not None and moved > start + G.POSTPONED:
+            conn.execute("UPDATE rule_picks SET game_start = %s, updated_at = now() WHERE token_id = %s",
+                         (moved, r["token_id"]))
+            conn.commit()
+            out["moved"] += 1
+            continue
+        if moved is not None and start - G.STARTED_EARLY_MAX <= moved < start - G.STARTED_EARLY:
+            start = moved
+        end, placed = int(start.timestamp()), int(r["decided_at"].timestamp())
+        try:
+            pts = G._side_history(conn, client, r["token_id"], r["condition_id"], placed - 60, end)
+        except Exception as e:
+            log.warning("prices for %s: %s", r["token_id"], e)
+            conn.rollback()
+            continue
+        close = G._close_of(pts, end)
+        price = r["my_price"]
+        in_play = (close is not None and price is not None and 0.10 <= price <= 0.90
+                   and (close <= G.IN_PLAY_CLOSE or close >= 1 - G.IN_PLAY_CLOSE))
+        filled = None
+        if r["verdict"] == "BET" and close is not None:
+            filled = bool(G.bid_filled(pts, placed, end, price)) and not in_play
+            out["filled" if filled else "missed"] += 1
+        payout = payouts.get(r["token_id"])
+        clv = round(close / price - 1, 5) if close is not None and price and not in_play else None
+        raw_roi = payout / price - 1 if payout is not None and price else None
+        roi = round(raw_roi, 5) if raw_roi is not None else None
+        if r["verdict"] == "BET" and filled is not None:
+            pnl = (round(float(r["stake"]) * raw_roi, 2) if filled and raw_roi is not None
+                   else (0.0 if not filled else None))
+        else:
+            pnl = None
+        done = close is not None and payout is not None
+        conn.execute("""UPDATE rule_picks SET game_start = %s, close_price = %s, clv = %s, filled = %s, payout = %s,
+                               roi = %s, pnl = %s, graded_at = CASE WHEN %s THEN now() END, updated_at = now()
+                        WHERE token_id = %s""",
+                     (start, close, clv, filled, payout, roi, pnl, done, r["token_id"]))
+        conn.commit()
+        out["graded"] += done
+    return out
