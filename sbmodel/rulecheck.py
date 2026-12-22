@@ -52,7 +52,11 @@ GRID = {                 # the cutoffs tuned, around Hasan's (50 past bets, a sc
     "rule_min_edge_pct": (0, 1, 2, 3, 5),
     "rule_max_drop_pct": (3, 5, 10),
 }
-NAMED = {"hasan": {}, "first_spec": {"rule_conf_min_bets": 100, "rule_conf_min": 65}}
+NAMED = {  # Hasan's cutoffs as he wrote them, and his first spec's; the live ones are model_params' (since Dec 22, the
+           # tuned cutoffs he chose for the paper test)
+    "hasan": {"rule_conf_min_bets": 50, "rule_conf_min": 50, "rule_min_edge_pct": 2, "rule_max_drop_pct": 3},
+    "first_spec": {"rule_conf_min_bets": 100, "rule_conf_min": 65, "rule_min_edge_pct": 2, "rule_max_drop_pct": 3},
+}
 
 LOG_SQL = """
 SELECT p.token_id, p.condition_id, p.logged_at, p.game_start, p.sport, p.market_type, p.event_title, p.outcome,
@@ -283,9 +287,9 @@ def backtest(conn) -> dict:
         rank = (tr["t"], tr["new"]["bets"])
         if best is None or rank > best[0]:
             best = (rank, cuts, tr)
-    hasan = {k: base[k] for k in GRID}
-    tuned = best[1] if best else hasan
-    out["cutoffs"] = {"hasan": hasan, "tuned": tuned, "tuned_from_train": best is not None}
+    current = {k: base[k] for k in GRID}
+    tuned = best[1] if best else current
+    out["cutoffs"] = {"current": current, "tuned": tuned, "tuned_from_train": best is not None}
 
     decided = replay(sides, tails, {**base, **tuned})
     out["train"] = part(decided, "train")
@@ -323,7 +327,7 @@ def print_backtest(r: dict) -> None:
         return
     for k, v in r["split"].items():
         print(f"{k}: {v['sides']} sides, {v['from'][:16]} to {v['to'][:16]}")
-    print(f"cutoffs: Hasan's {r['cutoffs']['hasan']}; tuned on the oldest 70% {r['cutoffs']['tuned']}")
+    print(f"cutoffs: live {r['cutoffs']['current']}; tuned on the oldest 70% {r['cutoffs']['tuned']}")
     head = f"  {'':<34} {'bets':>5} {'unfilled':>9} {'avg stake':>10} {'avg CLV':>9} {'(± se)':>8} {'ROI':>8}" \
            f" {'P&L':>9} {'drawdown':>9}"
     for name in ("train", "test"):

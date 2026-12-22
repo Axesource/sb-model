@@ -34,6 +34,9 @@ A side is a BET only if a tail on it passes every check, in this order; the firs
   price        my price isn't more than 3% below their entry: a drop that big usually means news.
   minimum      the stake is 0.5 units or more. It is never rounded up.
   game cap     3 units a game, BETs on it from earlier runs included.
+Those are his rules as he wrote them, which DEFAULTS keep. The backtest (sbmodel/rulecheck.py) was inconclusive on
+Dec 22, and for the paper test Hasan chose its tuned cutoffs, set in model_params: 20 past bets, no confidence
+minimum (the score is still worked out and logged), an edge above zero and a drop of up to 5%.
 
 Stake = bankroll x (fair price - my price) / (1 - my price): full Kelly (Hasan, Dec 22, instead of the 0.25 in his
 spec), rounded down to the dollar, with no other multiplier.

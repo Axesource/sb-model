@@ -86,7 +86,10 @@ they log on paper only and the alerts stay on the old card. `python -m sbmodel r
 (the tails then, their records from games already started, my price the best bid then, its fill from the paper or
 shadow log), the cutoffs are tuned on the oldest 70% and tested once on the newest 30%, and the old card, the new
 rules and their skips are compared on bets, average stake, CLV, ROI and the biggest drawdown. It approves the rules
-only if their filled bets beat the filled skips on CLV in the test set, with 50 or more bets there.
+only if their filled bets beat the filled skips on CLV in the test set, with 50 or more bets there. On Dec 22 it was
+inconclusive (8 filled bets in its test set), so Hasan chose its tuned cutoffs for the paper test (`model_params`:
+20 past bets, no confidence minimum, an edge above zero, a price drop up to 5%), and the weekly check applies his
+test to the paper log in `rule_picks`.
 
 ## The card and the bet rule (paper only)
 
