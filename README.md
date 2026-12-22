@@ -160,11 +160,12 @@ times, Toronto time, it starts the workflow through GitHub's API: `auto` at 5:23
 1:23, 3:23, 4:59, 6:23, 7:23 and 9:23 PM (1:23 and 4:59 PM since Dec 15), and at 12:23 PM too on weekends. It skips
 a slot when a run started in the last 20 minutes. It needs the Edge Function secret `GITHUB_DISPATCH_TOKEN` (Setup);
 until that is set it only notes each slot in `dispatch_log`, and Claude scheduled tasks start the timed runs instead,
-each sending its new bets: `auto` at 12:23 PM and `pregame` at 4:59 PM (the two Hasan kept on Dec 17 to limit his
-Claude usage), and since Dec 22 `pregame` at 8:41 AM, 6:41 PM and 7:41 PM, when he asked for "more scans that only
-look for new bets and don't work towards the wallet changes". `pregame` is that scan: it reads the tracked wallets'
-new bets, refreshes the card, logs new bets under both sets of rules and grades finished games; it never finds,
-scores or removes a wallet (the nightly does). The three times come from the fast trigger's signals of Dec 14-22: in
+each a `pregame` that sends its new bets: at 12:23 PM and 4:59 PM (the two Hasan kept on Dec 17 to limit his Claude
+usage), and since Dec 22 at 8:41 AM, 6:41 PM and 7:41 PM, when he asked for "more scans that only look for new bets
+and don't work towards the wallet changes". `pregame` is that scan: it reads the tracked wallets' new bets, refreshes
+the card, logs new bets under both sets of rules and grades finished games; it never finds, scores or removes a
+wallet. The nightly does, and the 8:41 AM task starts it once its scan is done (Hasan moved it there from 12:23 PM on
+Dec 22), if none finished in the last 12 hours. The three times come from the fast trigger's signals of Dec 14-22: in
 the sports that have had bets, 12:23 and 4:59 PM saw 68% of the tails' new sides before their games, and with the
 three 81%. GitHub's schedule adds a `pregame` every hour at no Claude usage (`--if-stale`: it skips when a scan
 finished in the last 30 minutes); it starts 4 to 10 hours late, so those come about hourly at no set minute, and the
