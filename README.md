@@ -65,33 +65,43 @@ price we could still get 10 minutes after their entry, and scores each wallet ev
 Each wallet also gets a rating in each sport it bets (its overall rating moved toward its record in that
 sport by its number of bets there), and the card uses the rating for the game's sport.
 
-## Hasan's rules: the bets he is sent (Dec 22)
+## Hasan's rules: the bets, the alerts and the results (Dec 22)
 
-`sbmodel/rules.py` decides the bets Hasan is sent; it replaced the card's grading and sizing below (its model
-chance, points, confidence and quarter Kelly), which still keep their own paper record so the two can be compared.
-Every side a tail holds in the next 36 hours is checked once per run, after the snapshot: a tail's fair price is its
-entry x (1 + its average CLV in that sport and bet type x bets / (bets + 50)), my price is a resting buy at the best
-bid (read then, no fee), edge = fair / my price - 1, and the stake is full Kelly on the $10,000 bankroll, rounded
-down, from 0.5 units up to 3 units a game. A BET needs a tail with 20+ settled bets there at a CLV above zero, no
-habit of betting both sides or selling early, a bet at least its usual size, a 2%+ edge and my price no more than 3%
-below its entry, and the side's confidence (the chance it beats the no-vig close at my price, from that tail's past
-bets: 100 x (hits + 25) / (past bets + 50)) at 50 or more, from 50+ past bets. Each side goes into `rule_picks`,
-BET or SKIP with every number and the check that decided it; `dash.rule_log` lists them, `dash.rule_record` is the
-record (CLV at my price, fills, P&L) and `dash.rule_confidence` the monthly check of the score against how often
-each score band beat the close. The settings are `model_params` rows named `rule_*`.
+`sbmodel/rules.py` decides the paper bets, and the alerts and results follow it: Hasan adopted it on Dec 22 in place of
+the card's grading and sizing below (its model chance, points, confidence and quarter Kelly). The card goes on logging
+only so the two can be compared. Every side a tail holds in the next 36 hours is checked once per run, after the
+snapshot: a tail's fair price is its entry x (1 + its average CLV in that sport and bet type x bets / (bets + 50)), my
+price is a resting buy at the best bid (read then, no fee), edge = fair / my price - 1, and the stake is full Kelly on
+the $10,000 bankroll, rounded down, from 0.5 units up to 3 units a game. A BET needs a tail with 20+ settled bets there
+at a CLV above zero, no habit of betting both sides or selling early, a bet at least its usual size, an edge above zero
+and my price no more than 5% below its entry. The side's confidence (the chance it beats the no-vig close at my price,
+from that tail's past bets: 100 x (hits + 25) / (past bets + 50)) is shown and changes no stake. Each side goes into
+`rule_picks`, BET or SKIP with every number and the check that decided it; `dash.rule_card` lists the ones still to
+come, `dash.rule_log` all of them, `dash.rule_record` is the record (CLV at my price, fills, P&L) and
+`dash.rule_confidence` the monthly check of the score against how often each score band beat the close. The settings
+are `model_params` rows named `rule_*`; the cutoffs above are the ones the Dec 22 backtest picked, his choice (he wrote
+them as a 2%+ edge, a price at most 3% below and a confidence of 50+ from 50+ past bets, which is what rules.py falls
+back to without those rows).
 
-Until the backtest approves them (Hasan, Dec 22: "Backtest the new rules on my bet log before using them live"),
-they log on paper only and the alerts stay on the old card. `python -m sbmodel rulecheck` (read-only,
-`sbmodel/rulecheck.py`) is that backtest: every side in the paper log is decided again as of when it was logged
-(the tails then, their records from games already started, my price the best bid then, its fill from the paper or
-shadow log), the cutoffs are tuned on the oldest 70% and tested once on the newest 30%, and the old card, the new
-rules and their skips are compared on bets, average stake, CLV, ROI and the biggest drawdown. It approves the rules
-only if their filled bets beat the filled skips on CLV in the test set, with 50 or more bets there. On Dec 22 it was
-inconclusive (8 filled bets in its test set), so Hasan chose its tuned cutoffs for the paper test (`model_params`:
-20 past bets, no confidence minimum, an edge above zero, a price drop up to 5%), and the weekly check applies his
-test to the paper log in `rule_picks`.
+His test: "Approve the new rules only if the bets they take beat the bets they skip on CLV in the test set. If they
+take fewer than 50 bets there, call it inconclusive and keep testing on paper." `python -m sbmodel rulecheck`
+(read-only, `sbmodel/rulecheck.py`) is that backtest: every side in the paper log is decided again as of when it was
+logged (the tails then, their records from games already started, my price the best bid then, its fill from the paper or
+shadow log), the cutoffs are tuned on the oldest 70% and tested once on the newest 30%, and the old card, the new rules
+and their skips are compared on bets, average stake, CLV, ROI and the biggest drawdown. On Dec 22 it was inconclusive
+(8 filled bets in its test set). He adopted the rules ahead of an answer, on paper, so the test goes on beside the bets:
+`dash.paper_test` counts the filled BETs in `rule_picks` against the filled SKIPs, and the weekly check reports it.
 
-## The card and the bet rule (paper only)
+**The paper results restarted on Dec 22, 2:53 PM Toronto** ("reset the paper trade results to the new and open bets
+only"). They count the bets on games that start after `paper_start` (`model_params`, seconds since 1970; 1797969188):
+the bets open then and every one since. A bet is a BET in `rule_picks`, or one the old card logged before the restart
+(one, Inter Milano -1.5, was still open; it keeps its stake); a side both had bet counts once, as the rules bet it. The
+86 earlier bets are archived, not deleted (`dash.paper_archive`; the rows are still in `paper_picks`), and setting
+`paper_start` to 0 counts them again. These views, `dash.rule_card`, `dash.paper_test` and the fill checks on the rules'
+bets go in with the next database update, once Hasan approves it; until then both pages run the same queries on the
+tables.
+
+## The card and the bet rule (only logged, to compare, since Dec 22)
 
 `dash.best_bets` scores both sides of every market the tails, holds and fades hold in the next 36
 hours: our chance = the Polymarket mid moved in log-odds by their summed pushes (times `push_scale`). A hold's push
@@ -170,26 +180,26 @@ it skips when a scan finished in the last 30 minutes); it starts 4 to 10 hours l
 set minute, and the next alert check sends their bets. Those timed runs skip the test job, to save Actions minutes: a
 pre-game run bills about 2 minutes.
 
-Bet alerts (`sbmodel/alerts.sql`): the Claude scheduled task calls `claim_bet_alerts()` and posts each new staked card
-bet in the project with its price, stake and edge (its confidence is left out since Dec 22: Hasan wants no score that
-doesn't come from his rules' numbers). The function returns the staked bets that haven't been sent and marks them
-sent in `bet_alerts`, including one logged in the last 24 hours whose game started before the task ran ("already
-started"). $0 bets and the fast trigger's signals (hundreds a day) aren't sent. Once Hasan's rules pass his test and
-he says so, the task calls `claim_rule_alerts()` instead, which returns each new BET under them as a ready line: the
-bettor's price, my price, the fair price, the edge, the confidence, the stake in units and dollars and the check that
-decided it.
+Bet alerts (`sbmodel/alerts.sql`): the Claude scheduled task calls `claim_rule_alerts()`, which returns each BET of
+Hasan's rules that hasn't been sent, as a ready line (the bettor's price, my price, the fair price, the edge, the
+confidence, the stake in units and dollars and the check that decided it), and marks it sent in `rule_alerts`,
+including one decided in the last 24 hours whose game started before the task ran ("already started"). The task posts
+the lines in the project as they are. Until Dec 22 it called `claim_bet_alerts()`, for the old card's staked bets.
 
 Phone alerts (`sbmodel/notify.py`): off. On Dec 16 Hasan chose to keep the alerts in Claude, so no `NTFY_TOPIC`
-secret is set and nothing is sent. With one set, the run that logs a staked bet would push it to the phone at once
+secret is set and nothing is sent. With one set, the run that logs a bet would push it to the phone at once
 through ntfy (a free phone app), each bet once (`bet_pushes`), a failed send tried again by the next run;
 `notifytest` sends a test alert, and a tap on an alert opens the bets sheet.
 
-The bets sheet in Claude ("SB Model bets", `dash.bets` and `dash.bets_summary`): every bet the paper log has logged,
-read live each time it opens. Open bets (not started, in play or awaiting a result) with their limit price, stake,
-confidence and edge, then the whole history with the close, CLV, result and P&L, a sport filter and a staked-only
-switch, and the totals. Its Fill column says whether an open limit order has filled yet: every nightly and pre-game
-run (and `fills` on its own) reads each open resting buy's prices since it went in and applies grading's fill test
-to what has traded so far (`check_open_fills`), keeping the lowest price seen; grading still decides at the start.
+The bets sheet in Claude ("SB Model bets", `dash.paper_bets` and `dash.paper_results`): every paper bet since the
+restart, read live each time it opens. Open bets (not started, in play or awaiting a result) with my price, the
+bettor's and fair prices, stake, edge and confidence, then the history with the close, CLV, result and P&L, a sport
+filter, and the totals. A bet carried over from the old card is marked "Old rules" and shows no fair price, edge or
+confidence, since the card worked those out another way. Its Fill column says whether an open limit order has filled
+yet: every nightly and pre-game run (and `fills` on its own) reads each open resting buy's prices since it went in and
+applies grading's fill test to what has traded so far (`check_open_fills`), keeping the lowest price seen; grading still
+decides at the start. The dashboard ("SB Model picks") lists the decisions still to come (`dash.rule_card`), the results
+and the test.
 
 Other commands: `init-db`, `discover`, `sync`, `picks`, `score`, `report`, `validate`
 (phase 0 test: our P&L vs Polymarket's own on the same markets, for 20 wallets, should be within 2%),

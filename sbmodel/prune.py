@@ -25,7 +25,10 @@ def prune(conn) -> dict:
                         WHERE ({NOT_MAIN}
                                OR NOT EXISTS (SELECT 1 FROM tokens t JOIN picks pk ON pk.token = t.id
                                               WHERE t.condition_id = m.condition_id))
-                          -- a paper pick or shadow-log side still waiting for its result needs its market
+                          -- a paper bet, paper pick or shadow-log side still waiting for its result needs its market
+                          AND NOT EXISTS (SELECT 1 FROM rule_picks rp
+                                          WHERE rp.condition_id = m.condition_id AND rp.graded_at IS NULL
+                                            AND (rp.verdict = 'BET' OR rp.game_start > now() - interval '10 days'))
                           AND NOT EXISTS (SELECT 1 FROM paper_picks pp
                                           WHERE pp.condition_id = m.condition_id AND pp.graded_at IS NULL)
                           AND NOT EXISTS (SELECT 1 FROM card_shadow cs
@@ -43,6 +46,8 @@ def expire(conn, days: int) -> dict:
                        SELECT m.condition_id FROM markets m
                        WHERE m.game_start < now() - make_interval(days => %s)
                          AND NOT EXISTS (SELECT 1 FROM paper_picks pp WHERE pp.condition_id = m.condition_id)
+                         AND NOT EXISTS (SELECT 1 FROM rule_picks rp
+                                         WHERE rp.condition_id = m.condition_id AND rp.verdict = 'BET')
                          AND NOT EXISTS (SELECT 1 FROM card_shadow cs
                                          WHERE cs.condition_id = m.condition_id AND cs.graded_at IS NULL)""",
                     (days,))

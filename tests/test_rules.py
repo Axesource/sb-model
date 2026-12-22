@@ -244,3 +244,38 @@ def test_a_run_logs_bets_and_skips_and_grades_them(conn):
     band = conn.execute("SELECT * FROM dash.rule_confidence").fetchall()
     assert [(r["band"], r["alerts"], r["avg_score"], r["beat_close_pct"], r["warn"]) for r in band] == [
         ("55-64", 2, 59.1, 100.0, False)]
+
+
+def _decision(conn, token, verdict="SKIP", hours=5, check="edge", edge=0.01, condition=None):
+    conn.execute(
+        """INSERT INTO rule_picks (token_id, condition_id, decided_at, game_start, sport, event_title, question,
+                                   market_type, outcome, verdict, check_code, decided_by, my_price, fair_price, edge,
+                                   stake)
+           VALUES (%s, %s, now() - interval '3 hours', now() + make_interval(hours => %s), 'nba', 'Heat vs. Magic',
+                   'Heat vs. Magic', 'moneyline', 'Heat', %s, %s, 'why', 0.5, 0.505, %s, %s)""",
+        (token, condition or "c" + token, hours, verdict, check, edge, 100 if verdict == "BET" else 0))
+    conn.commit()
+
+
+def test_a_moved_game_is_read_again_at_its_new_start(conn):
+    """A bet whose game Polymarket moves later forgets the close and the fill read at the old start, and is open."""
+    _decision(conn, "m", "BET", hours=-1, check="passed")
+    conn.execute("UPDATE rule_picks SET filled = false, close_price = 0.52, clv = 0.04")
+    conn.execute("INSERT INTO markets (condition_id, game_start) VALUES ('cm', now() + interval '2 days')")
+    conn.commit()
+    assert rules.grade(conn, None)["moved"] == 1
+    r = conn.execute("SELECT * FROM rule_picks").fetchone()
+    assert r["filled"] is None and r["close_price"] is None and r["clv"] is None
+
+
+def test_pruning_keeps_the_markets_the_rules_wait_on(conn):
+    """A market nobody holds any more (its wallet was dropped) stays while a bet on it has no result."""
+    from sbmodel import prune
+    for c in ("wait", "done", "nobody"):
+        conn.execute("INSERT INTO markets (condition_id, market_type) VALUES (%s, 'moneyline')", (c,))
+    _decision(conn, "w", "BET", hours=-1, check="passed", condition="wait")
+    _decision(conn, "d", "BET", hours=-40, check="passed", condition="done")
+    conn.execute("UPDATE rule_picks SET graded_at = now() WHERE token_id = 'd'")
+    conn.commit()
+    prune.prune(conn)
+    assert [r["condition_id"] for r in conn.execute("SELECT condition_id FROM markets")] == ["wait"]

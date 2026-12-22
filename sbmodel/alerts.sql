@@ -5,6 +5,7 @@
 -- its time then ending "already started" (until Dec 16 such a bet was never sent: two $100 bets on Dec 15). $0
 -- bets (Kelly says no stake) and the fast trigger's signals (hundreds a day, no confidence score) aren't sent. The
 -- run that logs a bet also pushes it to the phone at once (sbmodel/notify.py). Apply by hand, like dispatch.sql.
+-- Nothing calls it since Dec 22, when Hasan adopted his own rules: claim_rule_alerts(), below, took over.
 CREATE TABLE IF NOT EXISTS bet_alerts (
     token_id   text PRIMARY KEY,
     alerted_at timestamptz NOT NULL DEFAULT now()
@@ -62,8 +63,8 @@ BEGIN
     END IF;
 END $$;
 
--- Hasan's rules (sbmodel/rules.py, Dec 22) replace the alerts above: claim_rule_alerts() returns each BET not yet
--- sent, as the line the Claude scheduled tasks post, and marks it sent (rule_alerts). A line gives what the rules
+-- Hasan's rules (sbmodel/rules.py, Dec 22) replaced the alerts above: claim_rule_alerts() returns each BET not yet
+-- sent, as the line the Claude scheduled task posts, and marks it sent (rule_alerts). A line gives what the rules
 -- ask of every alert: BET, the bettor's price, my price (the resting buy), the fair price, the edge, the stake in
 -- units and dollars and the check that decided it, then the bettor's record behind it. Its confidence is the
 -- rules' own (the chance it beats the no-vig close at my price; sbmodel/rules.py). Every number in it was worked

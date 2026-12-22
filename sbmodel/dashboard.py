@@ -79,7 +79,7 @@ def refresh(conn, client=None, log_signals: bool = False, sources=None) -> dict:
         out["paper_log"] = log_picks(conn, sources)
         if client is not None:
             from . import rules
-            try:  # Hasan's rules decide the bets he is sent (sbmodel/rules.py); the old card's log goes on beside them
+            try:  # Hasan's rules decide the bets (sbmodel/rules.py); the old card's log only goes on to compare
                 out["rules"] = rules.run(conn, client)
             except Exception as e:
                 conn.rollback()

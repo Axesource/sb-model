@@ -1,7 +1,8 @@
 """Hasan's bet rules (Dec 22): which tail bets to copy, at what price and for how much. They replace the card's
-grading and sizing (its model chance, points, confidence score and quarter Kelly) for the bets Hasan is sent. The
-old card still keeps its paper record (paper_picks, sbmodel/grading.py), so the two can be compared; these rules
-keep theirs apart, in rule_picks. Every number is worked out here, in code.
+grading and sizing (its model chance, points, confidence score and quarter Kelly): Hasan adopted them on Dec 22, so
+they decide the paper bets, the alerts and the results (dash.paper_bets). The old card goes on logging (paper_picks,
+sbmodel/grading.py) only to compare the two; these rules' decisions are in rule_picks. Every number is worked out
+here, in code.
 
 Settings: a $10,000 bankroll and a $100 unit; a stake is 0.5 units or more, and a game takes 3 units at most, all
 its bets together. Prices are chances, 0 to 1.
@@ -455,13 +456,13 @@ def grade(conn, client) -> dict:
     """After the start: the close, CLV at my price for every side (BET or SKIP), and whether a resting buy there
     filled (the price traded down to it after it was decided and before the start, as the paper log tests it; for a
     SKIP, whether it would have); after the result, ROI at my price for every side and the P&L of the BETs that
-    filled. A game Polymarket moved
-    later is graded at its new start; one it says started earlier, at that start."""
+    filled. A SKIP with no close or result after SHADOW_DAYS is left ungraded; a BET is a bet until it has one. A game
+    Polymarket moved later is graded at its new start; one it says started earlier, at that start."""
     rows = conn.execute(
         """SELECT r.*, m.game_start AS market_start FROM rule_picks r
            LEFT JOIN markets m ON m.condition_id = r.condition_id
            WHERE r.graded_at IS NULL AND r.game_start < now() - interval '5 minutes'
-             AND r.game_start > now() - make_interval(days => %s)
+             AND (r.verdict = 'BET' OR r.game_start > now() - make_interval(days => %s))
            ORDER BY r.game_start, r.token_id""", (G.SHADOW_DAYS,)).fetchall()
     conn.commit()
     out = {"open": len(rows), "graded": 0, "filled": 0, "missed": 0, "moved": 0}
@@ -471,8 +472,9 @@ def grade(conn, client) -> dict:
     for r in rows:
         start, moved = r["game_start"], r["market_start"]
         if moved is not None and moved > start + G.POSTPONED:
-            conn.execute("UPDATE rule_picks SET game_start = %s, updated_at = now() WHERE token_id = %s",
-                         (moved, r["token_id"]))
+            conn.execute("""UPDATE rule_picks SET game_start = %s, close_price = NULL, clv = NULL, filled = NULL,
+                                   payout = NULL, roi = NULL, pnl = NULL, updated_at = now()
+                            WHERE token_id = %s""", (moved, r["token_id"]))
             conn.commit()
             out["moved"] += 1
             continue
