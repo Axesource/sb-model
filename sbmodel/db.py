@@ -68,15 +68,21 @@ def init_schema(conn: psycopg.Connection, tries: int = 6, lock_wait: str = "60s"
             time.sleep(pause * attempt)
 
 
-def recent_nightly(conn: psycopg.Connection, hours: float = 12):
-    """When a nightly last finished, if it did within the given hours; else None."""
+def recent_run(conn: psycopg.Connection, commands: tuple[str, ...], hours: float):
+    """When one of these commands last finished, if it did within the given hours; else None."""
     exists = conn.execute("SELECT to_regclass('public.pipeline_runs') IS NOT NULL AS ok").fetchone()["ok"]
     t = None
     if exists:
-        t = conn.execute("""SELECT max(finished_at) AS t FROM pipeline_runs WHERE command = 'nightly'
-                            AND finished_at > now() - make_interval(secs => %s)""", (hours * 3600,)).fetchone()["t"]
+        t = conn.execute("""SELECT max(finished_at) AS t FROM pipeline_runs WHERE command = ANY(%s)
+                            AND finished_at > now() - make_interval(secs => %s)""",
+                         (list(commands), hours * 3600)).fetchone()["t"]
     conn.commit()
     return t
+
+
+def recent_nightly(conn: psycopg.Connection, hours: float = 12):
+    """When a nightly last finished, if it did within the given hours; else None."""
+    return recent_run(conn, ("nightly",), hours)
 
 
 def nightly_due(conn: psycopg.Connection, hour: int, window: tuple[int, int] = (8, 22)) -> bool:

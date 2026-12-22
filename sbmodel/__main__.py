@@ -55,6 +55,7 @@ log = logging.getLogger("sbmodel")
 
 
 AUTO_NIGHTLY_HOURS = (8, 22)  # UTC hours when a scheduled run may start the nightly
+SCAN_FRESH_MINUTES = 30       # an hourly scan (pregame --if-stale) skips when one finished this recently
 
 
 def main(argv=None):
@@ -68,7 +69,8 @@ def main(argv=None):
     ap.add_argument("--no-compact", action="store_true",
                     help="prune and cleanup: free deleted rows' space for reuse instead of rewriting the tables")
     ap.add_argument("--if-stale", action="store_true",
-                    help="nightly only if none finished in the last 12 hours (the workflow's backup slots)")
+                    help="nightly only if none finished in the last 12 hours (the workflow's backup slots); pregame "
+                         "only if no scan finished in the last 30 minutes (its hourly slots)")
     ap.add_argument("--wallet", action="append", default=[],
                     help="wallet(s) for inspect or review, or the only ones to sync")
     ap.add_argument("--via", default="manual", choices=["manual", "tape", "hold"],
@@ -98,6 +100,11 @@ def main(argv=None):
         last = db.recent_nightly(conn)
         if last is not None:
             log.info("a nightly already finished at %s; this backup slot has nothing to do", last)
+            return
+    if args.if_stale and "pregame" in cmds:
+        last = db.recent_run(conn, ("pregame", "nightly"), hours=SCAN_FRESH_MINUTES / 60)
+        if last is not None:
+            log.info("a scan already finished at %s; this hourly slot has nothing to do", last)
             return
 
     if cmds & {"init-db", "nightly"}:
@@ -267,8 +274,9 @@ def main(argv=None):
             print(json.dumps(r))
         passed = sum(r["pass"] for r in res)
         print(f"{passed}/{len(res)} wallets within 2%")
-    if "nightly" in cmds:
-        db.record_run(conn, "nightly", started)
+    for command in ("nightly", "pregame"):
+        if command in cmds:
+            db.record_run(conn, command, started)
     log.info("API calls: %d", client.calls)
 
 

@@ -2,6 +2,7 @@
 import os
 import threading
 import time
+from pathlib import Path
 
 import psycopg
 import pytest
@@ -40,6 +41,36 @@ def test_backup_slots_skip_after_a_finished_nightly(conn):
     conn.execute("DROP TABLE pipeline_runs")
     conn.commit()
     assert db.recent_nightly(conn) is None  # before the schema has the table, the backup slot just runs
+
+
+def test_an_hourly_scan_skips_when_one_just_finished_and_never_counts_as_a_nightly(conn, monkeypatch):
+    from sbmodel import __main__ as cli
+
+    class Synced(Exception):
+        pass
+
+    def sync_all(*a, **k):
+        raise Synced
+
+    monkeypatch.setattr(cli.db, "connect", lambda: conn)
+    monkeypatch.setattr(cli.sync, "sync_all", sync_all)
+    db.record_run(conn, "pregame", time.time() - 240)
+    cli.main(["pregame", "--if-stale"])                      # one finished just now: nothing to do
+    assert db.recent_nightly(conn) is None                   # a scan never stands in for the nightly
+    with pytest.raises(Synced):
+        cli.main(["pregame"])                                # one asked for by name always runs
+    conn.execute("UPDATE pipeline_runs SET finished_at = now() - interval '31 minutes'")
+    conn.commit()
+    with pytest.raises(Synced):
+        cli.main(["pregame", "--if-stale"])
+
+
+def test_the_hourly_slot_only_ever_runs_a_scan():
+    text = (Path(__file__).parents[1] / ".github/workflows/nightly.yml").read_text()
+    slot = "37 * * * *"
+    assert f'- cron: "{slot}"' in text
+    assert f"github.event.schedule == '{slot}' && 'pregame'" in text   # new bets only: never "auto" or the nightly
+    assert f"github.event.schedule == '{slot}' && '--if-stale'" in text
 
 
 def test_a_scheduled_run_starts_the_nightly_only_when_it_is_due(conn):

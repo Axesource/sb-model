@@ -6,14 +6,18 @@ on:
   # finished in the last 20 hours (between 8:00 and 22:00 UTC, after US games settle; at any hour past 30 hours),
   # otherwise a pre-game run. The refreshes through the day come from the dispatcher instead
   # (supabase/functions/dispatcher: pg_cron starts this workflow at the times it names, Toronto time), and until
-  # its GitHub token is set, from two Claude scheduled tasks: since Dec 17, to limit Hasan's Claude usage, only
-  # "auto" at 12:23 PM (11:23 AM until Dec 19) and a pre-game run at 4:59 PM. The 11 AM slot here was dropped on Dec 15 when the
-  # 11:23 AM run took its place.
+  # its GitHub token is set, from Claude scheduled tasks: "auto" at 12:23 PM and pre-game runs at 4:59 PM and, since
+  # Dec 22 (Hasan: "add more scans that only look for new bets and don't work towards the wallet changes"), at
+  # 8:41 AM, 6:41 PM and 7:41 PM. The hourly slot below is for the same ask: a pre-game run only, never a nightly, so
+  # it reads the tracked wallets' new bets and changes no wallet. It costs no Claude usage. The slots start 4 to 10
+  # hours late (Dec 16-22), so with one an hour a scan still comes about every hour, at no set minute.
   schedule:
     # On time: 5:17, 6:47 and 8:17 AM Toronto.
     - cron: "17 10 * * *"
     - cron: "47 11 * * *"
     - cron: "17 13 * * *"
+    # Every hour: new bets only (the "run" step below gives this slot its command; the others are "auto").
+    - cron: "37 * * * *"
   workflow_dispatch:
     inputs:
       command:
@@ -55,9 +59,9 @@ jobs:
       - run: pip install -r requirements.txt
       - name: run
         env:
-          CMD: ${{ github.event.inputs.command || 'auto' }}
+          CMD: ${{ github.event.inputs.command || (github.event.schedule == '37 * * * *' && 'pregame') || 'auto' }}
           LIMIT: ${{ github.event.inputs.limit }}
-          ARGS: ${{ github.event.inputs.args }}
+          ARGS: ${{ github.event.inputs.args || (github.event.schedule == '37 * * * *' && '--if-stale') || '' }}
         # CMD may list several commands, e.g. "picks score report"
         run: python -m sbmodel $CMD ${LIMIT:+--limit "$LIMIT"} $ARGS
 

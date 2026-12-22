@@ -159,22 +159,26 @@ time. GitHub's schedule fires its slots hours late or drops them (Dec 12-14: no 
 times, Toronto time, it starts the workflow through GitHub's API: `auto` at 5:23, 8:23 and 11:23 AM, `pregame` at
 1:23, 3:23, 4:59, 6:23, 7:23 and 9:23 PM (1:23 and 4:59 PM since Dec 15), and at 12:23 PM too on weekends. It skips
 a slot when a run started in the last 20 minutes. It needs the Edge Function secret `GITHUB_DISPATCH_TOKEN` (Setup);
-until that is set it only notes each slot in `dispatch_log`, and two Claude scheduled tasks start the runs instead
-(the morning `auto` runs come from GitHub's schedule). Since Dec 17 they start two a day, to limit Hasan's Claude
-usage: `auto` at 12:23 PM and `pregame` at 4:59 PM. The morning one was at 11:23 AM until Dec 19, when Hasan moved
-it so the bets from the morning nightly (usually done by noon) are alerted before the afternoon games. Once the token
-is set, the dispatcher should keep to those two
-until he asks for more. Those timed runs skip the test job, to save Actions minutes: a pre-game run bills about
-2 minutes.
+until that is set it only notes each slot in `dispatch_log`, and Claude scheduled tasks start the timed runs instead,
+each sending its new bets: `auto` at 12:23 PM and `pregame` at 4:59 PM (the two Hasan kept on Dec 17 to limit his
+Claude usage), and since Dec 22 `pregame` at 8:41 AM, 6:41 PM and 7:41 PM, when he asked for "more scans that only
+look for new bets and don't work towards the wallet changes". `pregame` is that scan: it reads the tracked wallets'
+new bets, refreshes the card, logs new bets under both sets of rules and grades finished games; it never finds,
+scores or removes a wallet (the nightly does). The three times come from the fast trigger's signals of Dec 14-22: in
+the sports that have had bets, 12:23 and 4:59 PM saw 68% of the tails' new sides before their games, and with the
+three 81%. GitHub's schedule adds a `pregame` every hour at no Claude usage (`--if-stale`: it skips when a scan
+finished in the last 30 minutes); it starts 4 to 10 hours late, so those come about hourly at no set minute, and the
+next alert check sends their bets. Those timed runs skip the test job, to save Actions minutes: a pre-game run bills
+about 2 minutes.
 
-Bet alerts (`sbmodel/alerts.sql`): since Dec 22 the two Claude scheduled tasks call `claim_rule_alerts()`, which
-returns each new BET under Hasan's rules (above) as a ready line: the bettor's price, my price, the fair price, the
-edge, the confidence, the stake in units and dollars and the check that decided it. Before then they called
-`claim_bet_alerts()` and posted each new staked card bet in
-the project with its price, stake, edge and confidence (0-100). The function returns the staked bets that haven't
-been sent and marks them sent in `bet_alerts`, including one logged in the last 24 hours whose game started before
-the task ran ("already started"). $0 bets and the fast trigger's signals (hundreds a day, with no confidence score)
-aren't sent.
+Bet alerts (`sbmodel/alerts.sql`): the Claude scheduled tasks call `claim_bet_alerts()` and post each new staked card
+bet in the project with its price, stake and edge (its confidence is left out since Dec 22: Hasan wants no score that
+doesn't come from his rules' numbers). The function returns the staked bets that haven't been sent and marks them
+sent in `bet_alerts`, including one logged in the last 24 hours whose game started before the task ran ("already
+started"). $0 bets and the fast trigger's signals (hundreds a day) aren't sent. Once Hasan's rules pass his test and
+he says so, the tasks call `claim_rule_alerts()` instead, which returns each new BET under them as a ready line: the
+bettor's price, my price, the fair price, the edge, the confidence, the stake in units and dollars and the check that
+decided it.
 
 Phone alerts (`sbmodel/notify.py`): off. On Dec 16 Hasan chose to keep the alerts in Claude, so no `NTFY_TOPIC`
 secret is set and nothing is sent. With one set, the run that logs a staked bet would push it to the phone at once
@@ -232,7 +236,8 @@ release; if that upload fails, nothing is deleted (`sbmodel/archive.py`).
   works as a password: make it long and random, letters, digits, `-` and `_`), and store the same name as the
   repository secret `NTFY_TOPIC`. Then run `notifytest` from the Actions tab to check the phone gets it.
 - Run the workflow by hand from the Actions tab (`nightly` with limit `25` for a quick first test).
-  GitHub's schedule also starts it three times each morning; the dispatcher starts the timed runs.
+  GitHub's schedule also starts it three times each morning, and a scan for new bets every hour; the dispatcher
+  starts the timed runs.
 
 Settings live in `sbmodel/config.py` and can be overridden with environment variables of the same name.
 
