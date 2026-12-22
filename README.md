@@ -80,6 +80,14 @@ BET or SKIP with every number and the check that decided it; `dash.rule_log` lis
 record (CLV at my price, fills, P&L) and `dash.rule_confidence` the monthly check of the score against how often
 each score band beat the close. The settings are `model_params` rows named `rule_*`.
 
+Until the backtest approves them (Hasan, Dec 22: "Backtest the new rules on my bet log before using them live"),
+they log on paper only and the alerts stay on the old card. `python -m sbmodel rulecheck` (read-only,
+`sbmodel/rulecheck.py`) is that backtest: every side in the paper log is decided again as of when it was logged
+(the tails then, their records from games already started, my price the best bid then, its fill from the paper or
+shadow log), the cutoffs are tuned on the oldest 70% and tested once on the newest 30%, and the old card, the new
+rules and their skips are compared on bets, average stake, CLV, ROI and the biggest drawdown. It approves the rules
+only if their filled bets beat the filled skips on CLV in the test set, with 50 or more bets there.
+
 ## The card and the bet rule (paper only)
 
 `dash.best_bets` scores both sides of every market the tails, holds and fades hold in the next 36

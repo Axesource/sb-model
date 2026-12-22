@@ -135,22 +135,25 @@ def bettor_stats(conn, wallets: list[str]) -> dict:
     by_wallet = defaultdict(list)
     for r in rows:
         by_wallet[r["wallet"]].append(r)
-    out = {}
-    for w, ps in by_wallet.items():
-        record = defaultdict(list)
-        markets = defaultdict(set)
-        sold = 0
-        for p in ps:
-            markets[p["condition_id"]].add(p["token_id"])
-            buy = float(p["buy_shares"] or 0)
-            if buy > 0 and float(p["sell_shares"] or 0) >= SOLD_EARLY * buy:
-                sold += 1
-            if classify(p) is None and p["settled"] and p["close_price"] is not None and (p["avg_price"] or 0) > 0:
-                record[(p["sport"], p["market_type"])].append(float(p["close_price"]) / float(p["avg_price"]) - 1)
-        out[w] = {"record": {k: sorted(v) for k, v in record.items()},
-                  "both_pct": 100 * sum(1 for t in markets.values() if len(t) > 1) / len(markets),
-                  "sold_pct": 100 * sold / len(ps)}
-    return out
+    return {w: stats_of(ps) for w, ps in by_wallet.items()}
+
+
+def stats_of(ps: list[dict]) -> dict:
+    """One wallet's record from its picks (bettor_stats; the backtest, sbmodel/rulecheck.py, passes the picks it had
+    when a side was logged)."""
+    record = defaultdict(list)
+    markets = defaultdict(set)
+    sold = 0
+    for p in ps:
+        markets[p["condition_id"]].add(p["token_id"])
+        buy = float(p["buy_shares"] or 0)
+        if buy > 0 and float(p["sell_shares"] or 0) >= SOLD_EARLY * buy:
+            sold += 1
+        if classify(p) is None and p["settled"] and p["close_price"] is not None and (p["avg_price"] or 0) > 0:
+            record[(p["sport"], p["market_type"])].append(float(p["close_price"]) / float(p["avg_price"]) - 1)
+    return {"record": {k: sorted(v) for k, v in record.items()},
+            "both_pct": 100 * sum(1 for t in markets.values() if len(t) > 1) / len(markets),
+            "sold_pct": 100 * sold / len(ps)}
 
 
 # ---- one side --------------------------------------------------------------------------------------------------

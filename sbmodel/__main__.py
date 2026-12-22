@@ -31,6 +31,9 @@
               an "ALERT {...}" line, for when the scheduled task can't reach the database itself
   simbids     the paper bets taken at the ask (before Dec 14) replayed as resting buys at the bid, with no fee,
               counted only if the price came down to the bid before the start (read-only; sbmodel/simbids.py)
+  rulecheck   the backtest of Hasan's rules on the paper log: every logged side decided as of when it was logged,
+              at the bid then; cutoffs tuned on the oldest 70%, tested once on the newest 30% (read-only;
+              sbmodel/rulecheck.py)
   notifytest  send one test phone alert through ntfy, to check the NTFY_TOPIC secret (sbmodel/notify.py); every
               run that logs a staked bet pushes it the same way
   fills       check the open resting buys against the prices since they went in: filled so far, or still resting
@@ -59,7 +62,7 @@ def main(argv=None):
     ap.add_argument("commands", nargs="+", choices=["init-db", "discover", "sync", "picks", "score", "nightly", "report",
                                         "validate", "dbstats", "inspect", "apispec", "sheetrows", "prune", "dash",
                                         "cleanup", "export", "probe", "grade", "pregame", "auto", "review", "trim",
-                                        "closecheck", "alerts", "simbids", "notifytest", "fills"])
+                                        "closecheck", "alerts", "simbids", "notifytest", "fills", "rulecheck"])
     ap.add_argument("--limit", type=int, default=None, help="max wallets / tokens this run")
     ap.add_argument("--skip-discover", action="store_true")
     ap.add_argument("--no-compact", action="store_true",
@@ -255,6 +258,9 @@ def main(argv=None):
     if "simbids" in cmds:
         from .simbids import print_simulation, simulate
         print_simulation(*simulate(conn, client))
+    if "rulecheck" in cmds:
+        from .rulecheck import backtest, print_backtest
+        print_backtest(backtest(conn))
     if "validate" in cmds:
         res = validate.validate(conn, client)
         for r in res:
