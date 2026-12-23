@@ -64,6 +64,13 @@ jobs:
         run: pip install -r research/requirements-data.txt
       - if: startsWith(matrix.mod, 'tape')
         run: pip install -r research/requirements-tape.txt
+      # Sportsbook odds from OddsPortal, whose terms don't permit scraping: the repository variable ODDSPORTAL_OK has
+      # to be set to 1 first (research/oddsportal.py). Only the study's summary leaves the job, not the odds.
+      - if: matrix.mod == 'oddsportal'
+        run: |
+          pip install -r research/requirements-odds.txt
+          playwright install --with-deps chromium
+          echo "ODDSPORTAL_OK=${{ vars.ODDSPORTAL_OK }}" >> "$GITHUB_ENV"
       - run: python -m "research.${{ matrix.mod }}" --shard ${{ matrix.shard }} --of ${{ matrix.of }}
       - uses: actions/upload-artifact@v4
         if: always()

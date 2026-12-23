@@ -31,6 +31,7 @@ Read-only research behind the live model's settings (Dec 2026). Nothing here wri
 | `ask6.py` | What to add or remove to turn the live rule's replay ROI positive: segments, 15 remove rules fixed in advance, a sport cut judged out of sample, other margins, push 0.5, a fade veto, the bets at the bid, and re-walked wallet variants (light tails, conviction, best 10/15/20/30 tails) | `results/ask6.json` |
 
 | `book_check.py` | NFL moneylines: Polymarket's close against the books' no-vig closing line (nflverse), and the card's bets' CLV against each | `results/book_check.json` |
+| `oddsportal.py` | Sportsbook odds (OddsPortal, through OddsHarvester) as the fair price on the paper log: do sides under it do better, and would capping the live rules' fair price at it have helped? | `results/oddsportal.json` (once run) |
 
 `results/ask4_split90_days61_90.json`, `results/ask3_split60_one_rating.json` and `results/ask3_with_fades.json`
 are earlier passes, kept for the record; the module docstrings say what superseded them.
@@ -67,6 +68,11 @@ as parquet under `research/data/external/` (never in the database).
 `book_chance(game, team_is_home)` gives the books' no-vig chance for a side. The closing line is only known at the
 start, so in a backtest it is a yardstick (CLV against the books), not an input to the bet.
 
+`oddsportal.py` reads per-bookmaker odds with their history for the NBA, NFL, college football, NHL moneylines and
+seven soccer leagues, with OddsHarvester (MIT), and removes the margin with shin (MIT). OddsPortal's terms don't permit
+scraping its content, so it collects only with `ODDSPORTAL_OK=1` set. Which books it lists depends on where it runs:
+OddsHarvester's own recordings, made from France, have no Pinnacle.
+
 Looked at and not used: `nfl_data_py` (deprecated by nflverse for nflreadpy, and pins pandas < 2), `nba_api` (no
 injury feed, which ESPN already gives the paper log, and stats.nba.com often refuses cloud machines), Jeff
 Sackmann's tennis data (the repositories are gone; the mirror stops at 25 May 2026 and is CC BY-NC-SA, non-commercial
@@ -85,6 +91,8 @@ python -m research.ask4
 python -m research.ask5         # reads the cached walk-forward cards
 python -m research.ask6         # reads the cached cards; walks the wallet variants on first use (~5 min each)
 pip install -r research/requirements-data.txt
+pip install -r research/requirements-odds.txt && playwright install chromium
+ODDSPORTAL_OK=1 python -m research.oddsportal   # needs DATABASE_URL
 python -m research.book_check   # needs results/signal_cards_main.csv.gz (signal.py) and data/markets.csv.gz
 ```
 

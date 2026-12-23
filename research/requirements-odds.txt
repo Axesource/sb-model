@@ -1,0 +1,4 @@
+# The sportsbook odds of research/oddsportal.py: OddsHarvester (MIT) reads OddsPortal with a browser
+# (`playwright install chromium` after this), and shin (MIT) takes the bookmaker's margin out. Python 3.12+.
+oddsharvester==0.20.0
+shin==0.2.2
