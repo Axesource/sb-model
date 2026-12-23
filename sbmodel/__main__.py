@@ -34,6 +34,8 @@
   rulecheck   the backtest of Hasan's rules on the paper log: every logged side decided as of when it was logged,
               at the bid then; cutoffs tuned on the oldest 70%, tested once on the newest 30% (read-only;
               sbmodel/rulecheck.py)
+  newscheck   what the NBA's injury report says for the coming NBA sides that are bets or that a price drop stopped:
+              any news since the bettor bought (read-only; sbmodel/nbanews.py)
   notifytest  send one test phone alert through ntfy, to check the NTFY_TOPIC secret (sbmodel/notify.py); every
               run that logs a staked bet pushes it the same way
   fills       check the open resting buys against the prices since they went in: filled so far, or still resting
@@ -63,7 +65,8 @@ def main(argv=None):
     ap.add_argument("commands", nargs="+", choices=["init-db", "discover", "sync", "picks", "score", "nightly", "report",
                                         "validate", "dbstats", "inspect", "apispec", "sheetrows", "prune", "dash",
                                         "cleanup", "export", "probe", "grade", "pregame", "auto", "review", "trim",
-                                        "closecheck", "alerts", "simbids", "notifytest", "fills", "rulecheck"])
+                                        "closecheck", "alerts", "simbids", "notifytest", "fills", "rulecheck",
+                                        "newscheck"])
     ap.add_argument("--limit", type=int, default=None, help="max wallets / tokens this run")
     ap.add_argument("--skip-discover", action="store_true")
     ap.add_argument("--no-compact", action="store_true",
@@ -268,6 +271,9 @@ def main(argv=None):
     if "rulecheck" in cmds:
         from .rulecheck import backtest, print_backtest
         print_backtest(backtest(conn))
+    if "newscheck" in cmds:
+        from .nbanews import newscheck
+        newscheck(conn)
     if "validate" in cmds:
         res = validate.validate(conn, client)
         for r in res:

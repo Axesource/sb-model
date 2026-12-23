@@ -312,6 +312,34 @@ def backtest(conn) -> dict:
     return out
 
 
+def drops_by_news(conn, reports) -> dict[str, list[tuple[dict, dict]]]:
+    """The log's NBA sides that the live rules bet, and those only the price drop stopped, split by what the injury
+    report said when they were logged (nbanews): news since the bettor's first buy, none, or not read. Each is
+    (the side, its deciding tail's numbers)."""
+    sides = [s for s in _sides(conn)[0] if s["sport"] == "nba"]
+    wallets = sorted({d.get("wallet") for s in sides for d in (s["drivers"] or []) if d.get("wallet")})
+    out = defaultdict(list)
+    if not wallets:
+        return out
+    recs = Records(conn, wallets, sides[0]["logged_at"] - timedelta(days=config.LOOKBACK_DAYS), sides[-1]["logged_at"])
+    since = {(r["wallet"], r["token_id"]): r["first_at"] for r in conn.execute(
+        R.FIRST_BUYS_SQL, (wallets, [s["token_id"] for s in sides]))}
+    conn.commit()
+    prm = R.settings(conn)
+    for s in sides:
+        results = [R.check_bettor(b, st, s["price"], 0.0, both, prm, 0.0) for b, st, both in _tails(s, recs)]
+        if not results:
+            continue
+        d = R.decide_side(results, prm)
+        if d["verdict"] == "BET":
+            out["bet"].append((s, d["pick"]))
+        elif d["check"] == "price":
+            n = reports.news(s["event_title"], s["game_start"].timestamp(),
+                             since.get((d["pick"]["wallet"], s["token_id"])), s["logged_at"].timestamp())
+            out[{True: "news", False: "no news", None: "not read"}[n["news"]]].append(({**s, "why": n["why"]}, d["pick"]))
+    return out
+
+
 def _row(label: str, s: dict | None) -> str:
     if not s or not s.get("bets"):
         return f"  {label:<34} {0:>5} {s.get('never_filled', 0) if s else 0:>9}"

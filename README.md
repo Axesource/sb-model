@@ -67,21 +67,25 @@ sport by its number of bets there), and the card uses the rating for the game's 
 
 ## Hasan's rules: the bets, the alerts and the results (Dec 22)
 
-`sbmodel/rules.py` decides the paper bets, and the alerts and results follow it: Hasan adopted it on Dec 22 in place of
-the card's grading and sizing below (its model chance, points, confidence and quarter Kelly). The card goes on logging
-only so the two can be compared. Every side a tail holds in the next 36 hours is checked once per run, after the
-snapshot: a tail's fair price is its entry x (1 + its average CLV in that sport and bet type x bets / (bets + 50)), my
-price is a resting buy at the best bid (read then, no fee), edge = fair / my price - 1, and the stake is full Kelly on
-the $10,000 bankroll, rounded down, from 0.5 units up to 5 units ($500) a game (3 until Dec 23). A BET needs a tail with 20+ settled bets there
-at a CLV above zero, no habit of betting both sides or selling early, a bet at least its usual size, an edge above zero
-and my price no more than 5% below its entry. The side's confidence (the chance it beats the no-vig close at my price,
-from that tail's past bets: 100 x (hits + 25) / (past bets + 50)) is shown and changes no stake. Each side goes into
-`rule_picks`, BET or SKIP with every number and the check that decided it; `dash.rule_card` lists the ones still to
-come, `dash.rule_log` all of them, `dash.rule_record` is the record (CLV at my price, fills, P&L) and
-`dash.rule_confidence` the monthly check of the score against how often each score band beat the close. The settings
-are `model_params` rows named `rule_*`; the cutoffs above are the ones the Dec 22 backtest picked, his choice (he wrote
-them as a 2%+ edge, a price at most 3% below and a confidence of 50+ from 50+ past bets, which is what rules.py falls
-back to without those rows).
+`sbmodel/rules.py` decides the paper bets, and the alerts and results follow it: Hasan adopted it on Dec 22 in place
+of the card's grading and sizing below (its model chance, points, confidence and quarter Kelly). The card goes on
+logging only so the two can be compared. Every side a tail holds in the next 36 hours is checked once per run, after
+the snapshot: a tail's fair price is its entry x (1 + its average CLV in that sport and bet type x bets / (bets +
+50)), my price is a resting buy at the best bid (read then, no fee), edge = fair / my price - 1, and the stake is full
+Kelly on the $10,000 bankroll, rounded down, from 0.5 units up to 5 units ($500) a game (3 until Dec 23). A BET needs
+a tail with 20+ settled bets there at a CLV above zero, no habit of betting both sides or selling early, a bet at
+least its usual size, an edge above zero and my price no more than 5% below its entry. An NBA side the drop alone
+would stop is looked up in the league's injury report (Hasan, Dec 23; `sbmodel/nbanews.py`, read with the
+`nbainjuries` package): a change in any player's status on either team since the tail first bought is news and a skip,
+no change lets the bet through at the lower price, and a report that can't be read, or a team that hasn't filed for
+the game, is still a skip. The side's confidence (the chance it beats the no-vig close at my price, from that tail's
+past bets: 100 x (hits + 25) / (past bets + 50)) is shown and changes no stake. Each side goes into `rule_picks`, BET
+or SKIP with every number and the check that decided it; `dash.rule_card` lists the ones still to come,
+`dash.rule_log` all of them, `dash.rule_record` is the record (CLV at my price, fills, P&L) and `dash.rule_confidence`
+the monthly check of the score against how often each score band beat the close. The settings are `model_params` rows
+named `rule_*`; the cutoffs above are the ones the Dec 22 backtest picked, his choice (he wrote them as a 2%+ edge, a
+price at most 3% below and a confidence of 50+ from 50+ past bets, which is what rules.py falls back to without those
+rows).
 
 His test: "Approve the new rules only if the bets they take beat the bets they skip on CLV in the test set. If they
 take fewer than 50 bets there, call it inconclusive and keep testing on paper." `python -m sbmodel rulecheck`
@@ -206,7 +210,8 @@ Other commands: `init-db`, `discover`, `sync`, `picks`, `score`, `report`, `vali
 (phase 0 test: our P&L vs Polymarket's own on the same markets, for 20 wallets, should be within 2%),
 `dbstats` (table sizes and where the space goes), `prune` (drop props and markets nobody picked, then
 `VACUUM FULL`; run it if the database nears 500 MB), `sheetrows` (the Sources tab rows as JSON),
-`inspect --wallet 0x…` and `apispec` (debugging). Near the free plan's 500 MB, run `prune` and `cleanup` with
+`inspect --wallet 0x…` and `apispec` (debugging), `newscheck` (what the NBA's injury report says for the coming bets
+and price drops, and how past price drops did with news and without). Near the free plan's 500 MB, run `prune` and `cleanup` with
 `--no-compact`: `VACUUM FULL` needs room for a second copy of each table, and the plain vacuum frees the deleted
 rows' space for new ones instead.
 

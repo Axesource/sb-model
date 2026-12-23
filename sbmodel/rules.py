@@ -32,7 +32,10 @@ A side is a BET only if a tail on it passes every check, in this order; the firs
                sides of this market.
   size         this bet is at least their usual (median) stake.
   edge         2% or more.
-  price        my price isn't more than 3% below their entry: a drop that big usually means news.
+  price        my price isn't more than 3% below their entry: a drop that big usually means news. In the NBA it is
+               looked up (Hasan, Dec 23): if the league's injury report shows no change for either team since the
+               bettor first bought (sbmodel/nbanews.py), the drop alone doesn't stop the bet; if it does, or can't be
+               read, the side is a SKIP.
   minimum      the stake is 0.5 units or more. It is never rounded up.
   game cap     5 units ($500) a game, BETs on it from earlier runs included.
 Those are his rules as he wrote them, which DEFAULTS keep. The backtest (sbmodel/rulecheck.py) was inconclusive on
@@ -70,6 +73,7 @@ from psycopg.types.json import Jsonb
 
 from . import config
 from . import grading as G
+from .nbanews import Reports
 from .scoring import classify
 
 log = logging.getLogger(__name__)
@@ -177,9 +181,10 @@ def _num(v) -> float | None:
 
 
 def check_bettor(b: dict, st: dict | None, bid: float | None, price_at: float | None, both_here: bool,
-                 prm: dict, now: float) -> dict:
+                 prm: dict, now: float, news: dict | None = None) -> dict:
     """One tail's bet on a side through the checks (see the module doc). b: its position (dash.positions_snap);
-    st: its record (bettor_stats); bid and price_at: my price and when it was read (epoch seconds)."""
+    st: its record (bettor_stats); bid and price_at: my price and when it was read (epoch seconds); news: what the
+    NBA's injury report says since its first buy (nbanews.Reports.news), once it has been looked up."""
     sport, mtype = b.get("sport"), b.get("market_type")
     past = ((st or {}).get("record") or {}).get((sport, mtype)) or []
     n, avg = len(past), (sum(past) / len(past) if past else None)
@@ -194,7 +199,7 @@ def check_bettor(b: dict, st: dict | None, bid: float | None, price_at: float | 
     gap, hits, conf = confidence(past, entry, bid if ok_bid else None, prm)
     r = {"name": b.get("name"), "wallet": b.get("wallet"), "bets": n, "avg_clv": avg, "clv": clv, "entry": entry,
          "stake": stake, "usual": usual, "fair": fair, "edge": edge, "kelly": kelly, "gap": gap, "hits": hits,
-         "confidence": conf, "both_pct": (st or {}).get("both_pct"), "sold_pct": (st or {}).get("sold_pct")}
+         "confidence": conf, "both_pct": (st or {}).get("both_pct"), "sold_pct": (st or {}).get("sold_pct"), "note": None}
     minimum = prm["rule_min_stake_units"] * prm["unit"]
     habit = prm["rule_habit_max_pct"]
     where = label(sport, mtype)
@@ -224,12 +229,14 @@ def check_bettor(b: dict, st: dict | None, bid: float | None, price_at: float | 
         code, why = "size", f"${stake:,.0f} bet, under their usual ${usual:,.0f}"
     elif edge < prm["rule_min_edge_pct"] / 100:
         code, why = "edge", f"edge {100 * edge:.1f}%, needs {prm['rule_min_edge_pct']:g}%"
-    elif drop < -prm["rule_max_drop_pct"] / 100:
-        code, why = "price", f"my price is {-100 * drop:.1f}% below their entry"
+    elif drop < -prm["rule_max_drop_pct"] / 100 and not (news and news["news"] is False):
+        code, why = "price", f"my price is {-100 * drop:.1f}% below their entry" + (f", {news['why']}" if news else "")
     elif kelly < minimum:
         code, why = "minimum", f"stake ${kelly}, under {prm['rule_min_stake_units']:g} units"
     else:
         code, why = None, None
+        if drop < -prm["rule_max_drop_pct"] / 100:  # only no news let it through: say so
+            r["note"] = f"my price is {-100 * drop:.1f}% below their entry, {news['why']}"
     r.update(check=code, fails=why, stage=CHECKS.index(code) if code else len(CHECKS))
     return r
 
@@ -260,7 +267,8 @@ def decide_side(results: list[dict], prm: dict) -> dict:
     passing = [r for r in results if r["check"] is None]
     if passing and conf_ok:
         pick = min(passing, key=lambda r: (r["fair"], -r["bets"], r["name"] or ""))
-        return {**side, "verdict": "BET", "check": "passed", "decided_by": "every check passed", "pick": pick,
+        note = f" ({pick['note']})" if pick.get("note") else ""
+        return {**side, "verdict": "BET", "check": "passed", "decided_by": "every check passed" + note, "pick": pick,
                 "stake": pick["kelly"]}
     pick = max(results, key=lambda r: (r["stage"], r["fair"] or 0, r["bets"], r["name"] or ""))
     if not conf_ok and pick["stage"] > CHECKS.index("confidence"):
@@ -288,8 +296,8 @@ def apply_game_cap(decisions: list[dict], placed: dict[str, float], prm: dict) -
                          decided_by=f"game cap: ${left:,.0f} of its {prm['rule_max_game_units']:g} units left")
                 continue
             if stake < d["stake"]:
-                d["decided_by"] = (f"every check passed; stake cut from ${d['stake']:,} to the "
-                                   f"{prm['rule_max_game_units']:g}-unit game cap")
+                d["decided_by"] += (f"; stake cut from ${d['stake']:,} to the {prm['rule_max_game_units']:g}-unit "
+                                    "game cap")
             d["stake"] = stake
             room -= stake
 
@@ -355,7 +363,29 @@ def _ts(epoch: float | None):
     return datetime.fromtimestamp(epoch, timezone.utc) if epoch is not None else None
 
 
-def run(conn, client) -> dict:
+FIRST_BUYS_SQL = """
+SELECT s.wallet, t.token_id, p.first_at FROM picks p JOIN sources s ON s.id = p.wallet_id JOIN tokens t ON t.id = p.token
+WHERE s.wallet = ANY(%s) AND t.token_id = ANY(%s)
+"""
+
+
+def news_on_drops(conn, reports, got: list[tuple], by_token: dict) -> dict[str, dict]:
+    """The NBA sides only a price drop stops: token -> {tail: the injury news since its first buy}."""
+    fell = {}
+    for token, _, _, d, results in got:
+        wallets = [r["wallet"] for r in results if r["check"] == "price"]
+        if d["verdict"] == "SKIP" and wallets and by_token[token][0]["sport"] == "nba":
+            fell[token] = wallets
+    if not fell:
+        return {}
+    since = {(r["wallet"], r["token_id"]): r["first_at"] for r in conn.execute(
+        FIRST_BUYS_SQL, (sorted({w for ws in fell.values() for w in ws}), sorted(fell)))}
+    conn.commit()
+    return {t: {w: reports.news(by_token[t][0]["event_title"], by_token[t][0]["game_start_ts"].timestamp(),
+                                since.get((w, t)), time.time()) for w in ws} for t, ws in fell.items()}
+
+
+def run(conn, client, reports: Reports | None = None) -> dict:
     """Decide every side a tail holds in the next 36 hours (see the module doc) and log the decisions."""
     prm = settings(conn)
     rows = conn.execute(CANDIDATES_SQL, (WINDOW_HOURS,)).fetchall()
@@ -384,7 +414,7 @@ def run(conn, client) -> dict:
         others[r["condition_id"]].append(r)
     todo = [t for t in tokens if t not in already]
 
-    def one(token):
+    def one(token, news=None):
         try:
             book = read_book(client, token)
         except Exception as e:  # a book that can't be read is a missing number: the side is a SKIP
@@ -392,12 +422,15 @@ def run(conn, client) -> dict:
             book = {"bid": None, "ask": None, "at": None}
         now = time.time()
         results = [check_bettor(b, stats.get(b["wallet"]), book["bid"], book["at"],
-                                len(held[(b["wallet"], b["condition_id"])]) > 1, prm, now)
-                   for b in by_token[token]]
+                                len(held[(b["wallet"], b["condition_id"])]) > 1, prm, now,
+                                (news or {}).get(b["wallet"])) for b in by_token[token]]
         return token, book, now, decide_side(results, prm), results
 
     with ThreadPoolExecutor(max_workers=config.WORKERS) as pool:
         got = list(pool.map(one, todo))
+    # Reading the injury reports takes a while, so the sides they were read for are decided again at the price now.
+    news = news_on_drops(conn, reports or Reports(), got, by_token)
+    got = [one(g[0], news[g[0]]) if g[0] in news else g for g in got]
 
     decisions = []
     for token, book, now, d, results in got:
@@ -446,6 +479,9 @@ def run(conn, client) -> dict:
            "new_bets": sum(1 for w in written if w["verdict"] == "BET"),
            "new_skips": sum(1 for w in written if w["verdict"] == "SKIP"),
            "skips_by_check": dict(Counter(d["check"] for d in decisions if d["verdict"] == "SKIP"))}
+    if news:
+        out["nba_news"] = dict(Counter({True: "news", False: "no news", None: "not read"}[n["news"]]
+                                       for ns in news.values() for n in ns.values()))
     log.info("rules: %s", out)
     return out
 

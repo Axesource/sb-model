@@ -58,6 +58,34 @@ def test_each_check_decides_a_skip(kw, st, bid, age, both_here, check):
     assert r["fails"]
 
 
+def test_a_price_drop_is_a_skip_unless_the_injury_report_shows_no_news():
+    now = time.time()
+
+    def check(news, clv=0.12, bid=0.45, **kw):  # 10% below the entry
+        return rules.check_bettor(bettor(**kw), record(clv=clv), bid, now, False, PRM, now, news)
+
+    none = {"news": False, "why": "no injury news on either team since they bought"}
+    r = check(None)
+    assert r["check"] == "price" and r["fails"] == "my price is 10.0% below their entry"
+    r = check({"news": True, "why": "injury news since they bought: Jalen Brunson questionable to out (Knicks)"})
+    assert r["check"] == "price" and r["fails"] == ("my price is 10.0% below their entry, injury news since they "
+                                                    "bought: Jalen Brunson questionable to out (Knicks)")
+    r = check({"news": None, "why": "the NBA injury report couldn't be read"})
+    assert r["check"] == "price" and r["fails"].endswith("their entry, the NBA injury report couldn't be read")
+    # No news: the drop alone doesn't stop it, the stake is at the lower price, and the deciding line says so.
+    r = check(none)
+    assert r["check"] is None and r["kelly"] == rules.kelly_stake(r["fair"], 0.45, PRM)
+    d = rules.decide_side([r], PRM)
+    assert d["verdict"] == "BET" and d["decided_by"] == (
+        "every check passed (my price is 10.0% below their entry, no injury news on either team since they bought)")
+    # Every other check still applies, and a price within the limit needs no note.
+    assert check(none, stake=99)["check"] == "size"
+    assert check(none, clv=-0.01)["check"] == "clv"
+    r = check(none, bid=0.49)
+    assert r["check"] is None and r["note"] is None
+    assert rules.decide_side([r], PRM)["decided_by"] == "every check passed"
+
+
 def test_record_counts_only_this_sport_and_bet_type():
     now = time.time()
     st = {"record": {("nba", "totals"): [0.05] * 80, ("nhl", "spreads"): [0.05] * 80}, "both_pct": 0, "sold_pct": 0}
@@ -247,6 +275,55 @@ def test_a_run_logs_bets_and_skips_and_grades_them(conn):
     band = conn.execute("SELECT * FROM dash.rule_confidence").fetchall()
     assert [(r["band"], r["alerts"], r["avg_score"], r["beat_close_pct"], r["warn"]) for r in band] == [
         ("55-64", 2, 59.1, 100.0, False)]
+
+
+class News:
+    """What the injury report says, by event."""
+
+    def __init__(self, says):
+        self.says, self.asked = says, []
+
+    def news(self, event_title, game_start, since, now):
+        self.asked.append((event_title, since))
+        return {"news": self.says, "why": {False: "no injury news on either team since they bought",
+                                           True: "injury news since they bought: Ja Morant doubtful to out"
+                                                 " (Trail Blazers)"}.get(self.says, "report not read")}
+
+
+def test_a_run_looks_for_nba_injury_news_when_only_the_price_drop_stops_a_side(conn):
+    _setup(conn)
+    ids = {r["token_id"]: r["id"] for r in conn.execute("SELECT id, token_id FROM tokens")}
+    w1 = conn.execute("SELECT id FROM sources WHERE wallet = 'w1'").fetchone()["id"]
+    conn.execute("INSERT INTO picks (wallet_id, token, first_at, last_at, buy_shares, buy_usdc, avg_price)"
+                 " VALUES (%s, %s, 1000, 2000, 300, 150, 0.50)", (w1, ids["upA"]))
+    conn.commit()
+    books = Books({"upA": 0.45, "up2A": 0.493})     # 10% below sharp's entry on one line, 1.4% on the other
+    seen = News(True)
+    out = rules.run(conn, books, seen)
+    assert seen.asked == [("Trail Blazers vs. Nets", 1000)]      # only the dropped line, since the first buy
+    assert out["skips_by_check"] == {"price": 1} and out["nba_news"] == {"news": 1} and out["new_bets"] == 1
+    r = conn.execute("SELECT * FROM rule_picks WHERE token_id = 'upA'").fetchone()
+    assert r["verdict"] == "SKIP" and r["check_code"] == "price" and "Ja Morant doubtful to out" in r["decided_by"]
+    # The next run finds nothing changed after all: a bet at the price read after the look-up, on the game's room left.
+    books.reads.clear()
+    out = rules.run(conn, books, News(False))
+    assert out["new_bets"] == 1 and out["nba_news"] == {"no news": 1} and books.reads == ["upA", "upA"], out
+    r = conn.execute("SELECT * FROM rule_picks WHERE token_id = 'upA'").fetchone()
+    other = conn.execute("SELECT stake FROM rule_picks WHERE token_id = 'up2A'").fetchone()["stake"]
+    assert r["verdict"] == "BET" and r["my_price"] == 0.45 and r["stake"] == 500 - other
+    assert r["decided_by"].startswith("every check passed (my price is 10.0% below their entry, no injury news on"
+                                      " either team since they bought); stake cut from $")
+    assert r["first_skip"].startswith("my price is 10.0% below their entry, injury news")
+
+
+def test_other_sports_keep_the_price_limit(conn):
+    _setup(conn)
+    conn.execute("UPDATE markets SET sport = 'nhl'")
+    conn.execute("UPDATE dash.positions_snap SET sport = 'nhl'")
+    conn.commit()
+    seen = News(False)
+    out = rules.run(conn, Books({"upA": 0.45, "up2A": 0.44}), seen)
+    assert seen.asked == [] and out["skips_by_check"] == {"price": 2} and "nba_news" not in out
 
 
 def _decision(conn, token, verdict="SKIP", hours=5, check="edge", edge=0.01, condition=None):
