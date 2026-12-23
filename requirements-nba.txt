@@ -1,0 +1,3 @@
+# The reader of the NBA's injury report (sbmodel/nbanews.py). The workflow installs it apart from requirements.txt, in a
+# step that may fail, so a scan runs without it. It needs Java 8 or newer, which GitHub's runners have.
+nbainjuries==1.1.1
