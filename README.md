@@ -175,10 +175,11 @@ new bets. Hasan set the times on Dec 22, when he asked for "more scans that only
 towards the wallet changes": 8:41 AM, then every hour from 11:41 AM to 7:41 PM. `pregame` is that scan: it reads the
 tracked wallets' new bets, refreshes the card, logs new bets under both sets of rules and grades finished games; it
 never finds, scores or removes a wallet. The nightly does, and the 8:41 AM firing starts it once its scan is done, if
-none finished in the last 12 hours. GitHub's schedule adds a `pregame` every hour at no Claude usage (`--if-stale`:
-it skips when a scan finished in the last 30 minutes); it starts 4 to 10 hours late, so those come about hourly at no
-set minute, and the next alert check sends their bets. Those timed runs skip the test job, to save Actions minutes: a
-pre-game run bills about 2 minutes.
+none finished in the last 12 hours. GitHub's schedule adds more `pregame` scans at no Claude usage (`--if-stale`: one
+skips when a scan finished in the last 30 minutes). GitHub starts a slot 4 to 10 hours late and doesn't queue that
+line's next one meanwhile (one hourly line ran 3 times in 18 hours, Dec 22-23), so six hourly lines ask for about one
+scan an hour, at no set minute; the next alert check sends their bets. The timed runs skip the test job, to save
+Actions minutes: a pre-game run bills about 2 minutes.
 
 Bet alerts (`sbmodel/alerts.sql`): the Claude scheduled task calls `claim_rule_alerts()`, which returns each BET of
 Hasan's rules that hasn't been sent, as a ready line (the bettor's price, my price, the fair price, the edge, the
