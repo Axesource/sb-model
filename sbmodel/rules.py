@@ -4,8 +4,8 @@ they decide the paper bets, the alerts and the results (dash.paper_bets). The ol
 sbmodel/grading.py) only to compare the two; these rules' decisions are in rule_picks. Every number is worked out
 here, in code.
 
-Settings: a $10,000 bankroll and a $100 unit; a stake is 0.5 units or more, and a game takes 3 units at most, all
-its bets together. Prices are chances, 0 to 1.
+Settings: a $10,000 bankroll and a $100 unit; a stake is 0.5 units or more, and a game takes 5 units ($500) at most,
+all its bets together (3 until Dec 23, when Hasan raised it). Prices are chances, 0 to 1.
 
   CLV          a bet's no-vig closing price / its entry price - 1. Both sides of a Polymarket market trade on one
                book, so its close (the last price before the start, as the paper log reads it) carries no vig.
@@ -34,7 +34,7 @@ A side is a BET only if a tail on it passes every check, in this order; the firs
   edge         2% or more.
   price        my price isn't more than 3% below their entry: a drop that big usually means news.
   minimum      the stake is 0.5 units or more. It is never rounded up.
-  game cap     3 units a game, BETs on it from earlier runs included.
+  game cap     5 units ($500) a game, BETs on it from earlier runs included.
 Those are his rules as he wrote them, which DEFAULTS keep. The backtest (sbmodel/rulecheck.py) was inconclusive on
 Dec 22, and for the paper test Hasan chose its tuned cutoffs, set in model_params: 20 past bets, no confidence
 minimum (the score is still worked out and logged), an edge above zero and a drop of up to 5%.
@@ -44,7 +44,7 @@ spec), rounded down to the dollar, with no other multiplier.
 
 Several tails on one side count as one bet: each is checked (all but confidence, which is the side's), and when
 more than one passes, the side takes the lowest fair price among them, the way the spec takes the lower of the
-bettor's and a sharp book's price. A game's BETs share its 3 units in order of edge. Holds and fades never make a
+bettor's and a sharp book's price. A game's BETs share its 5 units in order of edge. Holds and fades never make a
 bet; they are named on the side they hold.
 
 Monthly, dash.rule_confidence groups every graded side with a score, BET or SKIP, by score (below 55, 55-64, 65-74,
@@ -80,7 +80,7 @@ DEFAULTS = {
     "unit": 100.0,                 # dollars
     "rule_kelly_fraction": 1.0,    # full Kelly (Hasan, Dec 22: "do full kelly instead of quarter kelly")
     "rule_min_stake_units": 0.5,
-    "rule_max_game_units": 3.0,
+    "rule_max_game_units": 5.0,    # Hasan, Dec 23: "change the max limit to $500 per game" (it was 3)
     "rule_min_bets": 20,           # settled bets in the sport and bet type
     "rule_prior_bets": 50,         # bettor CLV = average CLV x bets / (bets + this)
     "rule_min_edge_pct": 2.0,
@@ -270,7 +270,7 @@ def decide_side(results: list[dict], prm: dict) -> dict:
 
 
 def apply_game_cap(decisions: list[dict], placed: dict[str, float], prm: dict) -> None:
-    """A game's BETs share its cap (3 units, less what earlier runs bet on it) in order of edge. One the cap cuts
+    """A game's BETs share its cap (5 units, less what earlier runs bet on it) in order of edge. One the cap cuts
     below the minimum stake is a SKIP."""
     cap = prm["rule_max_game_units"] * prm["unit"]
     minimum = prm["rule_min_stake_units"] * prm["unit"]

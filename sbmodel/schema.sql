@@ -455,7 +455,7 @@ INSERT INTO model_params (key, value, note) VALUES
     ('unit', 100, 'dollars'),
     ('rule_kelly_fraction', 1, 'Hasan''s rules (sbmodel/rules.py): share of Kelly staked; full Kelly since Dec 22 (Hasan)'),
     ('rule_min_stake_units', 0.5, 'Hasan''s rules: the smallest stake, in units; a smaller one is a SKIP, never rounded up'),
-    ('rule_max_game_units', 3, 'Hasan''s rules: the most on one game, all its bets together, in units'),
+    ('rule_max_game_units', 5, 'Hasan''s rules: the most on one game, all its bets together, in units ($500); 3 until Dec 23'),
     ('rule_min_bets', 20, 'Hasan''s rules: settled bets the bettor needs in the sport and bet type'),
     ('rule_prior_bets', 50, 'Hasan''s rules: bettor CLV = average CLV x bets / (bets + this)'),
     ('rule_min_edge_pct', 2, 'Hasan''s rules: the smallest edge, fair price / my price - 1, in percent'),

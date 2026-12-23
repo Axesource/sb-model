@@ -72,7 +72,7 @@ the card's grading and sizing below (its model chance, points, confidence and qu
 only so the two can be compared. Every side a tail holds in the next 36 hours is checked once per run, after the
 snapshot: a tail's fair price is its entry x (1 + its average CLV in that sport and bet type x bets / (bets + 50)), my
 price is a resting buy at the best bid (read then, no fee), edge = fair / my price - 1, and the stake is full Kelly on
-the $10,000 bankroll, rounded down, from 0.5 units up to 3 units a game. A BET needs a tail with 20+ settled bets there
+the $10,000 bankroll, rounded down, from 0.5 units up to 5 units ($500) a game (3 until Dec 23). A BET needs a tail with 20+ settled bets there
 at a CLV above zero, no habit of betting both sides or selling early, a bet at least its usual size, an edge above zero
 and my price no more than 5% below its entry. The side's confidence (the chance it beats the no-vig close at my price,
 from that tail's past bets: 100 x (hits + 25) / (past bets + 50)) is shown and changes no stake. Each side goes into

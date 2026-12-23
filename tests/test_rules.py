@@ -105,19 +105,19 @@ def test_several_tails_on_a_side_are_one_bet_at_the_lowest_fair_price():
     assert d["verdict"] == "SKIP" and d["check"] == "past_bets" and d["confidence"] is None
 
 
-def test_a_game_takes_three_units_in_order_of_edge():
+def test_a_games_bets_share_its_five_units_in_order_of_edge():
     def bet(token, edge, stake, key="g"):
         return {"verdict": "BET", "check": "passed", "decided_by": "every check passed", "token_id": token,
                 "game_key": key, "stake": stake, "pick": {"edge": edge}}
-    ds = [bet("a", 0.03, 120), bet("b", 0.05, 200), bet("c", 0.02, 150), bet("d", 0.04, 900, key="h")]
+    ds = [bet("a", 0.03, 120), bet("b", 0.05, 400), bet("c", 0.02, 150), bet("d", 0.04, 900, key="h")]
     rules.apply_game_cap(ds, {"h": 100.0}, PRM)
     a, b, c, d = ds
-    assert b["stake"] == 200 and a["stake"] == 100 and "game cap" in a["decided_by"]
+    assert b["stake"] == 400 and a["stake"] == 100 and "stake cut from $120 to the 5-unit game cap" in a["decided_by"]
     assert c["verdict"] == "SKIP" and c["check"] == "game_cap" and c["stake"] == 0
-    assert d["stake"] == 200  # $100 already on game h from an earlier run
+    assert d["stake"] == 400  # $100 already on game h from an earlier run
     # What the cap leaves under the minimum is no bet.
     e = [bet("e", 0.03, 120)]
-    rules.apply_game_cap(e, {"g": 260.0}, PRM)
+    rules.apply_game_cap(e, {"g": 460.0}, PRM)
     assert e[0]["verdict"] == "SKIP" and "$40" in e[0]["decided_by"]
 
 
@@ -179,6 +179,9 @@ def _setup(conn):
 
 def test_a_run_logs_bets_and_skips_and_grades_them(conn):
     _setup(conn)
+    # A 3-unit game here, so the second line on it is a skip (the live setting is 5).
+    assert rules.settings(conn)["rule_max_game_units"] == 5
+    conn.execute("UPDATE model_params SET value = 3 WHERE key = 'rule_max_game_units'")
     books = Books({"upA": 0.49, "up2A": 0.493})
     out = rules.run(conn, books)
     assert out["decided"] == 2 and out["new_bets"] == 1 and out["skips_by_check"] == {"game_cap": 1}, out
