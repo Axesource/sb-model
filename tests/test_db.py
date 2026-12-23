@@ -1,6 +1,7 @@
 """The schema step waits out another job's locks instead of failing the run."""
 import os
 import threading
+import re
 import time
 from pathlib import Path
 
@@ -65,12 +66,13 @@ def test_an_hourly_scan_skips_when_one_just_finished_and_never_counts_as_a_night
         cli.main(["pregame", "--if-stale"])
 
 
-def test_the_hourly_slot_only_ever_runs_a_scan():
+def test_the_hourly_slots_only_ever_run_a_scan():
     text = (Path(__file__).parents[1] / ".github/workflows/nightly.yml").read_text()
-    slot = "37 * * * *"
-    assert f'- cron: "{slot}"' in text
-    assert f"github.event.schedule == '{slot}' && 'pregame'" in text   # new bets only: never "auto" or the nightly
-    assert f"github.event.schedule == '{slot}' && '--if-stale'" in text
+    slots = re.findall(r'- cron: "([^"]+)"', text)
+    hourly = [s for s in slots if s.endswith(" * * * *")]
+    assert len(hourly) == 6 and len(slots) - len(hourly) == 3   # the other three are "auto", the nightly's backup
+    assert "endsWith(github.event.schedule, ' * * * *') && 'pregame'" in text   # new bets only: never the nightly
+    assert "endsWith(github.event.schedule, ' * * * *') && '--if-stale'" in text
 
 
 def test_a_scheduled_run_starts_the_nightly_only_when_it_is_due(conn):
