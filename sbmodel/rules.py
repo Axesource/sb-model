@@ -370,7 +370,8 @@ ON CONFLICT (token_id) DO UPDATE SET
     edge = EXCLUDED.edge, kelly_stake = EXCLUDED.kelly_stake, stake = EXCLUDED.stake, backers = EXCLUDED.backers,
     against = EXCLUDED.against, confidence = EXCLUDED.confidence, confidence_by = EXCLUDED.confidence_by,
     conf_hits = EXCLUDED.conf_hits, conf_bets = EXCLUDED.conf_bets, gap = EXCLUDED.gap,
-    game_start = EXCLUDED.game_start, updated_at = now()
+    game_start = EXCLUDED.game_start, updated_at = now(),
+    close_price = NULL, clv = NULL, filled = NULL, payout = NULL, roi = NULL, pnl = NULL
 WHERE rule_picks.verdict = 'SKIP' AND EXCLUDED.verdict = 'BET' AND rule_picks.graded_at IS NULL
 RETURNING token_id, (xmax = 0) AS inserted, verdict
 """

@@ -427,6 +427,18 @@ def test_a_moved_game_is_read_again_at_its_new_start(conn):
     assert r["filled"] is None and r["close_price"] is None and r["clv"] is None
 
 
+def test_a_skip_that_becomes_a_bet_drops_the_close_and_fill_read_for_the_skip(conn):
+    """A skip can be graded at the old start of a game that then moves. The bet made later is another buy, at another
+    price and time, so what was read for the skip says nothing about it."""
+    _setup(conn)
+    _decision(conn, "upA", "SKIP", hours=-1, check="price")
+    conn.execute("UPDATE rule_picks SET filled = true, close_price = 0.52, clv = 0.04")
+    conn.commit()
+    rules.run(conn, Books({"upA": 0.49, "up2A": 0.49}), News(False))
+    r = conn.execute("SELECT * FROM rule_picks WHERE token_id = 'upA'").fetchone()
+    assert r["verdict"] == "BET" and r["filled"] is None and r["close_price"] is None and r["clv"] is None
+
+
 def test_pruning_keeps_the_markets_the_rules_wait_on(conn):
     """A market nobody holds any more (its wallet was dropped) stays while a bet on it has no result."""
     from sbmodel import prune
