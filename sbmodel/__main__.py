@@ -35,7 +35,8 @@
               at the bid then; cutoffs tuned on the oldest 70%, tested once on the newest 30% (read-only;
               sbmodel/rulecheck.py)
   newscheck   what the NBA's injury report says for the coming NBA sides that are bets or that a price drop stopped:
-              any news since the bettor bought (read-only; sbmodel/nbanews.py)
+              any news since the bettor bought and, for a buy that hasn't filled, since it went in; and how past price
+              drops did with news and without (read-only; sbmodel/nbanews.py)
   notifytest  send one test phone alert through ntfy, to check the NTFY_TOPIC secret (sbmodel/notify.py); every
               run that logs a staked bet pushes it the same way
   fills       check the open resting buys against the prices since they went in: filled so far, or still resting
@@ -273,7 +274,7 @@ def main(argv=None):
         print_backtest(backtest(conn))
     if "newscheck" in cmds:
         from .nbanews import newscheck
-        newscheck(conn)
+        newscheck(conn, client)
     if "validate" in cmds:
         res = validate.validate(conn, client)
         for r in res:

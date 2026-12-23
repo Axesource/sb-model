@@ -87,6 +87,14 @@ named `rule_*`; the cutoffs above are the ones the Dec 22 backtest picked, his c
 price at most 3% below and a confidence of 50+ from 50+ past bets, which is what rules.py falls back to without those
 rows).
 
+A bet is a resting buy, and waits for its price until the start. Every run first looks at the ones still waiting
+(`check_open`): one the price has come down to is marked filled and stays in the record. An NBA one that hasn't filled
+is cancelled once the injury report shows a change in any player's status on either team since it went in (Hasan, Dec
+23: "yes apply that same rule to buys that haven't filled yet"); if the report can't be read it stays until the next
+run. A cancelled buy keeps its row, verdict BET with `check_code` 'cancelled' and the news in `decided_by`. It has no
+P&L or CLV in the record, frees its stake for the game's other bets, and the side isn't bet again. Its close is still
+graded, to show what cancelling saves or costs.
+
 His test: "Approve the new rules only if the bets they take beat the bets they skip on CLV in the test set. If they
 take fewer than 50 bets there, call it inconclusive and keep testing on paper." `python -m sbmodel rulecheck`
 (read-only, `sbmodel/rulecheck.py`) is that backtest: every side in the paper log is decided again as of when it was
@@ -101,9 +109,8 @@ only"). They count the bets on games that start after `paper_start` (`model_para
 the bets open then and every one since. A bet is a BET in `rule_picks`, or one the old card logged before the restart
 (one, Inter Milano -1.5, was still open; it keeps its stake); a side both had bet counts once, as the rules bet it. The
 86 earlier bets are archived, not deleted (`dash.paper_archive`; the rows are still in `paper_picks`), and setting
-`paper_start` to 0 counts them again. These views, `dash.rule_card`, `dash.paper_test` and the fill checks on the rules'
-bets go in with the next database update, once Hasan approves it; until then both pages run the same queries on the
-tables.
+`paper_start` to 0 counts them again. These views, `dash.rule_card` and `dash.paper_test` go in with the next database
+update, once Hasan approves it; until then both pages run the same queries on the tables.
 
 ## The card and the bet rule (only logged, to compare, since Dec 22)
 

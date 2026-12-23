@@ -1,21 +1,23 @@
 """NBA injury news between a bettor's buy and now, from the league's official injury report (Hasan, Dec 23: "add
 nbainjuries so we know if there was news and if there was we can skip the bet if there wasn't any news to drop the
-price then we can take the bet").
+price then we can take the bet"), and between a resting buy going in and now, while it hasn't filled ("yes apply that
+same rule to buys that haven't filled yet"). sbmodel/rules.py asks, and acts on the answer.
 
 The league posts its report as a PDF every 15 minutes: each team's players for that day's and the next day's games,
 with a status (available, probable, questionable, doubtful, out) and a reason. The nbainjuries package names the file
 of a given time and turns it into rows; it needs Java, and is installed by the workflow (requirements-nba.txt) apart
 from the rest, so a scan runs without it. We download the file ourselves, with a time limit.
 
-News is a change in a player's status, on either team, between the report in force when the bettor first bought this
-side and the latest one. Someone not listed is available, and probable counts as available too: they were expected to
-play either way. A changed reason with the same status is not a change. G League assignments are left out: those
-players aren't in the plans anyway. A team that hadn't filed for this game when the bettor bought is compared with its
-listing for its last game, so a player already out then isn't news.
+News is a change in a player's status, on either team, between the report in force then (when the bettor first bought
+this side, or when our buy went in) and the latest one. Someone not listed is available, and probable counts as
+available too: they were expected to play either way. A changed reason with the same status is not a change. G League
+assignments are left out: those players aren't in the plans anyway. A team that hadn't filed for this game by then is
+compared with its listing for its last game, so a player already out isn't news.
 
-The answer is one of three: news (the rules skip the side), no news (the price drop alone no longer stops it) or not
-read (still a skip): no report in the last 75 minutes, a team that hasn't filed for the game, a status we don't know.
-The report can trail the news: a drop in the minutes before a scan can be news that isn't on it yet.
+The answer is one of three: news (a dropped alert is a skip, an unfilled buy is cancelled), no news (the price drop
+alone no longer stops an alert) or not read (a dropped alert is still a skip, and a buy stays until the next look): no
+report in the last 75 minutes, a team that hasn't filed for the game, a status we don't know. The report can trail the
+news: a drop in the minutes before a scan can be news that isn't on it yet.
 """
 from __future__ import annotations
 
@@ -144,7 +146,7 @@ class Reports:
         return None
 
     def _then(self, team: str, day: date, when: datetime) -> dict:
-        """The team's listing when the bettor bought: for this game, or for its last one if it hadn't filed yet."""
+        """The team's listing in force then: for this game, or for its last one if it hadn't filed yet."""
         got = self.latest(when, BACK)
         for back in range(LAST_GAME_DAYS + 1):
             if back:                           # the last report of an earlier day
@@ -153,21 +155,22 @@ class Reports:
                      if t == team and players is not None and d <= day}
             if filed:
                 return filed[max(filed)]
-        raise NotRead("no NBA injury report from when they bought")
+        raise NotRead("no NBA injury report from back then")
 
     def news(self, event_title: str | None, game_start: float, since: float | None, now: float) -> dict:
-        """{"news": True, False or None (not read), "why": in words} for one game since a buy. Times are epochs."""
+        """{"news": True, False or None (not read), "what": the changes or why it wasn't read, in words} for one game
+        since a time (a bettor's first buy, or our own). Times are epochs."""
         try:
             return self._news(event_title, game_start, since, now)
         except NotRead as e:
-            return {"news": None, "why": str(e)}
+            return {"news": None, "what": str(e)}
 
     def _news(self, event_title, game_start, since, now) -> dict:
-        start, bought, at = (None if t is None else datetime.fromtimestamp(t, EASTERN).replace(tzinfo=None)
-                             for t in (game_start, since, now))
+        start, then_at, at = (None if t is None else datetime.fromtimestamp(t, EASTERN).replace(tzinfo=None)
+                              for t in (game_start, since, now))
         teams = teams_of(event_title)
-        if not teams or bought is None:
-            raise NotRead("no teams in the event's name" if not teams else "no time for their first buy")
+        if not teams or then_at is None:
+            raise NotRead("no teams in the event's name" if not teams else "no time to look back to")
         got = self.latest(at, FRESH)
         if got is None:
             raise NotRead("no NBA injury report in the last 75 minutes")
@@ -179,22 +182,22 @@ class Reports:
             now_ = got[1][(start.date(), listed[0])]
             if now_ is None:
                 raise NotRead(f"{name} haven't filed their NBA injury report yet")
-            then = self._then(listed[0], start.date(), bought)
+            then = self._then(listed[0], start.date(), then_at)
             unknown = {*now_.values(), *then.values()} - set(STATUSES)
             if unknown:
                 raise NotRead(f"unknown status on the NBA injury report for {name}: {', '.join(sorted(unknown))}")
             found += [f"{c} ({name})" for c in changes(then, now_)]
         if found:
             more = f" and {len(found) - 3} more" if len(found) > 3 else ""
-            return {"news": True, "why": "injury news since they bought: " + "; ".join(found[:3]) + more}
-        return {"news": False, "why": "no injury news on either team since they bought"}
+            return {"news": True, "what": "; ".join(found[:3]) + more}
+        return {"news": False, "what": "no change on either team"}
 
 
 # ---- a look at what it says now --------------------------------------------------------------------------------
 
 COMING_SQL = """
-SELECT r.event_title, r.market_type, r.outcome, r.line, r.verdict, r.game_start, r.my_price / r.bettor_price - 1 AS gap,
-       p.first_at, p.last_at
+SELECT r.token_id, r.condition_id, r.event_title, r.market_type, r.outcome, r.line, r.verdict, r.check_code, r.filled,
+       r.game_start, r.decided_at, r.my_price, r.my_price / r.bettor_price - 1 AS gap, p.first_at
 FROM rule_picks r JOIN sources s ON s.wallet = r.bettor_wallet JOIN tokens t ON t.token_id = r.token_id
 JOIN picks p ON p.wallet_id = s.id AND p.token = t.id
 WHERE r.sport = 'nba' AND r.game_start > now() AND (r.verdict = 'BET' OR r.check_code = 'price')
@@ -202,9 +205,10 @@ ORDER BY r.game_start, r.event_title, r.market_type, r.outcome
 """
 
 
-def newscheck(conn) -> None:
-    """Print, read-only: the latest report; the news since the bettor's first buy for each NBA side of a coming game that
-    is a bet or that the price drop stopped; and how the log's price drops did with news and without."""
+def newscheck(conn, client) -> None:
+    """Print, read-only: the latest report; the news for each NBA side of a coming game that is a bet or that the price
+    drop stopped, since the bettor's first buy, and for a buy still waiting to fill since it went in; and how the
+    log's price drops did with news and without."""
     rows = conn.execute(COMING_SQL).fetchall()
     conn.commit()
     reports, now = Reports(budget_s=600), time.time()
@@ -214,12 +218,19 @@ def newscheck(conn) -> None:
     for (day, team), players in sorted((got[1] if got else {}).items()):
         print(f"  {day} {team}: " + ("not filed" if players is None else
                                      ", ".join(f"{_shown(p)} {s}" for p, s in sorted(players.items())) or "nobody"))
+    from .rules import filled_yet
     for r in rows:
         n = reports.news(r["event_title"], r["game_start"].timestamp(), r["first_at"], now)
         bought = datetime.fromtimestamp(r["first_at"], EASTERN) if r["first_at"] else None
         print(f"{r['event_title']} | {r['market_type']} {r['outcome']} {r['line'] if r['line'] is not None else ''} | "
-              f"{r['verdict']}, my price {100 * r['gap']:+.1f}% from their entry | bought {bought:%b %d %H:%M} | "
-              f"news {n['news']}: {n['why']}")
+              f"{r['verdict']} {r['check_code']}, my price {100 * r['gap']:+.1f}% from their entry | "
+              f"they bought {bought:%b %d %H:%M} | news {n['news']}: {n['what']}")
+        if r["verdict"] == "BET" and r["check_code"] != "cancelled":
+            n = reports.news(r["event_title"], r["game_start"].timestamp(), r["decided_at"].timestamp(), now)
+            filled = r["filled"] if r["filled"] is not None else filled_yet(conn, client, r)
+            print(f"    our buy went in {r['decided_at'].astimezone(EASTERN):%b %d %H:%M} | "
+                  f"{ {True: 'filled', False: 'not filled', None: 'fill not read'}[filled]} | "
+                  f"news {n['news']}: {n['what']}")
 
     # The log's NBA sides the price drop stopped, by the news since the bettor bought, beside those the rules bet.
     from .rulecheck import _clv, drops_by_news
@@ -235,5 +246,5 @@ def newscheck(conn) -> None:
         for s, r in items if name != "bet" else []:
             print(f"  {s['logged_at']:%b %d %H:%M} {s['event_title']} | {s['market_type']} {s['outcome']} | "
                   f"{100 * (s['price'] / r['entry'] - 1):+.1f}% | {'filled' if s['fill'] else 'not filled'} | "
-                  f"CLV {100 * _clv(s):+.1f}% | {s['why']}")
+                  f"CLV {100 * _clv(s):+.1f}% | {s['what']}")
     print(f"{len(reports._seen)} report times looked at in {reports._spent:.0f} s")
