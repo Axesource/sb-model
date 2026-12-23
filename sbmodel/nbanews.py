@@ -8,9 +8,10 @@ of a given time and turns it into rows; it needs Java, and is installed by the w
 from the rest, so a scan runs without it. We download the file ourselves, with a time limit.
 
 News is a change in a player's status, on either team, between the report in force when the bettor first bought this
-side and the latest one. Someone not listed counts as available, and a changed reason with the same status is not a
-change. G League assignments are left out: those players aren't in the plans anyway. A team that hadn't filed for this
-game when the bettor bought is compared with its listing for its last game, so a player already out then isn't news.
+side and the latest one. Someone not listed is available, and probable counts as available too: they were expected to
+play either way. A changed reason with the same status is not a change. G League assignments are left out: those
+players aren't in the plans anyway. A team that hadn't filed for this game when the bettor bought is compared with its
+listing for its last game, so a player already out then isn't news.
 
 The answer is one of three: news (the rules skip the side), no news (the price drop alone no longer stops it) or not
 read (still a skip): no report in the last 75 minutes, a team that hasn't filed for the game, a status we don't know.
@@ -59,14 +60,19 @@ def fetch(mark: datetime) -> list[dict] | None:
 
 
 def _squash(s) -> str:
-    return re.sub(r"\s+", "", str(s or "")).casefold()
+    """Letters and digits only, so a lost space or full stop in the PDF's text doesn't make a new name."""
+    return re.sub(r"[\W_]+", "", str(s or "")).casefold()
+
+
+def _words(s) -> str:
+    return " ".join(str(s or "").split()).casefold()
 
 
 def listings(rows: list[dict]) -> dict[tuple[date, str], dict | None]:
     """(game date, team) -> {player: status} for each team on a report, or None for a team that hasn't filed."""
     out: dict[tuple[date, str], dict | None] = {}
     for r in rows:
-        key = (datetime.strptime(str(r["Game Date"]).strip(), "%m/%d/%Y").date(), _squash(r["Team"]))
+        key = (datetime.strptime(str(r["Game Date"]).strip(), "%m/%d/%Y").date(), _words(r["Team"]))
         if _squash(r["Reason"]) == "notyetsubmitted":
             out.setdefault(key, None)
             continue
@@ -94,11 +100,11 @@ def _shown(name: str) -> str:
 def changes(then: dict, now: dict) -> list[str]:
     """Each player whose status differs between two listings of a team, in words."""
     out = []
-    keys = {_squash(p): p for p in [*then, *now]}
+    names = {_squash(p): p for p in [*then, *now]}
     was, is_ = ({_squash(p): s for p, s in side.items()} for side in (then, now))
-    for k, name in sorted(keys.items()):
+    for k, name in sorted(names.items()):
         a, b = was.get(k, "available"), is_.get(k, "available")
-        if a != b:
+        if a != b and {a, b} != {"available", "probable"}:
             out.append(f"{_shown(name)} {a} to {b}")
     return out
 
@@ -165,7 +171,7 @@ class Reports:
             raise NotRead("no NBA injury report in the last 75 minutes")
         found = []
         for name in teams:
-            listed = [t for d, t in got[1] if d == start.date() and t.endswith(_squash(name))]
+            listed = [t for d, t in got[1] if d == start.date() and f" {t}".endswith(f" {_words(name)}")]
             if len(listed) != 1:
                 raise NotRead(f"{name} not on the NBA injury report")
             now_ = got[1][(start.date(), listed[0])]
@@ -213,3 +219,28 @@ def newscheck(conn) -> None:
               f"{r['verdict']}, my price {100 * r['gap']:+.1f}% from their entry | bought {bought:%b %d %H:%M} | "
               f"news {n['news']}: {n['why']}")
     print(f"{len(reports._seen)} report times looked at in {reports._spent:.0f} s")
+
+    # How the log's NBA sides stopped by the price drop did, with and without news.
+    from .rulecheck import _clv, _roi, drops_by_news
+    for name, items in sorted(drops_by_news(conn, reports).items()):
+        filled = [(s, r) for s, r in items if s["fill"]]
+        line = f"{name}: {len(items)} sides, {len(filled)} filled"
+        if filled:
+            clv = [_clv(s) for s, _ in filled]
+            conf = [r["confidence"] for _, r in filled if r["confidence"] is not None]
+            line += (f", CLV {100 * sum(clv) / len(clv):+.2f}%, beat the close {100 * sum(c > 0 for c in clv) / len(clv):.0f}%"
+                     f", confidence {sum(conf) / max(1, len(conf)):.0f}"
+                     f", ROI {100 * sum(_roi(s) for s, _ in filled) / len(filled):+.1f}%")
+        print(line)
+        if name != "bet":
+            for s, r in items:
+                print(f"  {s['logged_at']:%b %d %H:%M} {s['event_title']} | {s['market_type']} {s['outcome']} | "
+                      f"{100 * (s['price'] / r['entry'] - 1):+.1f}% | {'filled' if s['fill'] else 'not filled'} | "
+                      f"CLV {100 * _clv(s):+.1f}% | {s['why']}")
+    print(f"{len(reports._seen)} report times looked at in {reports._spent:.0f} s")
+    raw = fetch(got[0])  # temporary: what the package's rows look like
+    from collections import Counter
+    print(Counter(str(r["Reason"]).split(" - ")[0] for r in raw), Counter(str(r["Current Status"]) for r in raw))
+    print(sorted({str(r["Team"]) for r in raw}))
+    for r in raw[:12]:
+        print(r)
