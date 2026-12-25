@@ -86,6 +86,7 @@ def main(argv=None):
                     help="review: manual (sent by hand: kept whatever its record), tape (a research tape "
                          "candidate: the cleanup treats it like any discovered wallet) or hold (a quiet tape "
                          "candidate: kept while it doesn't bet, so it's read again when it does)")
+    ap.add_argument("--last", action="store_true", help="discordtest: send the latest bet again, with its status")
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -94,8 +95,8 @@ def main(argv=None):
         run()
         return
     if set(args.commands) == {"discordtest"}:
-        from .discord import send_test
-        log.info("Discord: %s", send_test())
+        from .discord import send_last, send_test
+        log.info("Discord: %s", send_last(db.connect()) if args.last else send_test())
         return
     conn = db.connect()
     client = PolymarketClient()
