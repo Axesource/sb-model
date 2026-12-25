@@ -35,6 +35,11 @@ Read-only research behind the live model's settings (Dec 2026). Nothing here wri
 `results/ask4_split90_days61_90.json`, `results/ask3_split60_one_rating.json` and `results/ask3_with_fades.json`
 are earlier passes, kept for the record; the module docstrings say what superseded them.
 
+## The 100 ideas (`hundred/`)
+
+A replay of the current rules on every pre-game sports fill since April, and 100 changes to them: `hundred/PLAN.md`
+(written first), `hundred/RESULTS.md`, and `hundred/run.sh` to run it all again (`requirements-hundred.txt`).
+
 ## The sports tape (`tape.py`, `tape_board.py`)
 
 Every fill on a Polymarket sports game since the V2 exchanges went live (28 Apr 2026), read from the chain: the

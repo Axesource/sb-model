@@ -104,6 +104,15 @@ and their skips are compared on bets, average stake, CLV, ROI and the biggest dr
 (8 filled bets in its test set). He adopted the rules ahead of an answer, on paper, so the test goes on beside the bets:
 `dash.paper_test` counts the filled BETs in `rule_picks` against the filled SKIPs, and the weekly check reports it.
 
+**The strict rule** (`sbmodel/strict.py`; on since Dec 25, with quarter Kelly in place of full, both Hasan's choice) adds five tests to a bettor who passes the ones above: CLV a copier
+could get in that sport and bet type clear of luck, 20 bets a day at most, both sides in at most 5% of their markets, 6
+hours or more before the start, and more tails for the side than against. It came out of the 100-idea study
+(`research/hundred/RESULTS.md`). Its answer on every side is logged in `rule_extras`, on or off, so it can be judged on bets
+made after it was chosen. It decides the bets while `model_params` has
+`rule_strict` at 1; 0, or no row, turns it off. The stake is `rule_kelly_fraction` (0.25). `python -m sbmodel rulerecord` (read-only,
+`sbmodel/rulerecord.py`) prints the filled bets beside the ones that never filled, the strict rule's beside the ones it would
+drop, with errors by game and a go-live test.
+
 **The paper results restarted on Dec 22, 2:53 PM Toronto** ("reset the paper trade results to the new and open bets
 only"). They count the bets on games that start after `paper_start` (`model_params`, seconds since 1970; 1797969188):
 the bets open then and every one since. A bet is a BET in `rule_picks`, or one the old card logged before the restart
