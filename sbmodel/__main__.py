@@ -42,6 +42,8 @@
               drops did with news and without (read-only; sbmodel/nbanews.py)
   notifytest  send one test phone alert through ntfy, to check the NTFY_TOPIC secret (sbmodel/notify.py); every
               run that logs a staked bet pushes it the same way
+  discordtest send one test message to the Discord channel, to check the DISCORD_WEBHOOK_URL secret
+              (sbmodel/discord.py); every run that logs a bet sends it the same way
   fills       check the open resting buys against the prices since they went in: filled so far, or still resting
               (the nightly and every pre-game run do it too; check_open_fills in sbmodel/grading.py)
 """
@@ -70,7 +72,7 @@ def main(argv=None):
                                         "validate", "dbstats", "inspect", "apispec", "sheetrows", "prune", "dash",
                                         "cleanup", "export", "probe", "grade", "pregame", "auto", "review", "trim",
                                         "closecheck", "alerts", "simbids", "notifytest", "fills", "rulecheck",
-                                        "rulerecord", "newscheck"])
+                                        "rulerecord", "newscheck", "discordtest"])
     ap.add_argument("--limit", type=int, default=None, help="max wallets / tokens this run")
     ap.add_argument("--skip-discover", action="store_true")
     ap.add_argument("--no-compact", action="store_true",
@@ -90,6 +92,10 @@ def main(argv=None):
     if set(args.commands) == {"probe"}:  # outside sources only; no database
         from .probe import run
         run()
+        return
+    if set(args.commands) == {"discordtest"}:
+        from .discord import send_test
+        log.info("Discord: %s", send_test())
         return
     conn = db.connect()
     client = PolymarketClient()

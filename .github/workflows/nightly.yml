@@ -42,7 +42,7 @@ on:
 concurrency:
   # Every run that writes (scheduled or dispatched: nightly, pregame, sync, picks, score, grade ...) waits for the
   # one before it, so two never fight over the same rows. Read-only commands can run beside a long one.
-  group: sbmodel-${{ contains(fromJSON('["report","inspect","dbstats","validate","export","probe","sheetrows","apispec","closecheck","simbids","notifytest","rulecheck","rulerecord","newscheck"]'), github.event.inputs.command) && github.event.inputs.command || 'pipeline' }}
+  group: sbmodel-${{ contains(fromJSON('["report","inspect","dbstats","validate","export","probe","sheetrows","apispec","closecheck","simbids","notifytest","discordtest","rulecheck","rulerecord","newscheck"]'), github.event.inputs.command) && github.event.inputs.command || 'pipeline' }}
   cancel-in-progress: false
 
 jobs:
@@ -59,6 +59,8 @@ jobs:
       SHEET_ID: ${{ vars.SHEET_ID }}
       # Phone alerts for new bets (sbmodel/notify.py): the ntfy topic Hasan subscribes to. Unset, nothing is sent.
       NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+      # A Discord message for each new bet (sbmodel/discord.py): the channel's webhook. Unset, nothing is sent.
+      DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -83,7 +85,7 @@ jobs:
   test:
     # A run started by hand also runs the tests; the timed pre-game runs (dispatcher, scheduled task), wallet
     # reviews and trims don't, to save Actions minutes (a private repository gets about 2,000 free a month).
-    if: github.event_name == 'workflow_dispatch' && !contains(fromJSON('["pregame","auto","review","trim","closecheck","notifytest","fills","rulecheck","rulerecord","newscheck"]'), github.event.inputs.command)
+    if: github.event_name == 'workflow_dispatch' && !contains(fromJSON('["pregame","auto","review","trim","closecheck","notifytest","discordtest","fills","rulecheck","rulerecord","newscheck"]'), github.event.inputs.command)
     runs-on: ubuntu-latest
     services:
       postgres:

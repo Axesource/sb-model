@@ -387,6 +387,15 @@ CREATE TABLE IF NOT EXISTS bet_pushes (
 );
 ALTER TABLE bet_pushes ENABLE ROW LEVEL SECURITY;   -- no policies: only the owner reads it
 
+-- Discord messages (sbmodel/discord.py): each bet of Hasan's rules sent once, by the run that logged it, and
+-- a second message if the buy is then cancelled. No sent_at: logged before the messages were switched on.
+CREATE TABLE IF NOT EXISTS discord_alerts (
+    token_id        text PRIMARY KEY,
+    sent_at         timestamptz,
+    cancel_sent_at  timestamptz
+);
+ALTER TABLE discord_alerts ENABLE ROW LEVEL SECURITY;   -- no policies: only the owner reads it
+
 -- Finished nightlies, and since Dec 22 finished pre-game scans. GitHub's scheduler can fire hours late or not at all,
 -- so the workflow has backup slots that run the nightly only when none has finished lately (sbmodel nightly
 -- --if-stale), and its hourly scans skip when one has just finished (sbmodel pregame --if-stale).

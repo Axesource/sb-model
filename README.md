@@ -212,6 +212,13 @@ confidence, the stake in units and dollars and the check that decided it), and m
 including one decided in the last 24 hours whose game started before the task ran ("already started"). The task posts
 the lines in the project as they are. Until Dec 22 it called `claim_bet_alerts()`, for the old card's staked bets.
 
+Discord alerts (`sbmodel/discord.py`, Dec 25): the run that logs a BET of Hasan's rules sends it to his Discord channel
+at once, through the channel's webhook (the secret `DISCORD_WEBHOOK_URL`; without it nothing is sent): the limit price,
+stake, confidence, the bettor's and fair prices, the edge and the bettor's record. Each bet goes once
+(`discord_alerts`, apart from the project posts' `rule_alerts`), and a failed send is tried again by the next run.
+A bet sent and then cancelled on injury news gets a second message, and bets logged before the secret was set aren't sent.
+`discordtest` sends a test message.
+
 Phone alerts (`sbmodel/notify.py`): off. On Dec 16 Hasan chose to keep the alerts in Claude, so no `NTFY_TOPIC`
 secret is set and nothing is sent. With one set, the run that logs a bet would push it to the phone at once
 through ntfy (a free phone app), each bet once (`bet_pushes`), a failed send tried again by the next run;
@@ -271,6 +278,9 @@ release; if that upload fails, nothing is deleted (`sbmodel/archive.py`).
 - Optional, off by choice (Dec 16): phone alerts. Install the ntfy app, subscribe to a topic name only you know (it
   works as a password: make it long and random, letters, digits, `-` and `_`), and store the same name as the
   repository secret `NTFY_TOPIC`. Then run `notifytest` from the Actions tab to check the phone gets it.
+- Optional: Discord alerts. In Discord, open Server Settings → Integrations → Create Webhook, pick the channel, then
+  Copy Webhook URL, and store it as the repository secret `DISCORD_WEBHOOK_URL`. It works as a password: never put it in
+  a file, an issue or a log (this repository is public). Then run `discordtest` from the Actions tab.
 - Run the workflow by hand from the Actions tab (`nightly` with limit `25` for a quick first test).
   GitHub's schedule also starts it three times each morning, and a scan for new bets every hour; the dispatcher
   starts the timed runs.
