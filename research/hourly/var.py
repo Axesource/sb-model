@@ -34,12 +34,23 @@ def V(bad_cells=()):
     'bettor3/day':dict(post=lambda b:b[b.assign(D=(b['T']-18000)//86400).groupby(['w','D']).cumcount()<3]),
     'to noon':X(lambda d,f,e:d.hour<12),'from noon':X(lambda d,f,e:d.hour>=12),'to 5pm':X(lambda d,f,e:d.hour<17)}
     return v
+from news import News
+NW=News()
+_SC={}
+def scans(d): 
+    if 'x' not in _SC: raise SystemExit('set scans')
+    return _SC['x']
+def full(name):
+    D=load(f'd_{name}.parquet'); x=pd.read_parquet(f'c_{name}.parquet'); D['conf']=x.conf.to_numpy(); D['nonews']=x.nonews.to_numpy(); _SC['x']=np.unique(D['T']); return D
+def ids():
+    import duckdb; W=duckdb.connect('b.db',read_only=True).sql('select * from wal').df(); return set(W[W.wallet.isin(tracked())].w)
 def go(d0,p,dl=None):
     q={**LIVE,**p}; 
     d=dl if (dl is not None and 'role' not in p) else prep(d0,q)
     if 'sells' in p: d=d.assign(wsold=d.wsold*10/p['sells'])
     if 'size' in p: d=d.assign(usual=0)
-    b=run(d,q); return p['post'](b) if 'post' in p else b
+    b=run(d,q); b=p['post'](b) if 'post' in p else b
+    return grade(NW.cancel(b,scans(d0)))
 def gain(x,b,col='clv',w=False):
     """difference of means with an error clustered by game (the shared bets cancel)"""
     x=x[~x.void];b=b[~b.void]

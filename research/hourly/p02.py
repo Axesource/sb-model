@@ -13,7 +13,7 @@ src="['pq/*.parquet','ppq/*.parquet']" if glob.glob('ppq/*.parquet') else "['pq/
 q(f"create table wal as select wallet, row_number() over()::int w from (select distinct wallet from read_parquet({src}))",'wal')
 q(f"""create table f as select p.ts::int ts,p.seq,wal.w,p.tk,p.buy,p.tid,cat.cid,cat.oi,(p.usdc/p.sh)::float px,p.usdc,p.sh,p.fee,cat.gs::int gs from read_parquet({src}) p join cat on cat.tid=p.tid join wal using(wallet)
  where p.usdc/p.sh between 0.001 and 0.9995 and p.ts<cat.gs""",'f')
-if len(src)>20: q("delete from f where rowid in (select rowid from (select rowid, row_number() over(partition by seq,w,tid order by rowid) r from f where seq>=99469992000000) where r>1)",'dedupe')
+if len(src)>20: q("delete from f where rowid in (select rowid from (select rowid, row_number() over(partition by seq,w,tid order by rowid) r from f where seq>=97000000000000) where r>1)",'dedupe')
 q("""create table ev as select cid,ts,seq,(buy=(oi=0)) isbid,(case when oi=0 then px else 1-px end)::float p0,usdc,gs from f where not tk order by cid,seq""",'ev')
 q("""create table closes as with a as (select cid,any_value(gs) gs, arg_max(p0,seq) filter(where isbid) b, arg_max(p0,seq) filter(where not isbid) a, arg_max(p0,seq) l, max(ts) lt,
  sum(p0*usdc) filter(where ts>=gs-900)/sum(usdc) filter(where ts>=gs-900) vw, sum(usdc) vol from ev group by cid)

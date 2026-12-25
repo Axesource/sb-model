@@ -3,7 +3,7 @@ import duckdb,time,sys,datetime as dt,numpy as np,pandas as pd
 from zoneinfo import ZoneInfo
 from qsim import Q,F,rt
 t0=time.time(); TZ=ZoneInfo('America/Toronto'); sch,out=sys.argv[1],sys.argv[2]
-SL={'hourly':[(h,50) for h in range(7,21)],'onhour':[(h,0) for h in range(8,22)],'old13':[(2,41),(6,41),(8,41)]+[(h,41) for h in range(11,20)]+[(22,41)]}[sch]
+SL={'hourly':[(h,50) for h in range(7,22)],'onhour':[(h,0) for h in range(8,22)],'old13':[(2,41),(6,41),(8,41)]+[(h,41) for h in range(11,20)]+[(22,41)]}[sch]
 D0=dt.date(2026,9,26); ND=int(sys.argv[3]) if len(sys.argv)>3 else 90
 sc=[]
 for i in range(ND):

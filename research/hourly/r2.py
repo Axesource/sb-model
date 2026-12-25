@@ -1,7 +1,6 @@
 import sys,time,duckdb; from var import *
-c=duckdb.connect('b.db',read_only=True); Wl=c.sql("select * from wal").df(); ids=set(Wl[Wl.wallet.isin(tracked())].w)
-S=1795582800; D=load('d_hourly.parquet'); D['conf']=pd.read_parquet('c_hourly.parquet').conf.to_numpy()
-D=D[D['T']<S]; T=D[D.w.isin(ids)]; dl=prep(T,LIVE); B=run(dl,LIVE)
+name=sys.argv[1] if len(sys.argv)>1 else 'hourly'
+S=1795582800; D=full(name); D=D[D['T']<S]; T=D[D.w.isin(ids())]; dl=prep(T,LIVE); B=go(T,{},dl)
 cells=B[B.touch&~B.void].assign(c=lambda x:x.sport+'|'+x.mt).groupby('c').clvc.agg(['size','mean']); bad=list(cells[(cells['mean']<0)].index)
 import json; json.dump(bad,open('badcells.json','w'))
 print(len(bad),'cells cut of',len(cells)); print(B.sport[B.touch].value_counts().head(40).to_dict())

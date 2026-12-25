@@ -10,4 +10,4 @@ c=duckdb.connect('b.db',read_only=True); c.sql("set threads=4; set memory_limit=
 h=c.sql("""with g as (select distinct e,w,cell from u), p as (select g.e,g.w,g.cell,k.cp, row_number() over(partition by g.e,g.w,g.cell order by k.cp) rk from g join kk k on k.w=g.w and k.cell=g.cell and k.kind=0 and k.gs>=g.e-90*86400 and k.gs<g.e-21600)
  select u.*, coalesce(p.rk,0) le_ from u asof left join p on u.e=p.e and u.w=p.w and u.cell=p.cell and u.gap>=p.cp""").df()
 x=x.merge(h,on=['e','w','cell','gap']); d['nle']=np.nan; d.loc[x.row.to_numpy(),'nle']=x.le_.to_numpy()
-d['conf']=100*(d.rn-d.nle+25)/(d.rn+50); d[['conf']].to_parquet(sys.argv[2]); print(d.conf.describe(),len(d))
+d['conf']=100*(d.rn-d.nle+25)/(d.rn+50); from news import News; d['nonews']=News().nonews(d); d[['conf','nonews']].to_parquet(sys.argv[2]); print(d.conf.describe(),len(d))

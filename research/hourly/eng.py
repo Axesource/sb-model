@@ -37,7 +37,7 @@ def checks(d,p):
     kelly=np.floor(np.where((fair>d.bid),p['bank']*p['kelly']*(fair-d.bid)/(1-d.bid),0)+1e-9)
     kelly=np.nan_to_num(kelly)
     f={'record':~(d.rn>=p['min_bets']),'clv':~(d.cp>0),'both_sides':d.both_*100>p['habit'],'sells':d.wsold*100>p['habit'],'both_here':d.bothhere,'size':d.stk<d.usual,
-       'nobid':~(d.bid>0),'edge':~(edge>=p['min_edge']/100) if p['min_edge'] else ~(edge>=0),'price':drop<-p['max_drop']/100,'minimum':kelly<p['min_stake'],
+       'nobid':~(d.bid>0),'edge':~(edge>=p['min_edge']/100) if p['min_edge'] else ~(edge>=0),'price':(drop<-p['max_drop']/100)&~(d.nonews if 'nonews' in d else False),'minimum':kelly<p['min_stake'],
        'copyable':~(d.lz>p['z']),'busy':d.perday>p['per_day'],'both_often':d.both_*100>p['both'],'late':d.hrs<p['min_hours'],'outvoted':d.netn<p['net']}
     if not p['strict']:
         for k in ORDER[10:]: f[k]=np.zeros(len(d),bool)
