@@ -80,6 +80,16 @@ def recent_run(conn: psycopg.Connection, commands: tuple[str, ...], hours: float
     return t
 
 
+def last_start(conn: psycopg.Connection, commands: set[str]):
+    """When the latest finished run of one of these commands started; None if none is on record."""
+    t = None
+    if conn.execute("SELECT to_regclass('public.pipeline_runs') IS NOT NULL AS ok").fetchone()["ok"]:
+        t = conn.execute("SELECT max(started_at) AS t FROM pipeline_runs WHERE command = ANY(%s)",
+                         (sorted(commands),)).fetchone()["t"]
+    conn.commit()
+    return t
+
+
 def recent_nightly(conn: psycopg.Connection, hours: float = 12):
     """When a nightly last finished, if it did within the given hours; else None."""
     return recent_run(conn, ("nightly",), hours)

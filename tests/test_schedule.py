@@ -1,0 +1,98 @@
+"""The bet scans' hours, the wallet runs between them, and that nothing but a scan places a bet (Hasan, Dec 25)."""
+from datetime import datetime, timedelta
+from pathlib import Path
+
+import pytest
+
+from sbmodel import __main__ as cli
+from sbmodel import db, schedule
+from sbmodel.schedule import TORONTO, next_scan, wallets_due
+
+
+def at(day, hour, minute=0):
+    return datetime(2026, 12, day, hour, minute, tzinfo=TORONTO)
+
+
+def test_the_scans_run_ten_minutes_before_the_hour_from_7_50_am_to_9_50_pm():
+    times, t = [], at(26, 0)
+    while (t := next_scan(t)) < at(27, 0):
+        times.append(f"{t:%H:%M}")
+    assert times == [f"{h:02d}:50" for h in range(7, 22)] and len(times) == 15
+    assert next_scan(at(26, 21, 50)) == at(27, 7, 50)
+    assert next_scan(at(26, 21, 49).astimezone(schedule.ZoneInfo("UTC"))) == at(26, 21, 50)
+
+
+@pytest.mark.parametrize("now, last, nightly, due", [
+    (at(26, 10, 56), at(26, 7, 56), at(26, 7, 56), "wallets"),   # three hours on
+    (at(26, 9, 56), at(26, 7, 56), at(26, 7, 56), None),         # two hours on
+    (at(26, 10, 37), at(26, 7, 56), at(26, 7, 56), None),        # late enough, but it would hold up the 10:50 scan
+    (at(26, 7, 56), at(26, 3, 0), at(25, 8, 56), "nightly"),     # the day's first from 5 AM on
+    (at(26, 6, 30), at(26, 3, 0), at(25, 8, 56), "nightly"),
+    (at(26, 7, 15), at(26, 3, 0), at(25, 8, 56), None),          # the 7:50 scan comes first
+    (at(26, 4, 30), at(26, 1, 0), at(25, 5, 30), "wallets"),     # before 5 AM it is still yesterday's day
+    (at(26, 4, 30), at(26, 1, 0), at(24, 8, 56), "nightly"),     # yesterday had none
+    (at(26, 1, 0), None, None, "nightly"),
+])
+def test_when_a_wallet_run_is_due(now, last, nightly, due):
+    assert wallets_due(last, nightly, now) == due
+
+
+def test_a_day_of_asking_after_every_scan_brings_one_every_three_hours():
+    last = nightly = at(26, 7, 56)
+    starts = []
+    for hour in range(8, 22):
+        now = at(26, hour, 56)
+        if wallets_due(last, nightly, now) == "wallets":
+            last = now
+            starts.append(hour)
+    assert starts == [10, 13, 16, 19]
+
+
+def test_only_a_bet_scan_places_bets(conn, monkeypatch):
+    """A wallet run regrades and checks the open buys, and asks refresh to log nothing; a scan does the opposite."""
+    from sbmodel import dashboard, discord, grading, prune, rules
+    calls = []
+
+    def note(name, value=0):
+        return lambda *a, **k: calls.append((name, k)) or value
+
+    monkeypatch.setattr(cli.db, "connect", lambda: conn)
+    for module, names in ((cli.discover, ("from_lists", "from_leaderboards", "from_big_games")),
+                          (cli.sync, ("sync_all",)), (cli.catalogue, ("refresh_unsettled",)),
+                          (cli.picks, ("settle_picks", "fetch_prices")), (cli.scoring, ("score_all",)),
+                          (dashboard, ("refresh",)), (discord, ("send_new_bets",)), (prune, ("vacuum",)),
+                          (grading, ("snapshot", "grade", "grade_shadow", "check_open_fills")),
+                          (rules, ("check_open", "grade"))):
+        for name in names:
+            monkeypatch.setattr(module, name, note(f"{module.__name__.split('.')[-1]}.{name}"))
+
+    now = datetime.now(TORONTO)
+    monkeypatch.setattr(cli.schedule, "next_scan", lambda t: now + timedelta(hours=1))
+    db.record_run(conn, "nightly", (now - timedelta(minutes=170)).timestamp())
+    monkeypatch.setattr(cli.schedule, "wallets_due", lambda last, nightly, t: "wallets" if last < now - timedelta(minutes=160)
+                        else None)
+    cli.main(["wallets", "--if-stale"])
+    done = dict(calls)
+    assert done["dashboard.refresh"]["log_signals"] is False
+    assert {"discover.from_big_games", "sync.sync_all", "picks.fetch_prices", "scoring.score_all", "rules.check_open",
+            "discord.send_new_bets", "grading.grade", "rules.grade", "prune.vacuum"} <= set(done)
+    # It stops reading in time for the scan an hour from now.
+    assert done["sync.sync_all"]["deadline"] == pytest.approx((now + timedelta(minutes=40)).timestamp(), abs=5)
+    assert done["picks.fetch_prices"]["deadline"] == pytest.approx((now + timedelta(minutes=50)).timestamp(), abs=5)
+
+    calls.clear()
+    cli.main(["wallets", "--if-stale"])                      # one has just run
+    assert calls == []
+
+    cli.main(["pregame"])
+    done = dict(calls)
+    assert done["dashboard.refresh"]["log_signals"] is True
+    assert "rules.check_open" not in done                    # refresh's rules.run does it
+    assert not {"discover.from_big_games", "scoring.score_all"} & set(done)
+
+
+def test_githubs_timer_only_ever_asks_for_a_wallet_run():
+    text = (Path(__file__).parents[1] / ".github/workflows/nightly.yml").read_text()
+    assert "CMD: ${{ github.event.inputs.command || 'wallets' }}" in text
+    assert "(github.event_name == 'schedule' && '--if-stale')" in text
+    assert "queue: max" in text                              # a waiting scan is never dropped for a later run

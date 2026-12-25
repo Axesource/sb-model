@@ -5,7 +5,11 @@
   sync        pull new trades for every tracked wallet
   picks       settle picks, fetch price histories, compute CLV
   score       write today's per-wallet scores
-  nightly     all of the above in order, then push to Sheets if configured
+  wallets     a wallet run, about every 3 hours: all of the above in order, then the paper bets are graded and the open
+              buys checked (filled, or off on injury news); it places no bets. With --if-stale it runs only if one is due
+              (sbmodel/schedule.py), and is the nightly if that is
+  nightly     the day's full wallet run: the schema first, and at the end wallets that add nothing leave, games past the
+              retention go to the archive, the tables' space is given back, and Sheets gets a push if configured
   report      print the top of the source leaderboard
   validate    phase 0 test: our P&L vs Polymarket's on the same markets
   dbstats     table sizes and row counts
@@ -17,9 +21,9 @@
               does it too, up to a cap; see sbmodel/cleanup.py)
   export      every tracked wallet with its status and record, as CSV lines starting "CSV|"
   grade       grade the paper log: closing prices, CLV, results; a review every 100 graded picks
-  auto        what the schedule runs: the nightly if it's due, otherwise pregame (see AUTO_NIGHTLY_HOURS)
-  pregame     a light run before games: sync the tails and fades, refresh and log the card, take each logged
-              game's last sportsbook line, injuries and Sigorum view, and grade what has started
+  auto        the nightly if it's due, otherwise pregame (see AUTO_NIGHTLY_HOURS); only the dispatcher asks for it
+  pregame     a bet scan, the only run that places bets: sync the tails and fades, refresh and log the card, take each
+              logged game's last sportsbook line, injuries and Sigorum view, and grade what has started
   probe       look at ESPN and Sigorum page layouts (no database)
   closecheck  sample tokens' price histories around the game start, to check closing prices (debugging)
   trim        give the tables' empty space back, deleting nothing (the nightly ends with it; sbmodel/prune.py)
@@ -47,7 +51,7 @@
               --last, the latest bet and its status; with --record, the track record, to its own channel
               (DISCORD_RECORD_WEBHOOK_URL; sbmodel/discord_record.py)
   fills       check the open resting buys against the prices since they went in: filled so far, or still resting
-              (the nightly and every pre-game run do it too; check_open_fills in sbmodel/grading.py)
+              (every wallet run and bet scan does it too; check_open_fills in sbmodel/grading.py)
 """
 from __future__ import annotations
 
@@ -55,22 +59,23 @@ import argparse
 import json
 import logging
 import time
+from datetime import datetime, timezone
 
 import psycopg
 
-from . import catalogue, config, db, discover, picks, scoring, sheets, sync, validate  # noqa: F401
+from . import catalogue, config, db, discover, picks, schedule, scoring, sheets, sync, validate  # noqa: F401
 from .client import PolymarketClient
 
 log = logging.getLogger("sbmodel")
 
 
-AUTO_NIGHTLY_HOURS = (8, 22)  # UTC hours when a scheduled run may start the nightly
-SCAN_FRESH_MINUTES = 30       # an hourly scan (pregame --if-stale) skips when one finished this recently
+AUTO_NIGHTLY_HOURS = (8, 22)  # UTC hours when an auto run may start the nightly
+WALLET_RUNS = {"wallets", "nightly"}
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="sbmodel")
-    ap.add_argument("commands", nargs="+", choices=["init-db", "discover", "sync", "picks", "score", "nightly", "report",
+    ap.add_argument("commands", nargs="+", choices=["init-db", "discover", "sync", "picks", "score", "wallets", "nightly", "report",
                                         "validate", "dbstats", "inspect", "apispec", "sheetrows", "prune", "dash",
                                         "cleanup", "export", "probe", "grade", "pregame", "auto", "review", "trim",
                                         "closecheck", "alerts", "simbids", "notifytest", "fills", "rulecheck",
@@ -80,8 +85,8 @@ def main(argv=None):
     ap.add_argument("--no-compact", action="store_true",
                     help="prune and cleanup: free deleted rows' space for reuse instead of rewriting the tables")
     ap.add_argument("--if-stale", action="store_true",
-                    help="nightly only if none finished in the last 12 hours (the workflow's backup slots); pregame "
-                         "only if no scan finished in the last 30 minutes (its hourly slots)")
+                    help="wallets only if a wallet run is due: the last one started long enough ago and no bet scan is "
+                         "near (sbmodel/schedule.py)")
     ap.add_argument("--wallet", action="append", default=[],
                     help="wallet(s) for inspect or review, or the only ones to sync")
     ap.add_argument("--via", default="manual", choices=["manual", "tape", "hold"],
@@ -115,16 +120,20 @@ def main(argv=None):
         due = db.nightly_due(conn, time.gmtime().tm_hour, AUTO_NIGHTLY_HOURS)
         cmds = (cmds - {"auto"}) | ({"nightly"} if due else {"pregame"})
         log.info("auto: %s", "nightly" if due else "pre-game run")
-    if args.if_stale and "nightly" in cmds:
-        last = db.recent_nightly(conn)
-        if last is not None:
-            log.info("a nightly already finished at %s; this backup slot has nothing to do", last)
+    sync_until, prices_until = deadline, deadline + 1800
+    if args.if_stale and "wallets" in cmds:
+        now = datetime.now(timezone.utc)
+        last, last_nightly = db.last_start(conn, WALLET_RUNS), db.last_start(conn, {"nightly"})
+        scan = schedule.next_scan(now)
+        due = schedule.wallets_due(last, last_nightly, now)
+        log.info("wallet run: %s (the last one started %s, the next bet scan is at %s)", due or "none due",
+                 last and last.astimezone(schedule.TORONTO).strftime("%b %d, %H:%M"), scan.strftime("%H:%M"))
+        if due is None:
             return
-    if args.if_stale and "pregame" in cmds:
-        last = db.recent_run(conn, ("pregame", "nightly"), hours=SCAN_FRESH_MINUTES / 60)
-        if last is not None:
-            log.info("a scan already finished at %s; this hourly slot has nothing to do", last)
-            return
+        cmds = (cmds - {"wallets"}) | {due}
+        # A long one stops reading before the next bet scan, which would have to wait for it; the next one reads the rest.
+        sync_until = min(sync_until, (scan - schedule.STOP_SYNC).timestamp())
+        prices_until = min(prices_until, (scan - schedule.STOP_PRICES).timestamp())
 
     if cmds & {"init-db", "nightly"}:
         try:
@@ -150,7 +159,7 @@ def main(argv=None):
     if "cleanup" in cmds:
         from .cleanup import remove_wallets
         log.info("removed: %s", remove_wallets(conn, compact=not args.no_compact))
-    if "discover" in cmds or ("nightly" in cmds and not args.skip_discover):
+    if "discover" in cmds or (cmds & WALLET_RUNS and not args.skip_discover):
         log.info("wallet lists: %s", discover.from_lists(conn))
         log.info("leaderboards: %d rows", discover.from_leaderboards(conn, client))
         log.info("big games: %d wallets", discover.from_big_games(conn, client))
@@ -160,14 +169,14 @@ def main(argv=None):
         except Exception:
             conn.rollback()
             log.exception("hand-picked wallets' lifetime records not refreshed this run")
-    if cmds & {"sync", "nightly"}:
+    if cmds & {"sync", *WALLET_RUNS}:
         only = [w.lower() for w in args.wallet] or None  # --wallet: read just these wallets
-        log.info("sync: %s", sync.sync_all(conn, client, limit=args.limit, deadline=deadline, only=only))
-    if cmds & {"picks", "nightly"}:
+        log.info("sync: %s", sync.sync_all(conn, client, limit=args.limit, deadline=sync_until, only=only))
+    if cmds & {"picks", *WALLET_RUNS}:
         log.info("refreshed %d unsettled markets", catalogue.refresh_unsettled(conn, client))
         log.info("picks settled: %d", picks.settle_picks(conn))
-        log.info("price histories: %d", picks.fetch_prices(conn, client, limit=args.limit, deadline=deadline + 1800))
-    if cmds & {"score", "nightly"}:
+        log.info("price histories: %d", picks.fetch_prices(conn, client, limit=args.limit, deadline=prices_until))
+    if cmds & {"score", *WALLET_RUNS}:
         log.info("roles: %s", scoring.score_all(conn))
     if "nightly" in cmds:
         # Wallets that add nothing leave each night, archived first, so new ones have room: bots and hedgers,
@@ -180,7 +189,7 @@ def main(argv=None):
             conn.rollback()
             log.exception("wallet cleanup skipped this run")
     sources = None
-    if cmds & {"score", "nightly", "pregame", "grade"}:
+    if cmds & {"score", "pregame", "grade", *WALLET_RUNS}:
         from .grading import Sources
         sources = Sources()
     if "pregame" in cmds:
@@ -194,15 +203,24 @@ def main(argv=None):
     if "review" in cmds:
         from .review import print_verdicts, review
         print_verdicts(review(conn, client, args.wallet, deadline=time.time() + 40 * 60, via=args.via))
-    if cmds & {"sync", "picks", "score", "nightly", "dash", "cleanup", "pregame", "review"}:
+    if cmds & {"sync", "picks", "score", "dash", "cleanup", "pregame", "review", *WALLET_RUNS}:
         from .dashboard import refresh
-        # After scoring (and before games), every side the card shows with an edge goes into the paper log.
-        log.info("dashboard snapshot: %s", refresh(conn, client, log_signals=bool(cmds & {"score", "nightly", "pregame"}),
-                                                   sources=sources))
-    if cmds & {"nightly", "pregame"}:
+        # Only a bet scan logs what it finds: the rules' bets, and every side the card shows with an edge.
+        log.info("dashboard snapshot: %s", refresh(conn, client, log_signals="pregame" in cmds, sources=sources))
+    if cmds & WALLET_RUNS and "pregame" not in cmds:
+        # The bets already in: has an open buy filled, or is it off because of injury news? A scan does this itself. One
+        # that is off goes to Discord now, not with the next scan, which can be hours away at night.
+        from . import discord, rules
+        try:
+            log.info("open buys: %s", rules.check_open(conn, client, rules.Reports()))
+        except Exception:
+            conn.rollback()
+            log.exception("open buys not checked this run")
+        log.info("Discord: %s", discord.send_new_bets(conn))
+    if cmds & {"pregame", *WALLET_RUNS}:
         from .grading import snapshot
         log.info("pre-game facts taken for %d logged sides", snapshot(conn, sources))
-    if cmds & {"nightly", "pregame", "grade"}:
+    if cmds & {"pregame", "grade", *WALLET_RUNS}:
         from .grading import grade, grade_shadow
         log.info("grading: %s", grade(conn, client, sources))
         try:
@@ -218,7 +236,7 @@ def main(argv=None):
             log.exception("rules' record not graded this run")
         from .discord_record import send_record
         log.info("Discord record: %s", send_record(conn))  # what has settled, to Hasan's record channel
-    if cmds & {"nightly", "pregame", "fills"}:
+    if cmds & {"pregame", "fills", *WALLET_RUNS}:
         from .grading import check_open_fills
         try:
             log.info("open resting buys: %s", check_open_fills(conn, client))
@@ -232,15 +250,18 @@ def main(argv=None):
             """SELECT (SELECT count(*) FROM sources) AS wallets, (SELECT count(*) FROM picks) AS pick_rows,
                       (SELECT count(*) FROM markets) AS markets""").fetchone()
         log.info("database: %.0f MB, %s", size / 1e6, dict(counts))
-        from .prune import expire, vacuum
+        from .prune import expire
         if config.RETAIN_DAYS > 0:
             try:
                 log.info("games over %d days old removed: %s", config.RETAIN_DAYS, expire(conn, config.RETAIN_DAYS))
             except Exception:  # the archive upload failed, so nothing was deleted; tomorrow's run tries again
                 log.exception("retention skipped this run")
+    if cmds & WALLET_RUNS:
         # The run rewrote many rows; free the old versions for reuse now, while nothing holds them (autovacuum during
-        # the run can't), so tomorrow's rows fill that space instead of growing the database.
+        # the run can't), so the next run's rows fill that space instead of growing the database.
+        from .prune import vacuum
         vacuum(conn)
+    if "nightly" in cmds:
         # Then give the holes the night's deletions left back, and rebuild bloated indexes, so the files (what the
         # plan's 500 MB counts, and what sync's hold-back reads) stay the size of the data. Deletes nothing.
         from .prune import trim
@@ -301,7 +322,7 @@ def main(argv=None):
             print(json.dumps(r))
         passed = sum(r["pass"] for r in res)
         print(f"{passed}/{len(res)} wallets within 2%")
-    for command in ("nightly", "pregame"):
+    for command in ("nightly", "wallets", "pregame"):
         if command in cmds:
             db.record_run(conn, command, started)
     log.info("API calls: %d", client.calls)

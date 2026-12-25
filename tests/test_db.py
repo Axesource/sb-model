@@ -1,9 +1,7 @@
 """The schema step waits out another job's locks instead of failing the run."""
 import os
 import threading
-import re
 import time
-from pathlib import Path
 
 import psycopg
 import pytest
@@ -32,50 +30,19 @@ def test_init_schema_gives_up_after_its_tries(conn):
     db.init_schema(conn)  # and the connection is still usable afterwards
 
 
-def test_backup_slots_skip_after_a_finished_nightly(conn):
+def test_recent_nightly(conn):
     assert db.recent_nightly(conn) is None
     db.record_run(conn, "nightly", time.time() - 3 * 3600)
     assert db.recent_nightly(conn) is not None
     conn.execute("UPDATE pipeline_runs SET finished_at = now() - interval '13 hours'")
     conn.commit()
-    assert db.recent_nightly(conn) is None  # yesterday's run doesn't count for today's slots
+    assert db.recent_nightly(conn) is None  # yesterday's run
     conn.execute("DROP TABLE pipeline_runs")
     conn.commit()
-    assert db.recent_nightly(conn) is None  # before the schema has the table, the backup slot just runs
+    assert db.recent_nightly(conn) is None and db.last_start(conn, {"nightly"}) is None   # no table yet
 
 
-def test_an_hourly_scan_skips_when_one_just_finished_and_never_counts_as_a_nightly(conn, monkeypatch):
-    from sbmodel import __main__ as cli
-
-    class Synced(Exception):
-        pass
-
-    def sync_all(*a, **k):
-        raise Synced
-
-    monkeypatch.setattr(cli.db, "connect", lambda: conn)
-    monkeypatch.setattr(cli.sync, "sync_all", sync_all)
-    db.record_run(conn, "pregame", time.time() - 240)
-    cli.main(["pregame", "--if-stale"])                      # one finished just now: nothing to do
-    assert db.recent_nightly(conn) is None                   # a scan never stands in for the nightly
-    with pytest.raises(Synced):
-        cli.main(["pregame"])                                # one asked for by name always runs
-    conn.execute("UPDATE pipeline_runs SET finished_at = now() - interval '31 minutes'")
-    conn.commit()
-    with pytest.raises(Synced):
-        cli.main(["pregame", "--if-stale"])
-
-
-def test_the_hourly_slots_only_ever_run_a_scan():
-    text = (Path(__file__).parents[1] / ".github/workflows/nightly.yml").read_text()
-    slots = re.findall(r'- cron: "([^"]+)"', text)
-    hourly = [s for s in slots if s.endswith(" * * * *")]
-    assert len(hourly) == 6 and len(slots) - len(hourly) == 3   # the other three are "auto", the nightly's backup
-    assert "endsWith(github.event.schedule, ' * * * *') && 'pregame'" in text   # new bets only: never the nightly
-    assert "endsWith(github.event.schedule, ' * * * *') && '--if-stale'" in text
-
-
-def test_a_scheduled_run_starts_the_nightly_only_when_it_is_due(conn):
+def test_an_auto_run_starts_the_nightly_only_when_it_is_due(conn):
     assert db.nightly_due(conn, hour=9)        # none yet: due in the morning window
     assert db.nightly_due(conn, hour=3)        # and at any hour, since none ran in 30 hours
     db.record_run(conn, "nightly", time.time() - 3600)
