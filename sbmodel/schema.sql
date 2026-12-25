@@ -396,6 +396,13 @@ CREATE TABLE IF NOT EXISTS discord_alerts (
 );
 ALTER TABLE discord_alerts ENABLE ROW LEVEL SECURITY;   -- no policies: only the owner reads it
 
+-- The track record's channel (sbmodel/discord_record.py): the settled bets and the daily summaries posted.
+CREATE TABLE IF NOT EXISTS discord_record (
+    key             text PRIMARY KEY,                     -- a settled bet's token_id, or daily:<Toronto date>
+    sent_at         timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE discord_record ENABLE ROW LEVEL SECURITY;   -- no policies: only the owner reads it
+
 -- Finished runs: nightlies, bet scans (since Dec 22) and wallet runs (since Dec 25). When the last wallet run started
 -- says whether the next one is due (sbmodel wallets --if-stale; sbmodel/schedule.py).
 CREATE TABLE IF NOT EXISTS pipeline_runs (

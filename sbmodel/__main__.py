@@ -47,7 +47,9 @@
   notifytest  send one test phone alert through ntfy, to check the NTFY_TOPIC secret (sbmodel/notify.py); every
               run that logs a staked bet pushes it the same way
   discordtest send one test message to the Discord channel, to check the DISCORD_WEBHOOK_URL secret
-              (sbmodel/discord.py); every run that logs a bet sends it the same way
+              (sbmodel/discord.py); every run that logs a bet sends it the same way. With
+              --last, the latest bet and its status; with --record, the track record, to its own channel
+              (DISCORD_RECORD_WEBHOOK_URL; sbmodel/discord_record.py)
   fills       check the open resting buys against the prices since they went in: filled so far, or still resting
               (every wallet run and bet scan does it too; check_open_fills in sbmodel/grading.py)
 """
@@ -91,6 +93,8 @@ def main(argv=None):
                     help="review: manual (sent by hand: kept whatever its record), tape (a research tape "
                          "candidate: the cleanup treats it like any discovered wallet) or hold (a quiet tape "
                          "candidate: kept while it doesn't bet, so it's read again when it does)")
+    ap.add_argument("--last", action="store_true", help="discordtest: send the latest bet again, with its status")
+    ap.add_argument("--record", action="store_true", help="discordtest: send the track record to its own channel")
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -99,8 +103,10 @@ def main(argv=None):
         run()
         return
     if set(args.commands) == {"discordtest"}:
-        from .discord import send_test
-        log.info("Discord: %s", send_test())
+        from .discord import send_last, send_test
+        from .discord_record import send_now
+        log.info("Discord: %s", send_now(db.connect()) if args.record else
+                 send_last(db.connect()) if args.last else send_test())
         return
     conn = db.connect()
     client = PolymarketClient()
@@ -228,6 +234,8 @@ def main(argv=None):
         except Exception:
             conn.rollback()
             log.exception("rules' record not graded this run")
+        from .discord_record import send_record
+        log.info("Discord record: %s", send_record(conn))  # what has settled, to Hasan's record channel
     if cmds & {"pregame", "fills", *WALLET_RUNS}:
         from .grading import check_open_fills
         try:
