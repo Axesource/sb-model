@@ -1,26 +1,15 @@
 name: nightly
 
 on:
-  # GitHub's scheduler fires these slots hours late or drops them (Dec 12-14: no scheduled run started between
-  # 11:20 AM and 8 PM Toronto), so every scheduled run is "auto": when it starts it runs the nightly if none
-  # finished in the last 20 hours (between 8:00 and 22:00 UTC, after US games settle; at any hour past 30 hours),
-  # otherwise a pre-game run. The refreshes through the day come from the dispatcher instead
-  # (supabase/functions/dispatcher: pg_cron starts this workflow at the times it names, Toronto time), and until
-  # its GitHub token is set, from a Claude scheduled task, at the times Hasan set on Dec 22 ("add more scans that only
-  # look for new bets and don't work towards the wallet changes"): pre-game runs at 8:41 AM and every hour from
-  # 11:41 AM to 7:41 PM, and the nightly right after the 8:41 AM one. On Dec 25 he asked for more: 10:41 PM, 2:41 AM
-  # and 6:41 AM too.
-  # The hourly lines below are for the same ask: a pre-game run only, never a nightly, so it reads the tracked wallets'
-  # new bets and changes no wallet. They cost no Claude usage. GitHub starts slots 4 to 10 hours late (Dec 16-22) and
-  # doesn't queue a line's next one meanwhile, so a single hourly line ran 3 times in 18 hours (Dec 22-23). Six lines
-  # should bring a scan about every hour, at no set minute; one that lands within 30 minutes of a finished scan does
-  # nothing (--if-stale). The "auto" slots, landing after 8:41 AM, are the nightly's backup.
+  # Hasan's schedule since Dec 25, Toronto time (sbmodel/schedule.py): bet scans (`pregame`, the only runs that place bets)
+  # at 7:50 AM and every hour to 9:50 PM, and a wallet run (`wallets`: find new wallets, regrade the wallets and the bets)
+  # about every 3 hours, day and night. The first wallet run from 5 AM on is the day's nightly.
+  # GitHub can't hold those times: it starts a line below 4 to 10 hours late (Dec 16-22) and doesn't queue the line's next
+  # one meanwhile. So a Claude scheduled task starts each scan on the minute and asks for a wallet run after it, and the
+  # lines below only ask for wallet runs, which is what covers the night, at no Claude usage. `--if-stale` does nothing
+  # when no wallet run is due or a scan is near, so six lines (about 25 starts a day, at no set time) are not too many.
+  # The dispatcher (supabase/functions/dispatcher) could start all of it on time without Claude, once its GitHub token is set.
   schedule:
-    # On time: 5:17, 6:47 and 8:17 AM Toronto.
-    - cron: "17 10 * * *"
-    - cron: "47 11 * * *"
-    - cron: "17 13 * * *"
-    # Every hour: new bets only (the "run" step below gives these lines their command; the others are "auto").
     - cron: "7 * * * *"
     - cron: "17 * * * *"
     - cron: "27 * * * *"
@@ -30,8 +19,8 @@ on:
   workflow_dispatch:
     inputs:
       command:
-        description: "sbmodel command(s), space separated (nightly, pregame, grade, review, trim, discover, sync, picks, score, dash, report, validate, dbstats)"
-        default: nightly
+        description: "sbmodel command(s), space separated (pregame, wallets, nightly, grade, review, trim, discover, sync, picks, score, dash, report, validate, dbstats)"
+        default: wallets
       limit:
         description: "max wallets / tokens this run (blank = all)"
         default: ""
@@ -40,10 +29,12 @@ on:
         default: ""
 
 concurrency:
-  # Every run that writes (scheduled or dispatched: nightly, pregame, sync, picks, score, grade ...) waits for the
-  # one before it, so two never fight over the same rows. Read-only commands can run beside a long one.
+  # Every run that writes (scheduled or dispatched: nightly, wallets, pregame, sync, picks, score, grade ...) waits for the
+  # one before it, so two never fight over the same rows. Read-only commands can run beside a long one. queue: max keeps
+  # every waiting run in line; by default a new one takes the waiting one's place, and a bet scan could be dropped.
   group: sbmodel-${{ contains(fromJSON('["report","inspect","dbstats","validate","export","probe","sheetrows","apispec","closecheck","simbids","notifytest","discordtest","rulecheck","rulerecord","newscheck"]'), github.event.inputs.command) && github.event.inputs.command || 'pipeline' }}
   cancel-in-progress: false
+  queue: max
 
 jobs:
   run:
@@ -76,16 +67,16 @@ jobs:
         continue-on-error: true
       - name: run
         env:
-          CMD: ${{ github.event.inputs.command || (endsWith(github.event.schedule, ' * * * *') && 'pregame') || 'auto' }}
+          CMD: ${{ github.event.inputs.command || 'wallets' }}
           LIMIT: ${{ github.event.inputs.limit }}
-          ARGS: ${{ github.event.inputs.args || (endsWith(github.event.schedule, ' * * * *') && '--if-stale') || '' }}
+          ARGS: ${{ github.event.inputs.args || (github.event_name == 'schedule' && '--if-stale') || '' }}
         # CMD may list several commands, e.g. "picks score report"
         run: python -m sbmodel $CMD ${LIMIT:+--limit "$LIMIT"} $ARGS
 
   test:
-    # A run started by hand also runs the tests; the timed pre-game runs (dispatcher, scheduled task), wallet
-    # reviews and trims don't, to save Actions minutes (a private repository gets about 2,000 free a month).
-    if: github.event_name == 'workflow_dispatch' && !contains(fromJSON('["pregame","auto","review","trim","closecheck","notifytest","discordtest","fills","rulecheck","rulerecord","newscheck"]'), github.event.inputs.command)
+    # A run started by hand also runs the tests; the timed scans and wallet runs, wallet reviews and trims don't, to save
+    # Actions minutes (free while the repository is public; a private one gets about 2,000 a month).
+    if: github.event_name == 'workflow_dispatch' && !contains(fromJSON('["pregame","wallets","auto","review","trim","closecheck","notifytest","discordtest","fills","rulecheck","rulerecord","newscheck"]'), github.event.inputs.command)
     runs-on: ubuntu-latest
     services:
       postgres:

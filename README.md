@@ -2,9 +2,9 @@
 
 Phase 0/1 of the consensus betting model (paper trading only). It finds several hundred active
 Polymarket sports wallets, records every pre-game bet they make, attaches the closing price and the
-price we could still get 10 minutes after their entry, and scores each wallet every night.
+price we could still get 10 minutes after their entry, and scores each wallet about every 3 hours.
 
-## What runs each night (`python -m sbmodel nightly`)
+## What a wallet run does (`python -m sbmodel wallets`; once a day `nightly`)
 
 1. **discover**: wallets from the sports leaderboards (month and all-time by P&L, 1,000 each; month by
    volume, 300; week by P&L, 500) plus every wallet that made a $1,000+ trade in the 40 biggest settled games
@@ -115,13 +115,13 @@ made after it was chosen. It decides the bets while `model_params` has
 `sbmodel/rulerecord.py`) prints the filled bets beside the ones that never filled, the strict rule's beside the ones it would
 drop, with errors by game and a go-live test.
 
-**The paper results restarted on Dec 22, 2:53 PM Toronto** ("reset the paper trade results to the new and open bets
-only"). They count the bets on games that start after `paper_start` (`model_params`, seconds since 1970; 1797969188):
-the bets open then and every one since. A bet is a BET in `rule_picks`, or one the old card logged before the restart
-(one, Inter Milano -1.5, was still open; it keeps its stake); a side both had bet counts once, as the rules bet it. The
-86 earlier bets are archived, not deleted (`dash.paper_archive`; the rows are still in `paper_picks`), and setting
-`paper_start` to 0 counts them again. These views, `dash.rule_card` and `dash.paper_test` go in with the next database
-update, once Hasan approves it; until then both pages run the same queries on the tables.
+**The paper results restarted on Dec 25, 2:54 AM Toronto**, when the strict rule and quarter Kelly went on ("Reset the
+paper bet stats to when the new rules were implemented with quarter kelly"; they had restarted once before, on Dec 22).
+They count the BETs in `rule_picks` placed from `paper_start` on (`decided_at`; `model_params`, seconds since 1970:
+1798185256), on both pages and in `rulerecord`. Earlier bets stay listed, marked "Old rules", and count in no total; 0
+counts every BET of the rules again. Both pages run their own queries (the artifacts' datasets): the views
+`dash.rule_card`, `dash.paper_test`, `dash.paper_bets` and `dash.paper_results`, named here for them, were never put in the
+database.
 
 ## The card and the bet rule (only logged, to compare, since Dec 22)
 
@@ -130,7 +130,7 @@ hours: our chance = the Polymarket mid moved in log-odds by their summed pushes 
 counts `hold_weight` and a fade's `fade_weight`, both 0: the backtest found fades added nothing to the tails, and
 since Dec 15 holds (role `light_tail`: wallets that beat the close and are lifetime winners but down over the 90
 days) only add confidence, as Hasan asked; they counted half before. A hold whose 90 days turn up money is a tail at
-the next nightly. The bet
+the next wallet run. The bet
 rule is the price check: our chance beats the cost of our whole stake (its average fill from the live CLOB
 order book, plus the taker fee) by `min_edge_pts` (2), and the whole stake fills with its worst price within
 `max_fill_gap_pts` (2¢) of the mid. `dash.card` sizes the bets and the paper log grades them
@@ -191,20 +191,30 @@ AM and 8 PM Toronto), so pg_cron calls the dispatcher at 23 and 59 minutes past 
 Toronto time, it starts the workflow through GitHub's API: `auto` at 5:23, 8:23 and 11:23 AM, `pregame` at 1:23,
 3:23, 4:59, 6:23, 7:23 and 9:23 PM (1:23 and 4:59 PM since Dec 15), and at 12:23 PM too on weekends. It skips a slot
 when a run started in the last 20 minutes. It needs the Edge Function secret `GITHUB_DISPATCH_TOKEN` (Setup); until
-that is set it only notes each slot in `dispatch_log` (its slots are older than the times below: set them to those
-when the token is added), and a Claude scheduled task starts the timed runs instead, each a `pregame` that sends its
-new bets. Hasan set the times on Dec 22, when he asked for "more scans that only look for new bets and don't work
-towards the wallet changes": 8:41 AM, then every hour from 11:41 AM to 7:41 PM. On Dec 25 he asked for more, so 10:41
-PM, 2:41 AM and 6:41 AM were added, thirteen a day. Over 45 days, in cells that pass the strict rule's bettor tests, his
-tails bought 956 sides 15 minutes or more before the start: the ten caught 702 (73%), those three make it 825 (86%; the
-best three possible, 833), and a scan at every hour of the day would reach 891 (93%). `pregame` is that scan: it reads the
-tracked wallets' new bets, refreshes the card, logs new bets under both sets of rules and grades finished games; it
-never finds, scores or removes a wallet. The nightly does, and the 8:41 AM firing starts it once its scan is done, if
-none finished in the last 12 hours. GitHub's schedule adds more `pregame` scans at no Claude usage (`--if-stale`: one
-skips when a scan finished in the last 30 minutes). GitHub starts a slot 4 to 10 hours late and doesn't queue that
-line's next one meanwhile (one hourly line ran 3 times in 18 hours, Dec 22-23), so six hourly lines ask for about one
-scan an hour, at no set minute; the next alert check sends their bets. The timed runs skip the test job, to save
-Actions minutes: a pre-game run bills about 2 minutes.
+that is set it only notes each slot in `dispatch_log` (its slots are older than the schedule below: set them to that when the
+token is added), and a Claude scheduled task starts the timed runs instead.
+
+**The schedule** (`sbmodel/schedule.py`; Hasan, Dec 25; Toronto time) has two kinds of run:
+- *Bet scans* (`pregame`), 15 a day: 7:50 AM, then every hour to 9:50 PM ("create hourly scans 10 minutes before 8 am - 9
+  pm so 7:50 am 8:50 am etc then remove all other scans", then a late-night one). They are the only runs that place bets. A
+  scan reads the tracked wallets' new bets, refreshes the card, logs new bets and sends them, cancels unfilled NBA buys on
+  injury news and grades finished games; it never finds, scores or removes a wallet. The Claude scheduled task starts them on the
+  minute, since GitHub starts its own timed runs 4 to 10 hours late.
+- *Wallet runs* (`wallets`), about every 3 hours, day and night ("the scans every 3 hours or so finding new wallets and
+  regrading current wallets/bets"): find new wallets, read every tracked wallet's new bets, settle them, get their
+  closing prices, score every wallet, grade the paper bets, and check the open buys (filled, or off on injury news). They
+  place no bets. The first from 5 AM on is the day's `nightly`, which also applies the schema, takes out wallets that add
+  nothing and games past the retention, and gives the tables' space back. The scheduled task asks for one after each scan, and GitHub's
+  timer asks at no set time (six lines, about 25 starts a day, no Claude usage), which covers the night. Both use `--if-stale`: it
+  runs one only if the last started 160 minutes ago or more and no scan is due within 40 minutes, and a long one stops
+  reading before the next scan.
+
+How much each schedule catches, over 45 days, counting the sides his tails bought in cells that pass the strict rule's
+bettor tests, with a scan's bets in 4 minutes after it starts and at least 5 before the game: the thirteen scans until Dec 25 772 of 913 (85%), the
+14 hourly ones 752 (82%), with 9:50 PM 787 (86%). A later extra scan would add little more (2:50 AM 8 more than 9:50 PM,
+3:50 AM 11, nearly all esports), and 9:50 PM is the last look at injury news before the 10:00 and 10:30 PM starts. Of the
+scans' minute, :50 catches the most, but for a game that starts on the hour its bets have about 6 minutes to fill: in the log so
+far 17% of the sides decided 5 to 10 minutes before the start filled, against 43% at 25 to 90 minutes and 65% past 4 hours.
 
 Bet alerts (`sbmodel/alerts.sql`): the Claude scheduled task calls `claim_rule_alerts()`, which returns each BET of
 Hasan's rules that hasn't been sent, as a ready line (the bettor's price, my price, the fair price, the edge, the
@@ -229,7 +239,7 @@ restart, read live each time it opens. Open bets (not started, in play or awaiti
 bettor's and fair prices, stake, edge and confidence, then the history with the close, CLV, result and P&L, a sport
 filter, and the totals. A bet carried over from the old card is marked "Old rules" and shows no fair price, edge or
 confidence, since the card worked those out another way. Its Fill column says whether an open limit order has filled
-yet: every nightly and pre-game run (and `fills` on its own) reads each open resting buy's prices since it went in and
+yet: every wallet run and bet scan (and `fills` on its own) reads each open resting buy's prices since it went in and
 applies grading's fill test to what has traded so far (`check_open_fills`), keeping the lowest price seen; grading still
 decides at the start. The dashboard ("SB Model picks") lists the decisions still to come (`dash.rule_card`), the results
 and the test.
@@ -282,8 +292,7 @@ release; if that upload fails, nothing is deleted (`sbmodel/archive.py`).
   Copy Webhook URL, and store it as the repository secret `DISCORD_WEBHOOK_URL`. It works as a password: never put it in
   a file, an issue or a log (this repository is public). Then run `discordtest` from the Actions tab.
 - Run the workflow by hand from the Actions tab (`nightly` with limit `25` for a quick first test).
-  GitHub's schedule also starts it three times each morning, and a scan for new bets every hour; the dispatcher
-  starts the timed runs.
+  The timed runs are under "The schedule" above.
 
 Settings live in `sbmodel/config.py` and can be overridden with environment variables of the same name.
 
