@@ -192,7 +192,10 @@ when a run started in the last 20 minutes. It needs the Edge Function secret `GI
 that is set it only notes each slot in `dispatch_log` (its slots are older than the times below: set them to those
 when the token is added), and a Claude scheduled task starts the timed runs instead, each a `pregame` that sends its
 new bets. Hasan set the times on Dec 22, when he asked for "more scans that only look for new bets and don't work
-towards the wallet changes": 8:41 AM, then every hour from 11:41 AM to 7:41 PM. `pregame` is that scan: it reads the
+towards the wallet changes": 8:41 AM, then every hour from 11:41 AM to 7:41 PM. On Dec 25 he asked for more, so 10:41
+PM, 2:41 AM and 6:41 AM were added, thirteen a day: of the 447 sides his tails held 6 hours or more before the start
+over 45 days, in cells that pass the strict rule's bettor tests, the ten caught 327 (73%), those three make it 413
+(92%), and a scan at every hour of the day would reach 429 (96%). `pregame` is that scan: it reads the
 tracked wallets' new bets, refreshes the card, logs new bets under both sets of rules and grades finished games; it
 never finds, scores or removes a wallet. The nightly does, and the 8:41 AM firing starts it once its scan is done, if
 none finished in the last 12 hours. GitHub's schedule adds more `pregame` scans at no Claude usage (`--if-stale`: one

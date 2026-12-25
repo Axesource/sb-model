@@ -8,7 +8,8 @@ on:
   # (supabase/functions/dispatcher: pg_cron starts this workflow at the times it names, Toronto time), and until
   # its GitHub token is set, from a Claude scheduled task, at the times Hasan set on Dec 22 ("add more scans that only
   # look for new bets and don't work towards the wallet changes"): pre-game runs at 8:41 AM and every hour from
-  # 11:41 AM to 7:41 PM, and the nightly right after the 8:41 AM one.
+  # 11:41 AM to 7:41 PM, and the nightly right after the 8:41 AM one. On Dec 25 he asked for more: 10:41 PM, 2:41 AM
+  # and 6:41 AM too.
   # The hourly lines below are for the same ask: a pre-game run only, never a nightly, so it reads the tracked wallets'
   # new bets and changes no wallet. They cost no Claude usage. GitHub starts slots 4 to 10 hours late (Dec 16-22) and
   # doesn't queue a line's next one meanwhile, so a single hourly line ran 3 times in 18 hours (Dec 22-23). Six lines
