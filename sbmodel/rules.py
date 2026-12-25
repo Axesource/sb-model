@@ -53,7 +53,7 @@ before it went in was in the price it was decided at. A cancelled buy has no P&L
 for the game's other bets and isn't bet again; its row keeps verdict BET, with check_code 'cancelled' and the news in
 decided_by.
 
-The strict rule (Dec 25, sbmodel/strict.py; off until rule_strict is 1) adds five tests on the bettor after these. Every
+The strict rule (sbmodel/strict.py; on in the live settings since Dec 25, Hasan) adds five tests on the bettor after these. Every
 side's answer to them is logged in rule_extras whether it is on or off, so the bets it would keep are set beside the ones
 it would drop.
 
@@ -96,7 +96,7 @@ log = logging.getLogger(__name__)
 DEFAULTS = {
     "bankroll": 10_000.0,          # dollars
     "unit": 100.0,                 # dollars
-    "rule_kelly_fraction": 1.0,    # full Kelly (Hasan, Dec 22: "do full kelly instead of quarter kelly")
+    "rule_kelly_fraction": 1.0,    # full Kelly; the live setting is 0.25 since Dec 25 (Hasan)
     "rule_min_stake_units": 0.5,
     "rule_max_game_units": 5.0,    # Hasan, Dec 23: "change the max limit to $500 per game" (it was 3)
     "rule_min_bets": 20,           # settled bets in the sport and bet type
