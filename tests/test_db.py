@@ -98,3 +98,12 @@ def test_bloated_indexes_are_rebuilt_and_fresh_ones_left_alone(conn):
     assert list(freed) == ["tokens_condition"] and freed["tokens_condition"] >= 0
     assert conn.execute("SELECT bool_and(indisvalid) AS ok FROM pg_index").fetchone()["ok"]
     assert conn.execute("SELECT count(*) AS n FROM tokens WHERE condition_id = 'c7'").fetchone()["n"] == 1
+
+
+def test_every_table_has_row_level_security(conn):
+    conn.execute("CREATE TABLE added_later (id int)")
+    conn.commit()
+    db.init_schema(conn)
+    rows = conn.execute("""SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace
+                           AND relkind IN ('r', 'p') AND NOT relrowsecurity""").fetchall()
+    assert rows == []
