@@ -5,7 +5,7 @@ from sklearn.linear_model import RidgeCV
 from sklearn.preprocessing import StandardScaler
 from sklearn.pipeline import make_pipeline
 
-D = pd.read_pickle("D.pkl").sort_values("td").reset_index(drop=True)
+D = pd.read_pickle("D.pkl").sort_values(["td", "w", "tid"]).reset_index(drop=True)
 mid = (D.bid + D.ask) / 2
 G = lambda s_: s_.astype(float).replace([np.inf, -np.inf], np.nan)
 X = pd.DataFrame(

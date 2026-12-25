@@ -11,18 +11,19 @@ def q(s, n=""):
 
 
 q(
-    """create or replace table f as select p.ts,p.w,p.role='t' as tk,p.side='B' as buy,p.tid,c.cid,c.oi,(p.usdc/p.sh)::float px,p.usdc,p.sh,c.gs
+    """create or replace table f as select p.ts,p.seq,p.w,p.role='t' as tk,p.side='B' as buy,p.tid,c.cid,c.oi,(p.usdc/p.sh)::float px,p.usdc,p.sh,c.gs
  from 'pq/*.parquet' p join cat c using(tid) where p.usdc/p.sh between 0.001 and 0.9995 and c.gs<epoch(timestamp '2026-12-14')""",
     "f",
 )
+# Many fills share a block, so a second is not an order: seq (block, then log index) is, and every last price uses it.
 # book evidence in outcome-0 terms, from resting orders
 q(
-    """create or replace table ev as select cid,ts, (buy = (oi=0)) as isbid, (case when oi=0 then px else 1-px end)::float p0, usdc::float usdc, gs from f where not tk order by cid,ts""",
+    """create or replace table ev as select cid,ts,seq, (buy = (oi=0)) as isbid, (case when oi=0 then px else 1-px end)::float p0, usdc::float usdc, gs from f where not tk order by cid,seq""",
     "ev",
 )
 q(
     """create or replace table closes as with a as (select cid, any_value(gs) gs,
-  arg_max(p0,ts) filter(where isbid) b, max(ts) filter(where isbid) bt, arg_max(p0,ts) filter(where not isbid) a, max(ts) filter(where not isbid) at_, arg_max(p0,ts) l, max(ts) lt,
+  arg_max(p0,seq) filter(where isbid) b, max(ts) filter(where isbid) bt, arg_max(p0,seq) filter(where not isbid) a, max(ts) filter(where not isbid) at_, arg_max(p0,seq) l, max(ts) lt,
   sum(p0*usdc) filter(where ts>=gs-900)/sum(usdc) filter(where ts>=gs-900) vw, sum(usdc) vol, count(*) n from ev group by cid)
  select *, coalesce(vw, case when b is not null and a is not null and a>b and a-b<0.08 then (a+b)/2 else l end)::float close0 from a""",
     "closes",
@@ -36,7 +37,7 @@ q(
 )
 print(c.sql("select count(*),count(distinct w),count(distinct cid) from pk"))
 q(
-    """create or replace table lg as select pk.w,pk.tid,s.p0 from pk asof left join (select cid,ts,p0 from ev) s on pk.cid=s.cid and s.ts<=least(pk.t1+600,pk.gs-1)""",
+    """create or replace table lg as select pk.w,pk.tid,s.p0 from pk asof left join (select cid,ts,arg_max(p0,seq) p0 from ev group by cid,ts) s on pk.cid=s.cid and s.ts<=least(pk.t1+600,pk.gs-1)""",
     "lag",
 )
 q(

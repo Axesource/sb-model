@@ -18,7 +18,7 @@ for i in range(0, len(fs), 25):
     o = f"pq/p{i // 25:03d}.parquet"
     if os.path.exists(o):
         continue
-    c.sql(f"""copy (select ts, (hash(wallet)>>1)::bigint w, role, side, tid::int tid, usdc::float usdc, shares::float sh from read_csv({b},header=true,
+    c.sql(f"""copy (select ts, block*1000000+log_index seq, (hash(wallet)>>1)::bigint w, role, side, tid::int tid, usdc::float usdc, shares::float sh from read_csv({b},header=true,
      columns={{'ts':'BIGINT','block':'BIGINT','log_index':'INTEGER','ex':'VARCHAR','wallet':'VARCHAR','role':'VARCHAR','side':'VARCHAR','tid':'BIGINT','usdc':'DOUBLE','shares':'DOUBLE','fee':'DOUBLE'}})
      join catg using(tid) where shares>0 and ts<gs) to '{o}' (format parquet, compression zstd)""")
     print(i, round(time.time() - t), os.path.getsize(o) / 1e6, flush=True)

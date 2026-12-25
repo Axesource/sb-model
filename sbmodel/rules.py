@@ -115,7 +115,7 @@ DEFAULTS = {
     "strict_max_both_pct": 5.0,    # both sides of a market, on at most this share of their markets
     "strict_min_hours": 6.0,       # hours left before the start
     "strict_min_net_tails": 1,     # tails on this side less tails on the other
-    "strict_expire_min": 60,       # with rule_strict on, an unfilled buy expires this long before the start
+    "strict_expire_min": 0,        # with rule_strict on, an unfilled buy expires this many minutes before the start
 }
 SOLD_EARLY = 0.25                  # a bet that sold this share of its shares or more before the start
 WINDOW_HOURS = 36                  # sides decided: games starting in the next 36 hours, as on the card

@@ -96,6 +96,8 @@ def test_the_live_rules_are_unchanged_while_it_is_off_and_every_side_is_logged(c
 def test_an_unfilled_buy_expires_before_the_start_when_it_is_on(conn):
     _setup(conn)
     _strict_on(conn)
+    conn.execute("INSERT INTO model_params (key, value) VALUES ('strict_expire_min', 60)")
+    conn.commit()
     books = Books({"upA": 0.49})
     rules.run(conn, books, News(False))
     a = conn.execute("SELECT * FROM rule_picks WHERE token_id = 'upA'").fetchone()

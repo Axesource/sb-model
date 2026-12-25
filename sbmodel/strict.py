@@ -12,8 +12,8 @@ on the games after:
   late        at least strict_min_hours hours left before the start.
   outvoted    more tails on this side than on the other, by strict_min_net_tails.
 
-With rule_strict at 1 they decide the bets, and an unfilled buy expires strict_expire_min minutes before the start. With
-it at 0 they decide nothing. Either way rule_extras keeps each side's answer, with the midpoint, how long after the
+With rule_strict at 1 they decide the bets; strict_expire_min can also make an unfilled buy expire that many minutes before
+the start (0, never: it helped on the later games only). With rule_strict at 0 they decide nothing. Either way rule_extras keeps each side's answer, with the midpoint, how long after the
 bettor's first buy it was decided, and (once graded) whether the price traded below our buy, not just down to it. A buy
 at the same price as others waits in line behind them, so that stricter fill is the pessimistic one.
 """

@@ -9,7 +9,7 @@ tl = s[NB(P["tail"]) & NB(P["both"])][["e", "w", "cid", "oi", "tsig", "t1", "spo
 def count(d, same, by="tsig"):
     g = tl.copy()
     g["k"] = g.cid * 2 + (g.oi if same else 1 - g.oi)
-    g = g.sort_values(by)
+    g = g.sort_values(by, kind="stable")
     ks = g.k.to_numpy()
     o = np.argsort(ks, kind="stable")
     K = ks[o]

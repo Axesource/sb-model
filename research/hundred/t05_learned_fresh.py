@@ -6,7 +6,7 @@ from sklearn.preprocessing import StandardScaler
 from sklearn.pipeline import make_pipeline
 
 D = pd.read_pickle("D.pkl")
-D = D[(D.agb <= 7200) & (D.aga <= 7200) & (D.vol >= 500)].sort_values("td").reset_index(drop=True)
+D = D[(D.agb <= 7200) & (D.aga <= 7200) & (D.vol >= 500)].sort_values(["td", "w", "tid"]).reset_index(drop=True)
 print("fresh", len(D), D.base.sum())
 mid = (D.bid + D.ask) / 2
 G = lambda s_: s_.astype(float).replace([np.inf, -np.inf], np.nan)

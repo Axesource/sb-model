@@ -34,6 +34,6 @@ def rep(d, n):
 
 for n, k in chk:
     m &= np.asarray(k.fillna(False) if hasattr(k, "fillna") else k, dtype=bool)
-    d = s[m].sort_values("td").drop_duplicates(["tid"])
+    d = s[m].sort_values(["td", "w"]).drop_duplicates(["tid"])
     rep(d, n)
 s.to_pickle("S2.pkl")

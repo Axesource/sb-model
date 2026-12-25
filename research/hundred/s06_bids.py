@@ -5,7 +5,7 @@ c = duckdb.connect("base.db", read_only=True)
 t0 = time.time()
 s = c.sql("""select s.*, closes.close0, w.n wn,w.lc wlc,w.z wz,w.pnl wpnl,w.stk wstk,w.both_ wboth,w.sold wsold,w.mk wmk,w.h1,w.h2,w.lcw,w.mpx,w.win,w.na,
  r.n rn,r.cp,r.lp,r.sdp,r.cpt,r.cpm,r.cpw,r.cpe,r.lc rlc,r.sdl from sg s join closes using(cid) left join cand90 w using(e,w) left join rs90 r on r.e=s.e and r.w=s.w and r.sport=s.sport and r.mt=s.mt
- where w.w is not null""").df()
+ where w.w is not null order by s.e,s.w,s.tid""").df()
 print(len(s), time.time() - t0)
 s["close"] = np.where(s.oi == 0, s.close0, 1 - s.close0)
 s["tsig"] = s.t0.fillna(s.tl).astype("int64")

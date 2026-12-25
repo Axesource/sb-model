@@ -20,8 +20,8 @@ q(
 )
 q("""create or replace table fw as select f.* from f where w in (select w from cu)""", "fw")
 q(
-    """create or replace table sg0 as with b as (select w,tid,cid,oi,gs,ts,px,usdc,sh,tk, sum(usdc) over ww cu, sum(sh) over ww cs, sum(case when tk then usdc else 0 end) over ww ct
-   from fw where buy window ww as (partition by w,tid order by ts,usdc rows unbounded preceding)),
+    """create or replace table sg0 as with b as (select w,tid,cid,oi,gs,ts,seq,px,usdc,sh,tk, sum(usdc) over ww cu, sum(sh) over ww cs, sum(case when tk then usdc else 0 end) over ww ct
+   from fw where buy window ww as (partition by w,tid order by seq rows unbounded preceding)),
  j as (select m.e,m.med,b.* from b join med m on m.w=b.w and b.ts>=m.e-86400*7 and b.ts<m.e+7*86400 and b.gs>=m.e and b.gs<m.e+21*86400),
  a as (select e,w,tid,any_value(cid) cid,any_value(oi) oi,any_value(gs) gs,any_value(med) med,min(ts) t1, max(cu) stake,
   min(ts) filter(where cu>=med) t0, min(ts) filter(where cu>=2*med) t2x, min(ts) filter(where cu>=5*med) t5x, max(ts) tl,
@@ -38,7 +38,7 @@ print(c.sql("select count(*), count(t0), count(distinct cid) from sg"))
 import numpy as np
 
 r = c.sql(
-    "select ev.cid,ev.ts,ev.isbid,ev.p0,ev.usdc from ev where cid in (select distinct cid from sg) order by cid,ts"
+    "select ev.cid,ev.ts,ev.isbid,ev.p0,ev.usdc from ev where cid in (select distinct cid from sg) order by cid,seq"
 ).fetchnumpy()
 np.savez("ev.npz", **{k: np.asarray(v) for k, v in r.items()})
 print(len(r["cid"]), round(time.time() - t))

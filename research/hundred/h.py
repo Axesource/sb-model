@@ -32,7 +32,7 @@ def pick(**o):
 
 
 def dd(d):
-    return d.sort_values("td").drop_duplicates("tid")
+    return d.sort_values(["td", "w"]).drop_duplicates("tid")
 
 
 def fills(d, how="thru", clv="clv"):

@@ -43,7 +43,7 @@ idea(65, "Confidence minimum", {k: V(x=conf >= k) for k in (50, 60, 65, 70)})
 
 # sizing on the base rule
 def book(d, stake, how, cap=500, bettor=None, day=None):
-    d = d.assign(st=np.floor(stake)).sort_values("td")
+    d = d.assign(st=np.floor(stake)).sort_values(["td", "w"])
     d = d[(d.st >= 50)]
     d["key"] = d.ev
     used = {}
@@ -65,7 +65,7 @@ def book(d, stake, how, cap=500, bettor=None, day=None):
     d["st"] = out
     d = d[(d.st > 0) & d[how]]
     pn = d.st * d.roi
-    o = d.assign(p=pn).sort_values("gs")
+    o = d.assign(p=pn).sort_values(["gs", "td", "w"])
     cu = o.p.cumsum()
     ddn = (cu.cummax() - cu).max()
     wk = o.groupby(o.gs // 604800).p.sum()

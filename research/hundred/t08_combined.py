@@ -70,12 +70,15 @@ while True:  # greedy on tuning only, keeping at least 15% of the bets
     cur = best[0]
     ks.append(best[1])
     show(" + ".join(ks), frame(ks))
-show("final, cancel 60 min before", frame(ks, cxl=60))
-show("final, tracked wallets", frame(ks, T_))
+# The rule as built (sbmodel/strict.py): the five tests the first run of this search chose, fixed since then.
+ks = ["cell z>1.96", "6h+", "net>=1", "<=20/day", "both<=5%"]
+show("strict rule", frame(ks))
+show("strict rule, cancel 60 min before", frame(ks, cxl=60))
+show("strict rule, tracked wallets", frame(ks, T_))
 show("current, tracked", frame([], T_))
 for k in C:
     if k in ks:
-        show("final without " + k, frame([j for j in ks if j != k]))
+        show("strict rule without " + k, frame([j for j in ks if j != k]))
 show("all but moneyline", frame([k for k in ("cell z>1.96", "<=20/day", "both<=5%", "edge>=2%")]))
 f = frame(ks)
 g = f[f.touch]

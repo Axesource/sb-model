@@ -75,7 +75,7 @@ idea(
     },
 )
 print("  share sold after we bet", round((d0.tsell > d0.td).mean(), 4))
-tl = s[NB(P["tail"]) & NB(P["both"]) & s.usual_ok][["cid", "oi", "tsig"]].sort_values("tsig")
+tl = s[NB(P["tail"]) & NB(P["both"]) & s.usual_ok][["cid", "oi", "tsig"]].sort_values("tsig", kind="stable")
 k = (tl.cid * 2 + 1 - tl.oi).to_numpy()
 o = np.argsort(k, kind="stable")
 K = k[o]
@@ -92,8 +92,8 @@ idea(
     {"bid down 1c at a scan": walk(d0, lambda b, o, x: b < o - 0.0001)},
 )
 d0["day"] = d0.td // 86400
-r = d0.sort_values("edge", ascending=False).groupby(["w", "day"]).cumcount()
-rt_ = d0.sort_values("td").groupby(["w", "day"]).cumcount()
+r = d0.sort_values(["edge", "w", "tid"], ascending=[False, True, True]).groupby(["w", "day"]).cumcount()
+rt_ = d0.sort_values(["td", "w", "tid"]).groupby(["w", "day"]).cumcount()
 idea(
     93,
     "Bets per bettor per day",
