@@ -22,6 +22,9 @@ read: its totals are listed without overtime. College basketball is left out (it
 OddsPortal's terms (https://www.oddsportal.com/terms/) don't permit scraping its content, so `collect` runs only with
 ODDSPORTAL_OK=1 set, by someone who has decided to. It loads one page at a time, seconds apart, and only the lines the
 log needs. The odds stay in ODDS_DIR, which git ignores. Which books are listed depends on where it runs from.
+Tried on Dec 25 from a US cloud machine, on two logged NBA games: closing moneylines from bet365.us, DraftKings,
+Fanatics and FanDuel; no Pinnacle, no odds history, and none of the logged lines (a 4.5 spread, a 208.5 total). Without
+the history there is no price from when a side was logged, so nothing is priced and the study can't answer from there.
 Needs `pip install -r research/requirements-odds.txt` and `playwright install chromium`.
 """
 from __future__ import annotations

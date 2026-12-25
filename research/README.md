@@ -71,7 +71,14 @@ start, so in a backtest it is a yardstick (CLV against the books), not an input 
 `oddsportal.py` reads per-bookmaker odds with their history for the NBA, NFL, college football, NHL moneylines and
 seven soccer leagues, with OddsHarvester (MIT), and removes the margin with shin (MIT). OddsPortal's terms don't permit
 scraping its content, so it collects only with `ODDSPORTAL_OK=1` set. Which books it lists depends on where it runs:
-OddsHarvester's own recordings, made from France, have no Pinnacle.
+OddsHarvester's own recordings, made from France, have no Pinnacle. Two logged NBA games read from a US cloud
+machine (Dec 25) had closing moneylines from four US retail books, no Pinnacle and no odds history, so the study has no
+price from when a side was logged and can't answer from there.
+
+`prediction-market-backtesting` (MIT and LGPL-3.0) was looked at for resting against market buys and isn't added: it
+replays order books from the PMXT archive, which answered every download from here with a 403 (Dec 25), or from
+Telonex ($99 a month). `dash.resting_bids` compares the two on the paper log, and the book recorder keeps the order books
+and trades that a queue-position test would need.
 
 Looked at and not used: `nfl_data_py` (deprecated by nflverse for nflreadpy, and pins pandas < 2), `nba_api` (no
 injury feed, which ESPN already gives the paper log, and stats.nba.com often refuses cloud machines), Jeff
