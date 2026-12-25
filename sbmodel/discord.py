@@ -143,10 +143,10 @@ def cancelled(r: dict) -> dict:
                                        f"{_plain(news)[:1500] or 'see the bets sheet'}"}]}
 
 
-def post(url: str, body: dict, http=None, sleep=time.sleep) -> None:
+def post(url: str, body: dict, http=None, sleep=time.sleep, name: str = "DISCORD_WEBHOOK_URL") -> None:
     """Send one message. An error says what went wrong without the address."""
     if not URL_SHAPE.fullmatch(url):
-        raise RuntimeError("DISCORD_WEBHOOK_URL isn't a Discord webhook address")
+        raise RuntimeError(f"{name} isn't a Discord webhook address")
     body = {"username": "SB Model", "allowed_mentions": {"parse": []}, **body}
     for last in (False, True):
         try:

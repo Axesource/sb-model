@@ -396,6 +396,13 @@ CREATE TABLE IF NOT EXISTS discord_alerts (
 );
 ALTER TABLE discord_alerts ENABLE ROW LEVEL SECURITY;   -- no policies: only the owner reads it
 
+-- The track record's channel (sbmodel/discord_record.py): the settled bets and the daily summaries posted.
+CREATE TABLE IF NOT EXISTS discord_record (
+    key             text PRIMARY KEY,                     -- a settled bet's token_id, or daily:<Toronto date>
+    sent_at         timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE discord_record ENABLE ROW LEVEL SECURITY;   -- no policies: only the owner reads it
+
 -- Finished nightlies, and since Dec 22 finished pre-game scans. GitHub's scheduler can fire hours late or not at all,
 -- so the workflow has backup slots that run the nightly only when none has finished lately (sbmodel nightly
 -- --if-stale), and its hourly scans skip when one has just finished (sbmodel pregame --if-stale).

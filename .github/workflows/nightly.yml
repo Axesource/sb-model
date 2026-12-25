@@ -61,6 +61,8 @@ jobs:
       NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
       # A Discord message for each new bet (sbmodel/discord.py): the channel's webhook. Unset, nothing is sent.
       DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+      # The paper track record in a channel of its own (sbmodel/discord_record.py). Unset, nothing is sent.
+      DISCORD_RECORD_WEBHOOK_URL: ${{ secrets.DISCORD_RECORD_WEBHOOK_URL }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

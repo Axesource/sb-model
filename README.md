@@ -217,7 +217,13 @@ at once, through the channel's webhook (the secret `DISCORD_WEBHOOK_URL`; withou
 stake, confidence, the bettor's and fair prices, the edge and the bettor's record. Each bet goes once
 (`discord_alerts`, apart from the project posts' `rule_alerts`), and a failed send is tried again by the next run.
 A bet sent and then cancelled on injury news gets a second message, and bets logged before the secret was set aren't sent.
-`discordtest` sends a test message.
+`discordtest` sends a test message, and with `--last` the latest bet.
+
+Discord track record (`sbmodel/discord_record.py`, Dec 25): a second channel (the secret `DISCORD_RECORD_WEBHOOK_URL`)
+gets the bets that settled, with the record after them, from every run that grades, and the record once a day from 9 AM
+Toronto: net units, cash, ROI, record, win rate, settled bets, bankroll, average stake, streak, CLV, biggest drawdown,
+open bets and results by sport. It counts as the dashboard does, from `paper_start`. `discordtest --record` sends it now.
+
 
 Phone alerts (`sbmodel/notify.py`): off. On Dec 16 Hasan chose to keep the alerts in Claude, so no `NTFY_TOPIC`
 secret is set and nothing is sent. With one set, the run that logs a bet would push it to the phone at once
@@ -281,6 +287,7 @@ release; if that upload fails, nothing is deleted (`sbmodel/archive.py`).
 - Optional: Discord alerts. In Discord, open Server Settings → Integrations → Create Webhook, pick the channel, then
   Copy Webhook URL, and store it as the repository secret `DISCORD_WEBHOOK_URL`. It works as a password: never put it in
   a file, an issue or a log (this repository is public). Then run `discordtest` from the Actions tab.
+  A second webhook, for the track record's channel, goes in `DISCORD_RECORD_WEBHOOK_URL`.
 - Run the workflow by hand from the Actions tab (`nightly` with limit `25` for a quick first test).
   GitHub's schedule also starts it three times each morning, and a scan for new bets every hour; the dispatcher
   starts the timed runs.
