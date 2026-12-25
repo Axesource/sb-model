@@ -5,7 +5,7 @@ thins out from December 4 and is all but empty from December 18, although its ca
 The new exchange emits the same OrderFilled event with the same layout (its token ids are position ids).
 
 `python -m research.tape_positions --shard i --of n` (the backtest workflow, job.txt "tape_positions 6") splits the
-blocks from November 2 to the chain's head into n slices, so they can be read side by side. From LEGACY_FROM on it reads
+blocks from November 23 to the chain's head into n slices, so they can be read side by side. From LEGACY_FROM on it reads
 the older exchanges too, so that the tape is complete up to the head. Files go to the `tape` release beside the others:
 `pfills-<from>-<to>.csv.gz`, in tape.py's columns with `ex` p for the new exchange, and `pstate-<shard>-<of>.json`,
 the slice left to read (a repeated run carries on). A fill read twice has the same block and log_index.
@@ -23,9 +23,9 @@ from .common import emit
 from .release import Release
 
 POSITIONS = "0xe3333700ca9d93003f00f0f71f8515005f6c00aa"
-FIRST_BLOCK = 96_575_000       # November 2, 2026
+FIRST_BLOCK = 97_750_000       # November 23, 2026: nothing in the catalogue traded there before (read on Dec 25)
 LEGACY_FROM = 99_469_992       # where research/tape.py had read to on December 22
-PART_BLOCKS = 50_000
+PART_BLOCKS = 25_000
 
 
 async def read(rel, tid_of: dict[str, int], shard: int, of: int, deadline: float) -> dict:
