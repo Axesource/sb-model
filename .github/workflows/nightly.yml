@@ -1,4 +1,6 @@
 name: nightly
+# Each run is listed under its command, which is also how the scheduled task finds the scan it started.
+run-name: ${{ github.event.inputs.command || 'wallets' }}${{ github.event_name == 'schedule' && ' (timer)' || '' }}
 
 on:
   # Hasan's schedule since Dec 25, Toronto time (sbmodel/schedule.py): bet scans (`pregame`, the only runs that place bets)
