@@ -1,4 +1,4 @@
-"""The strict rule: five tests on top of Hasan's rules (sbmodel/rules.py), from the 100-idea study (research/hundred).
+"""The strict rule: tests on top of Hasan's rules (sbmodel/rules.py), from the 100-idea study (research/hundred).
 
 The study replayed his rules on every pre-game sports trade on Polymarket from July to December 13. A resting buy fills
 most often when the price is about to go lower, and that costs the current rules about all of the bettors' edge. These
@@ -9,7 +9,9 @@ on the games after:
               above zero by more than luck explains (strict_min_z standard errors).
   busy        at most strict_max_per_day bets a day over the 90 days.
   both_often  both sides held in at most strict_max_both_pct of their markets.
-  late        at least strict_min_hours hours left before the start.
+  late        at least strict_min_hours hours left before the start. Off (0) since the day the rule went on: "Remove
+              the 6 hour rule" (Hasan, Dec 25). The study's cutoff is 6; without it the replay takes about half as
+              many bets again, at 0.1 to 0.2 cents less CLV a share, which is within its error.
   outvoted    more tails on this side than on the other, by strict_min_net_tails.
 
 With rule_strict at 1 they decide the bets; strict_expire_min can also make an unfilled buy expire that many minutes before
@@ -43,7 +45,7 @@ def expiry_s(prm: dict) -> int:
 
 
 def check(st: dict, cell: tuple, hours: float | None, net: int | None, prm: dict) -> dict:
-    """A bettor's record (rules.stats_of) and side through the five tests. A missing number fails its test."""
+    """A bettor's record (rules.stats_of) and side through the tests. A missing number fails its test."""
     z, day, both = (st.get("copy_z") or {}).get(cell), st.get("per_day"), st.get("both_pct")
     code = why = None
     if z is None or z <= prm["strict_min_z"]:
@@ -54,7 +56,7 @@ def check(st: dict, cell: tuple, hours: float | None, net: int | None, prm: dict
         code, why = "busy", f"{day or 0:.0f} bets a day, over {prm['strict_max_per_day']:g}"
     elif both is None or both > prm["strict_max_both_pct"]:
         code, why = "both_often", f"bets both sides of {both or 0:.0f}% of their markets"
-    elif hours is None or hours < prm["strict_min_hours"]:
+    elif prm["strict_min_hours"] > 0 and (hours is None or hours < prm["strict_min_hours"]):
         code = "late"
         why = f"{hours or 0:.1f} hours before the start, needs {prm['strict_min_hours']:g}"
     elif net is None or net < prm["strict_min_net_tails"]:

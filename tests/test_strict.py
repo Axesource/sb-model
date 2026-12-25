@@ -17,13 +17,19 @@ GOOD = {"copy_z": {CELL: 2.5}, "per_day": 4, "both_pct": 1.0}
     (dict(GOOD, copy_z={("nfl", "spreads"): 9}), 8, 1, "copyable"),   # another sport's record doesn't count
     (dict(GOOD, per_day=21), 8, 1, "busy"),
     (dict(GOOD, both_pct=6), 8, 1, "both_often"),
-    (GOOD, 5.9, 1, "late"),
+    (GOOD, 0.5, 1, None),             # no limit on the hours left (Hasan, Dec 25)
     (GOOD, 8, 0, "outvoted"),
     ({}, None, None, "copyable"),
 ])
 def test_each_strict_test(st, hours, net, check):
     r = S.check(st, CELL, hours, net, PRM)
     assert r["check"] == check and (r["fails"] is None) == (check is None)
+
+
+def test_the_hours_test_is_off_until_it_is_set():
+    assert S.check(GOOD, CELL, None, 1, PRM)["check"] is None
+    on = dict(PRM, strict_min_hours=6)
+    assert [S.check(GOOD, CELL, h, 1, on)["check"] for h in (6, 5.9, None)] == [None, "late", "late"]
 
 
 def test_z_score():

@@ -104,10 +104,12 @@ and their skips are compared on bets, average stake, CLV, ROI and the biggest dr
 (8 filled bets in its test set). He adopted the rules ahead of an answer, on paper, so the test goes on beside the bets:
 `dash.paper_test` counts the filled BETs in `rule_picks` against the filled SKIPs, and the weekly check reports it.
 
-**The strict rule** (`sbmodel/strict.py`; on since Dec 25, with quarter Kelly in place of full, both Hasan's choice) adds five tests to a bettor who passes the ones above: CLV a copier
-could get in that sport and bet type clear of luck, 20 bets a day at most, both sides in at most 5% of their markets, 6
-hours or more before the start, and more tails for the side than against. It came out of the 100-idea study
-(`research/hundred/RESULTS.md`). Its answer on every side is logged in `rule_extras`, on or off, so it can be judged on bets
+**The strict rule** (`sbmodel/strict.py`; on since Dec 25, with quarter Kelly in place of full, both Hasan's choice) adds four tests to a bettor who passes the ones above: CLV a copier
+could get in that sport and bet type clear of luck, 20 bets a day at most, both sides in at most 5% of their markets,
+and more tails for the side than against. A fifth, 6 hours or more before the start, was on for four hours that morning:
+"Remove the 6 hour rule but leave the extra scans" (Hasan; `strict_min_hours` is 0, and 6 brings it back). In the study's
+replay that means about half as many bets again, at 0.1 to 0.2 cents less CLV a share, which is within its error. The
+rule came out of the 100-idea study (`research/hundred/RESULTS.md`). Its answer on every side is logged in `rule_extras`, on or off, so it can be judged on bets
 made after it was chosen. It decides the bets while `model_params` has
 `rule_strict` at 1; 0, or no row, turns it off. The stake is `rule_kelly_fraction` (0.25). `python -m sbmodel rulerecord` (read-only,
 `sbmodel/rulerecord.py`) prints the filled bets beside the ones that never filled, the strict rule's beside the ones it would
@@ -193,9 +195,9 @@ that is set it only notes each slot in `dispatch_log` (its slots are older than 
 when the token is added), and a Claude scheduled task starts the timed runs instead, each a `pregame` that sends its
 new bets. Hasan set the times on Dec 22, when he asked for "more scans that only look for new bets and don't work
 towards the wallet changes": 8:41 AM, then every hour from 11:41 AM to 7:41 PM. On Dec 25 he asked for more, so 10:41
-PM, 2:41 AM and 6:41 AM were added, thirteen a day: of the 447 sides his tails held 6 hours or more before the start
-over 45 days, in cells that pass the strict rule's bettor tests, the ten caught 327 (73%), those three make it 413
-(92%), and a scan at every hour of the day would reach 429 (96%). `pregame` is that scan: it reads the
+PM, 2:41 AM and 6:41 AM were added, thirteen a day. Over 45 days, in cells that pass the strict rule's bettor tests, his
+tails bought 956 sides 15 minutes or more before the start: the ten caught 702 (73%), those three make it 825 (86%; the
+best three possible, 833), and a scan at every hour of the day would reach 891 (93%). `pregame` is that scan: it reads the
 tracked wallets' new bets, refreshes the card, logs new bets under both sets of rules and grades finished games; it
 never finds, scores or removes a wallet. The nightly does, and the 8:41 AM firing starts it once its scan is done, if
 none finished in the last 12 hours. GitHub's schedule adds more `pregame` scans at no Claude usage (`--if-stale`: one

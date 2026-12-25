@@ -457,7 +457,7 @@ CREATE INDEX IF NOT EXISTS rule_picks_game_start ON rule_picks (game_start);
 CREATE TABLE IF NOT EXISTS rule_extras (
     token_id        text PRIMARY KEY,                     -- rule_picks.token_id
     base_ok         boolean NOT NULL,                     -- a tail passed every check of Hasan's rules
-    strict_ok       boolean NOT NULL,                     -- and the same tail passed the five strict tests
+    strict_ok       boolean NOT NULL,                     -- and the same tail passed the strict tests
     strict_check    text,                                 -- the first strict test it failed (strict.CHECKS)
     copy_z          double precision,                     -- its CLV 10 minutes later there, in standard errors
     per_day         double precision,                     -- its bets a day over 90 days
