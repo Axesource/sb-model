@@ -34,6 +34,9 @@
   rulecheck   the backtest of Hasan's rules on the paper log: every logged side decided as of when it was logged,
               at the bid then; cutoffs tuned on the oldest 70%, tested once on the newest 30% (read-only;
               sbmodel/rulecheck.py)
+  rulerecord  how the rules' bets are doing and whether that is more than luck: filled beside never filled, the strict
+              rule's bets beside the ones it would drop, errors by game, and the go-live test (read-only;
+              sbmodel/rulerecord.py)
   newscheck   what the NBA's injury report says for the coming NBA sides that are bets or that a price drop stopped:
               any news since the bettor bought and, for a buy that hasn't filled, since it went in; and how past price
               drops did with news and without (read-only; sbmodel/nbanews.py)
@@ -67,7 +70,7 @@ def main(argv=None):
                                         "validate", "dbstats", "inspect", "apispec", "sheetrows", "prune", "dash",
                                         "cleanup", "export", "probe", "grade", "pregame", "auto", "review", "trim",
                                         "closecheck", "alerts", "simbids", "notifytest", "fills", "rulecheck",
-                                        "newscheck"])
+                                        "rulerecord", "newscheck"])
     ap.add_argument("--limit", type=int, default=None, help="max wallets / tokens this run")
     ap.add_argument("--skip-discover", action="store_true")
     ap.add_argument("--no-compact", action="store_true",
@@ -272,6 +275,9 @@ def main(argv=None):
     if "rulecheck" in cmds:
         from .rulecheck import backtest, print_backtest
         print_backtest(backtest(conn))
+    if "rulerecord" in cmds:
+        from .rulerecord import print_record
+        print_record(conn)
     if "newscheck" in cmds:
         from .nbanews import newscheck
         newscheck(conn, client)

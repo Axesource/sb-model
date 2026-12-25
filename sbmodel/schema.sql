@@ -451,6 +451,26 @@ CREATE TABLE IF NOT EXISTS rule_picks (
     updated_at      timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS rule_picks_game_start ON rule_picks (game_start);
+
+-- The strict rule's answer on each side of rule_picks (sbmodel/strict.py, Dec 25), logged whether it decides or not, so
+-- the bets it would keep can be set beside the ones it would drop.
+CREATE TABLE IF NOT EXISTS rule_extras (
+    token_id        text PRIMARY KEY,                     -- rule_picks.token_id
+    base_ok         boolean NOT NULL,                     -- a tail passed every check of Hasan's rules
+    strict_ok       boolean NOT NULL,                     -- and the same tail passed the five strict tests
+    strict_check    text,                                 -- the first strict test it failed (strict.CHECKS)
+    copy_z          double precision,                     -- its CLV 10 minutes later there, in standard errors
+    per_day         double precision,                     -- its bets a day over 90 days
+    both_pct        double precision,                     -- share of its markets with both sides held
+    hours_left      double precision,                     -- to the start, when decided
+    net_tails       integer,                              -- tails on this side less tails on the other
+    mid             double precision,                     -- the midpoint when decided
+    bettor_first_at timestamptz,                          -- that tail's first buy of the side
+    decided_at      timestamptz NOT NULL,
+    expire_s        integer NOT NULL DEFAULT 0,           -- the buy expires this long before the start
+    filled_below    boolean                               -- the price traded below my price, not only down to it
+);
+ALTER TABLE rule_extras ENABLE ROW LEVEL SECURITY;        -- the server's own role only
 INSERT INTO model_params (key, value, note) VALUES
     ('unit', 100, 'dollars'),
     ('rule_kelly_fraction', 1, 'Hasan''s rules (sbmodel/rules.py): share of Kelly staked; full Kelly since Dec 22 (Hasan)'),
