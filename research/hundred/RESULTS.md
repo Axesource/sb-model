@@ -26,7 +26,8 @@ On the 26 filled and priced live bets so far, the 7 the strict rule would keep a
 on.
 
 **A correction.** The first run read trades of the same second in no fixed order, so running it again moved some numbers.
-The runs since then use the chain's own order, and this file has their numbers. The strict rule's five tests were chosen on
+The runs since then use the chain's own order, and this file has their numbers;
+two full runs gave identical ones. The strict rule's five tests were chosen on
 the first run and kept. Tests 11, 15, 20 and 39 came out as HELPED in every run; 23 is now MAYBE, and a search over the
 corrected tuning games stops before adding test 15. Ideas close to the line moved between HELPED and MAYBE, so treat those
 two as neighbours.
