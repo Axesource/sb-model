@@ -41,7 +41,7 @@ on:
 concurrency:
   # Every run that writes (scheduled or dispatched: nightly, pregame, sync, picks, score, grade ...) waits for the
   # one before it, so two never fight over the same rows. Read-only commands can run beside a long one.
-  group: sbmodel-${{ contains(fromJSON('["report","inspect","dbstats","validate","export","probe","sheetrows","apispec","closecheck","simbids","notifytest","rulecheck","newscheck"]'), github.event.inputs.command) && github.event.inputs.command || 'pipeline' }}
+  group: sbmodel-${{ contains(fromJSON('["report","inspect","dbstats","validate","export","probe","sheetrows","apispec","closecheck","simbids","notifytest","rulecheck","rulerecord","newscheck"]'), github.event.inputs.command) && github.event.inputs.command || 'pipeline' }}
   cancel-in-progress: false
 
 jobs:
@@ -82,7 +82,7 @@ jobs:
   test:
     # A run started by hand also runs the tests; the timed pre-game runs (dispatcher, scheduled task), wallet
     # reviews and trims don't, to save Actions minutes (a private repository gets about 2,000 free a month).
-    if: github.event_name == 'workflow_dispatch' && !contains(fromJSON('["pregame","auto","review","trim","closecheck","notifytest","fills","rulecheck","newscheck"]'), github.event.inputs.command)
+    if: github.event_name == 'workflow_dispatch' && !contains(fromJSON('["pregame","auto","review","trim","closecheck","notifytest","fills","rulecheck","rulerecord","newscheck"]'), github.event.inputs.command)
     runs-on: ubuntu-latest
     services:
       postgres:
