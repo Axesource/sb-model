@@ -1,2 +1,2 @@
-# Modules the backtest workflow runs, one per line as "module [shards]". Dec 26: the forecast dry run (research/calls/dry_run.py).
-calls.dry_run
+# Modules the backtest workflow runs, one per line as "module [shards]". Dec 26: why the forecast misses some sides (research/calls/coverage_check.py).
+calls.coverage_check
