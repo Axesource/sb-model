@@ -60,7 +60,8 @@ would have had when it was placed, from a model that had seen no game after Dec 
 | Forecast for | 32 | 17 | +1.18 ±0.68 | 6 of 16 | -$1,664 |
 | Against or none | 22 | 15 | -1.87 ±1.01 | 6 of 15 | -$1,585 |
 
-The gap is 3.0 ±1.2 cents; labels dealt at random give one as big 1.4% of the time.
+The gap is 3.0 ±1.2 cents; labels dealt at random give one as big 1.4% of the time. This was worked out afterwards, once. From now on every
+side keeps its call, and `forecastrecord` prints the comparison.
 
 **The other side of it.** All the rule's bets in the replay won 2.2 ±0.9 cents more than their closing price says, and the ones
 the call stops as much as the rest (+2.4 ±1.1 and +1.8 ±1.5). Over every pick on Polymarket, sides bought by the best bettors
@@ -92,7 +93,8 @@ little. The close is still the better yardstick, since it settles in weeks what 
 
 **On games nobody had looked at** (`live_check.py`, on GitHub): Dec 25, 12:00 UTC to Dec 26, 15:00, read from Polymarket's public
 feeds by the live code, with a call every hour. 115 markets got a call of 1c or more. It said 1.40 on average and the price went
-2.33 ±0.43 that way. The buys got +2.94 ±0.47 first in line (18) and +3.17 ±1.59 last in line (3). One Christmas Day, so a good sign and no more.
+2.33 ±0.43 that way. The buys got +2.94 ±0.47 first in line (18) and +3.17 ±1.59 last in line (3). It is one day and 39 games, so a
+good sign and no more.
 
 ## What was tried to break it (newer games, calls of 1c or more every 10 minutes, first / last in line)
 
