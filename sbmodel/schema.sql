@@ -1420,3 +1420,18 @@ BEGIN
         ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON SEQUENCES FROM anon, authenticated;
     END IF;
 END $$;
+
+-- Row level security on every table, with no policies, as a second lock behind the revokes above: a grant added by
+-- mistake would still show the public roles nothing. The scans, the Edge Functions, pg_cron and the dashboard connect
+-- as the tables' owner or as a role that bypasses it, so it doesn't apply to them. Only tables without it are altered,
+-- so a normal run takes no locks here.
+DO $$
+DECLARE t regclass;
+BEGIN
+    FOR t IN SELECT oid::regclass FROM pg_class
+             WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p') AND NOT relrowsecurity
+               AND pg_has_role(relowner, 'USAGE')
+    LOOP
+        EXECUTE format('ALTER TABLE %s ENABLE ROW LEVEL SECURITY', t);
+    END LOOP;
+END $$;
