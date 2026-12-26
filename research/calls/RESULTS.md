@@ -108,12 +108,17 @@ good sign and no more.
   ±0.39, call against +0.41 ±0.16 / -0.65 ±0.24. **But** of the 463 of those the live rule's own tests pass, the 96 with a call
   of 1c or more got no more than the rest (+0.22 ±0.55 against +0.20 ±0.15 for all of them).
 - **The close**: the last midpoint, the last trade and the average of the last 15 minutes rank everything the same way.
+- **Matches that began before the start Polymarket gives**: without the markets that look like it (the price moved over 20 cents in
+  the last three hours, over 15 in the last one, or closed as a result, whichever way), the finished code's calls at the scans got
+  +0.91 / -0.06 on the older games and +1.08 / -0.07 on the newer ones, a little more than with them. They don't make the numbers.
 
 ## Settled after the look, so to be judged on new games only
 
 - The forecast's own bets leave out tennis and the last 3 hours. The older games alone show the hours; tennis is mostly the newer ones.
 - A live bet with no call is stopped like one the call is against. Such bets did no better, in both periods.
 - A live bet passes at a call of zero or more, not 1c: that would leave one bet in ten.
+- Soccer's totals and spreads (Polymarket's "- More Markets" events) weren't in the study's trades, so the forecast doesn't read them. The
+  rules decide them without it. None has been a bet since Dec 22.
 
 ## What was built
 
@@ -124,6 +129,9 @@ good sign and no more.
 - `sbmodel/forecast_learn.py`, once a week (`.github/workflows/learn.yml`): adds the games played to the trade history on the `forecast`
   release, learns again, and publishes only if last week's calls came out without having seen them. About 4 minutes, no database.
 - `python -m sbmodel forecastrecord` prints how the live bets did by what the call said, and the forecast's own bets.
+- Games that began early. A dress rehearsal on the real feeds with a throwaway database (seven scans, 62 paper bets) ran without an error,
+  and turned up a Dota match that had begun six hours before the time we had for it; 4 of 352 games since Dec 22 had, by three to six
+  hours. Every scan now takes the games that have begun by Polymarket's clock off the card, and a buy is graded up to the real start.
 
 It uses signals 1 to 3. Every 10 minutes did better than the scans, but needs a machine that is always on, which GitHub isn't.
 
