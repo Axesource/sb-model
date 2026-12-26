@@ -1,0 +1,164 @@
+hourly|tracked|strict|90 days        touch: n1097/1522 620-452 pnl 575 roi 0.4±5.3 clv 1.08±0.5 dd -3353 | thru: n703/1522 397-289 pnl 1105 roi 1.0±6.4 clv -0.53±0.72 dd -2535 |
+hourly|tracked|strict|first 60       touch: n786/1062 436-325 pnl -696 roi -0.6±6.1 clv 1.12±0.64 dd -3353 | thru: n528/1062 295-216 pnl 48 roi 0.1±7.1 clv -0.37±0.88 dd -2535 |
+hourly|tracked|strict|last 30        touch: n311/460 184-127 pnl 1271 roi 3.7±10.5 clv 0.99±0.74 dd -1479 | thru: n175/460 102-73 pnl 1057 roi 5.3±14.8 clv -1.01±1.11 dd -912 |
+hourly|tracked|strict|Dec 4 on       touch: n220/330 131-89 pnl 496 roi 2.0±11.1 clv 1.05±0.92 dd -927 | thru: n125/330 77-48 pnl 826 roi 5.8±14.6 clv -0.96±1.35 dd -539 |
+hourly|tracked|base|90 days          touch: n5210/7839 2817-2306 pnl -2758 roi -0.4±2.4 clv 0.97±0.22 dd -8076 | thru: n3172/7839 1700-1422 pnl -7639 roi -1.9±3.1 clv -1.02±0.31 dd -9221 |
+hourly|tracked|base|first 60         touch: n3406/4906 1801-1528 pnl -2908 roi -0.7±2.9 clv 0.93±0.29 dd -5824 | thru: n2078/4906 1098-936 pnl -4873 roi -1.9±3.8 clv -1.02±0.4 dd -6281 |
+hourly|tracked|base|last 30          touch: n1804/2933 1016-778 pnl 150 roi 0.1±4.0 clv 1.04±0.33 dd -3441 | thru: n1094/2933 602-486 pnl -2765 roi -2.0±5.2 clv -1.03±0.46 dd -3284 |
+hourly|tracked|base|Dec 4 on         touch: n1195/1897 677-512 pnl -65 roi -0.0±4.8 clv 1.14±0.42 dd -3441 | thru: n717/1897 405-309 pnl -276 roi -0.3±6.5 clv -0.84±0.58 dd -2620 |
+hourly|all|strict|90 days            touch: n1857/2758 1103-702 pnl 9670 roi 3.5±3.5 clv 1.03±0.43 dd -2437 | thru: n1228/2758 716-472 pnl 2181 roi 1.1±4.2 clv -0.7±0.59 dd -2693 |
+hourly|all|strict|first 60           touch: n1248/1829 736-467 pnl 6684 roi 3.4±4.2 clv 1.29±0.51 dd -2437 | thru: n838/1829 491-313 pnl 2395 roi 1.7±5.0 clv -0.18±0.7 dd -2693 |
+hourly|all|strict|last 30            touch: n609/929 367-235 pnl 2986 roi 3.8±6.5 clv 0.5±0.79 dd -1960 | thru: n390/929 225-159 pnl -214 roi -0.4±8.2 clv -1.78±1.09 dd -2435 |
+hourly|all|strict|Dec 4 on           touch: n377/564 231-142 pnl 2379 roi 5.2±8.2 clv 0.3±0.91 dd -1325 | thru: n237/564 142-92 pnl 397 roi 1.3±10.2 clv -1.93±1.29 dd -1128 |
+hourly|all|base|90 days              touch: n7192/10918 4028-3008 pnl 4739 roi 0.5±1.8 clv 0.67±0.21 dd -5571 | thru: n4653/10918 2580-1969 pnl -7907 roi -1.2±2.3 clv -1.2±0.29 dd -11772 |
+hourly|all|base|first 60             touch: n4545/6678 2471-1945 pnl 156 roi 0.0±2.3 clv 0.81±0.26 dd -5571 | thru: n2910/6678 1568-1257 pnl -7432 roi -1.9±2.9 clv -1.02±0.36 dd -10065 |
+hourly|all|base|last 30              touch: n2647/4240 1557-1063 pnl 4583 roi 1.3±3.0 clv 0.43±0.34 dd -2611 | thru: n1743/4240 1012-712 pnl -475 roi -0.2±3.7 clv -1.5±0.47 dd -3887 |
+hourly|all|base|Dec 4 on             touch: n1773/2786 1055-703 pnl 3840 roi 1.6±3.6 clv 0.31±0.43 dd -2611 | thru: n1158/2786 691-458 pnl 2458 roi 1.5±4.5 clv -1.62±0.59 dd -2362 |
+onhour|tracked|strict|90 days        touch: n1001/1364 578-404 pnl 2795 roi 2.0±5.5 clv 1.19±0.57 dd -2114 | thru: n652/1364 376-265 pnl 1900 roi 1.9±6.8 clv -0.4±0.8 dd -3457 |
+onhour|tracked|strict|first 60       touch: n713/968 399-295 pnl -353 roi -0.3±6.3 clv 1.23±0.73 dd -2114 | thru: n485/968 274-200 pnl -670 roi -0.8±7.6 clv -0.23±1.0 dd -3457 |
+onhour|tracked|strict|last 30        touch: n288/396 179-109 pnl 3148 roi 9.8±11.0 clv 1.08±0.81 dd -1077 | thru: n167/396 102-65 pnl 2569 roi 13.2±14.8 clv -0.91±1.19 dd -644 |
+onhour|tracked|strict|Dec 4 on       touch: n204/276 125-79 pnl 1609 roi 7.1±12.0 clv 1.05±0.99 dd -1077 | thru: n121/276 75-46 pnl 1371 roi 9.9±15.5 clv -0.88±1.4 dd -644 |
+onhour|all|strict|90 days            touch: n1714/2501 1033-641 pnl 10872 roi 4.3±3.7 clv 1.08±0.45 dd -2243 | thru: n1155/2501 688-436 pnl 4650 roi 2.6±4.5 clv -0.61±0.62 dd -3646 |
+onhour|all|strict|first 60           touch: n1147/1664 685-428 pnl 6587 roi 3.6±4.4 clv 1.37±0.54 dd -2243 | thru: n784/1664 468-291 pnl 2287 roi 1.7±5.2 clv -0.07±0.72 dd -3646 |
+onhour|all|strict|last 30            touch: n567/837 348-213 pnl 4285 roi 5.8±6.9 clv 0.49±0.83 dd -1454 | thru: n371/837 220-145 pnl 2364 roi 4.7±8.6 clv -1.75±1.16 dd -1214 |
+onhour|all|strict|Dec 4 on           touch: n347/498 213-131 pnl 2723 roi 6.4±9.0 clv 0.2±0.98 dd -1454 | thru: n229/498 138-88 pnl 1501 roi 5.2±11.2 clv -2.0±1.33 dd -1214 |
+old13|tracked|strict|90 days         touch: n1215/1594 702-481 pnl 4867 roi 2.8±4.9 clv 1.55±0.53 dd -2194 | thru: n772/1594 450-298 pnl 4587 roi 4.0±6.1 clv -0.17±0.72 dd -2208 |
+old13|tracked|strict|first 60        touch: n881/1131 502-348 pnl 2881 roi 2.1±5.6 clv 1.36±0.65 dd -2201 | thru: n584/1131 335-226 pnl 2589 roi 2.7±6.8 clv -0.23±0.88 dd -2074 |
+old13|tracked|strict|last 30         touch: n334/463 200-133 pnl 1986 roi 5.5±9.7 clv 2.04±0.87 dd -908 | thru: n188/463 115-72 pnl 1999 roi 9.7±13.5 clv 0.01±1.17 dd -911 |
+old13|tracked|strict|Dec 4 on        touch: n240/333 143-96 pnl 895 roi 3.4±10.9 clv 1.88±1.07 dd -908 | thru: n138/333 84-53 pnl 689 roi 4.5±14.6 clv -0.12±1.38 dd -911 |
+old13|all|strict|90 days             touch: n1994/2848 1194-744 pnl 11886 roi 4.0±3.4 clv 1.22±0.41 dd -2193 | thru: n1346/2848 808-492 pnl 7647 roi 3.7±4.0 clv -0.32±0.57 dd -2010 |
+old13|all|strict|first 60            touch: n1354/1903 802-505 pnl 7625 roi 3.6±4.0 clv 1.36±0.49 dd -2193 | thru: n935/1903 555-342 pnl 4521 roi 2.9±4.8 clv 0.04±0.66 dd -2010 |
+old13|all|strict|last 30             touch: n640/945 392-239 pnl 4261 roi 5.2±6.1 clv 0.94±0.77 dd -1366 | thru: n411/945 253-150 pnl 3126 roi 5.7±7.7 clv -1.13±1.09 dd -973 |
+old13|all|strict|Dec 4 on            touch: n392/563 238-148 pnl 2324 roi 4.9±8.1 clv 0.65±0.9 dd -1094 | thru: n250/563 152-93 pnl 924 roi 3.0±10.5 clv -1.51±1.24 dd -973 |
+strict minus base (dclv,e,droi,e)
+tracked 90 days {'touch': [0.11, 0.45, 1.02, 4.81], 'thru': [0.49, 0.63, 3.34, 5.78]}
+tracked first 60 {'touch': [0.19, 0.57, 0.35, 5.33], 'thru': [0.65, 0.75, 2.28, 6.12]}
+tracked last 30 {'touch': [-0.05, 0.71, 3.53, 10.03], 'thru': [0.02, 1.04, 7.13, 14.0]}
+tracked Dec 4 on {'touch': [-0.09, 0.85, 1.93, 10.58], 'thru': [-0.11, 1.24, 5.9, 13.92]}
+all 90 days {'touch': [0.36, 0.38, 3.45, 3.22], 'thru': [0.5, 0.51, 2.89, 3.83]}
+all first 60 {'touch': [0.48, 0.45, 3.77, 3.7], 'thru': [0.84, 0.61, 4.01, 4.34]}
+all last 30 {'touch': [0.08, 0.69, 3.03, 6.23], 'thru': [-0.28, 0.94, 0.53, 7.76]}
+all Dec 4 on {'touch': [-0.01, 0.83, 4.43, 8.05], 'thru': [-0.31, 1.15, 0.92, 9.8]}
+hourly minus onhour {'touch': [-0.11, 0.29, -1.53, 2.57], 'thru': [-0.13, 0.43, -0.66, 3.4]}
+hourly minus old13 {'touch': [-0.47, 0.33, -2.51, 3.07], 'thru': [-0.36, 0.44, -2.94, 3.97]}
+
+hour
+   7              251/369 146-99 pnl 1991 roi 5.4±10.9 clv 0.94±1.25 thru -1.33
+   8              69/94 38-29 pnl -674 roi -7.0±20.8 clv 2.17±2.6 thru 1.61
+   9              121/162 71-48 pnl 862 roi 4.8±16.9 clv 1.83±1.45 thru 1.01
+   10             37/65 24-12 pnl 823 roi 16.3±23.0 clv 0.73±2.24 thru -0.52
+   11             57/74 27-28 pnl -1028 roi -12.0±20.8 clv -0.27±2.1 thru -1.47
+   12             56/87 29-27 pnl -774 roi -10.2±23.3 clv 1.72±1.1 thru 0.88
+   13             53/78 26-26 pnl -1428 roi -21.2±23.8 clv 1.32±1.68 thru -0.19
+   14             43/55 24-18 pnl -251 roi -5.4±23.5 clv 1.82±2.56 thru 0.28
+   15             47/65 28-18 pnl 310 roi 4.5±30.3 clv -0.05±2.14 thru -2.63
+   16             72/96 38-31 pnl 229 roi 2.3±19.0 clv 0.36±1.47 thru -2.34
+   17             61/79 40-17 pnl 1345 roi 15.5±18.7 clv -0.57±2.08 thru -2.91
+   18             57/76 32-25 pnl -85 roi -1.1±25.3 clv 1.56±1.67 thru 0.11
+   19             66/82 34-31 pnl -982 roi -12.5±21.8 clv 2.71±1.7 thru 0.76
+   20             50/67 32-18 pnl 996 roi 14.6±23.6 clv 1.41±2.18 thru 0.64
+   21             57/73 31-25 pnl -758 roi -9.0±23.0 clv -0.27±2.51 thru -1.58
+
+sport
+   cs2            438/504 240-177 pnl -2194 roi -3.6±8.0 clv 1.26±0.83 thru -0.24
+   nba            184/274 94-90 pnl 817 roi 4.1±19.9 clv 1.12±1.18 thru -0.47
+   atp            91/145 66-23 pnl 1490 roi 7.0±12.0 clv -0.25±1.33 thru -0.93
+   nhl            76/91 40-36 pnl -345 roi -4.1±22.8 clv 1.16±0.82 thru -1.83
+   dota2          65/93 47-18 pnl 1527 roi 17.2±20.8 clv 2.96±1.87 thru 1.3
+   lol            55/61 27-27 pnl -1531 roi -14.2±20.3 clv 0.39±1.77 thru -2.24
+   nfl            50/61 27-23 pnl 120 roi 2.3±27.3 clv 0.37±1.57 thru -3.25
+   cfb            44/84 27-17 pnl 824 roi 21.5±28.4 clv 2.01±1.22 thru 0.85
+   val            19/20 4-15 pnl -988 roi -59.8±37.5 clv 1.31±2.66 thru 0.48
+   itf            18/63 11-7 pnl -494 roi -10.2±32.2 clv -2.15±5.21 thru -2.74
+   cbb            17/67 12-5 pnl 568 roi 29.5±40.8 clv 2.01±1.71 thru 0.5
+   wta            15/23 10-4 pnl 449 roi 14.9±19.1 clv -0.52±2.6 thru -0.79
+   mlb            10/12 7-3 pnl 308 roi 43.0±63.0 clv 2.38±2.52 thru -0.35
+   ufc            8/8 3-5 pnl -28 roi -4.0±89.2 clv -4.5±32.16 thru -7.86
+   mls            2/2 1-1 pnl -67 roi -42.4±149.0 clv 5.42±2.72 thru None
+   per1           2/2 2-0 pnl 159 roi 89.1±38.4 clv 1.46±13.01 thru None
+
+type
+   moneyline      799/1024 453-322 pnl -2936 roi -2.4±5.6 clv 1.11±0.61 thru -0.32
+   totals         148/280 83-65 pnl 2704 roi 17.3±21.2 clv 1.37±1.28 thru -0.58
+   spreads        97/148 56-41 pnl 830 roi 8.2±22.5 clv 0.02±1.22 thru -2.01
+   map_handicap   50/62 26-23 pnl -197 roi -4.8±25.3 clv 2.3±1.93 thru -0.28
+   child_moneylin 3/8 2-1 pnl 173 roi 51.7±83.8 clv -7.41±12.42 thru -12.85
+
+wallet
+   0xc9bfc7986767 120/143 80-39 pnl 944 roi 7.6±11.8 clv 0.48±1.04 thru -1.29
+   0xb21bcc4615f7 70/79 28-38 pnl -975 roi -10.6±22.9 clv 2.8±2.58 thru 1.63
+   0x73c8778bd6d5 64/120 38-26 pnl 1678 roi 24.2±35.6 clv 2.32±2.59 thru 0.91
+   0x3e04fbc51adb 53/64 25-28 pnl -495 roi -7.3±27.3 clv 0.93±1.09 thru -1.79
+   0xaa76255de9e6 44/66 33-11 pnl 624 roi 5.0±14.0 clv 0.27±1.55 thru -0.07
+   0x860de674888b 39/41 24-15 pnl -402 roi -4.7±20.2 clv 0.32±1.72 thru -0.01
+   0x8670e47714f0 37/43 23-14 pnl -67 roi -1.4±26.0 clv 0.32±2.6 thru -1.1
+   0x6b97ebe911d7 36/38 20-15 pnl -242 roi -5.1±25.8 clv -0.99±2.55 thru -4.11
+   0xc2494b32d65d 34/50 13-20 pnl -437 roi -10.5±51.7 clv -3.13±2.91 thru -6.6
+   0x6ed82f5fc1a0 31/33 14-13 pnl -77 roi -1.7±32.1 clv 0.96±3.42 thru 0.04
+   0x775efa2139f4 31/58 23-6 pnl 898 roi 13.7±22.9 clv 0.36±1.64 thru -0.33
+   0xa81aff34f8d1 30/78 16-14 pnl -1305 roi -19.1±24.5 clv 1.65±1.95 thru 0.53
+   0x8314fd1f002a 28/44 19-9 pnl 1042 roi 33.5±38.1 clv 2.37±2.01 thru -0.15
+   0xec340ed6773d 27/40 14-11 pnl -841 roi -18.5±31.7 clv -1.98±5.49 thru -2.92
+   0x8bf976b961ce 24/35 17-7 pnl 429 roi 17.3±33.1 clv 1.75±1.12 thru -0.36
+   0x74fa9f9ee40f 22/33 17-5 pnl 1204 roi 44.6±32.1 clv 3.01±2.01 thru 2.47
+
+confb
+   55-64          382/494 226-147 pnl -628 roi -1.3±8.6 clv 0.65±0.96 thru -1.12
+   65-74          492/645 256-227 pnl -3519 roi -5.1±8.1 clv 1.43±0.7 thru -0.33
+   75+            181/329 109-68 pnl 4302 roi 13.1±12.2 clv 0.82±1.0 thru -0.43
+   <55            42/54 29-10 pnl 420 roi 9.1±16.9 clv 1.91±2.54 thru 1.84
+
+edgeb
+   0-2%           167/194 114-51 pnl -840 roi -4.7±8.7 clv 1.08±0.72 thru -0.46
+   2-3%           251/352 159-91 pnl 1676 roi 6.0±9.2 clv 0.32±1.13 thru -1.67
+   3-5%           385/577 214-164 pnl 958 roi 1.8±8.0 clv 1.07±0.75 thru -0.59
+   5-8%           244/332 110-125 pnl -1227 roi -3.1±11.8 clv 1.54±1.24 thru -0.08
+   8%+            50/67 23-21 pnl 8 roi 0.1±26.9 clv 3.08±3.41 thru 2.41
+
+hrsb
+   1-2h           81/116 41-37 pnl -1696 roi -15.2±19.5 clv 0.78±1.14 thru -1.35
+   16h+           219/270 123-94 pnl -1284 roi -3.9±11.6 clv -0.11±1.68 thru -1.4
+   2-4h           124/174 71-48 pnl 365 roi 2.2±13.7 clv 1.33±1.33 thru -0.59
+   30-60m         22/30 14-7 pnl 353 roi 11.5±27.1 clv 1.45±2.03 thru 0.13
+   4-8h           205/275 119-81 pnl 1013 roi 3.4±11.9 clv 1.38±0.87 thru -0.13
+   8-16h          374/512 217-149 pnl 2401 roi 4.7±9.6 clv 1.64±0.81 thru -0.1
+   <30m           72/145 35-36 pnl -576 roi -6.8±22.5 clv 0.75±0.49 thru -0.0
+
+pxb
+   35-50          316/414 146-167 pnl 1236 roi 4.1±14.5 clv 1.08±1.08 thru -1.29
+   50-65          420/600 235-171 pnl -309 roi -0.6±9.3 clv 1.32±0.74 thru -0.14
+   65+            310/447 227-76 pnl -87 roi -0.1±6.5 clv 0.36±0.65 thru -0.8
+   <35c           51/61 12-38 pnl -266 roi -7.9±46.4 clv 3.48±4.06 thru 1.99
+worst
+                 T                              ev           outcome  line         mt   bid  stake        clv    pnl
+7864    1790513400         lol-big1-vlr-2026-09-27               BIG   NaN  moneyline  0.81  500.0  -2.028051 -500.0
+124964  1790596200     atp-sanchis-jong-2026-09-28    Jesper de Jong   NaN  moneyline  0.79  500.0   0.467794 -500.0
+553627  1794257400       cs2-ksm-boyban-2026-11-10        KUUSAMO.gg   NaN  moneyline  0.49  434.0  -8.306380 -434.0
+418     1790513400       lol-g2nord-nbs-2026-09-27           G2 NORD   NaN  moneyline  0.83  432.0  -2.131586 -432.0
+289040  1793897400    cs2-sinner-thousa-2026-11-06          Thousand   NaN  moneyline  0.49  425.0   7.846163 -425.0
+96921   1790596200           lol-anb-sc-2026-09-28  Skillcamp Esport   NaN  moneyline  0.66  400.0  -4.738683 -400.0
+125245  1792497000      cs2-nicetr-aim1-2026-10-20          Nice Try   NaN  moneyline  0.58  391.0  19.119646 -391.0
+301076  1792763400         cs2-mouz-tl1-2026-10-24              MOUZ   NaN  moneyline  0.83  390.0   2.813064 -390.0
+540655  1794178200       itf-ono1-land1-2026-11-09  Luka Bojicic Ono   NaN  moneyline  0.83  379.0 -37.349400 -379.0
+475304  1792806600    dota2-ai1-legion1-2026-10-24     Astra Invicta   NaN  moneyline  0.85  376.0   5.115540 -376.0
+305176  1790646600  atp-virtane-pereira-2026-09-28     Otto Virtanen   NaN  moneyline  0.73  367.0  -1.369859 -367.0
+433643  1790527800          lol-fsk-tos-2026-09-27          Forsaken   NaN  moneyline  0.90  352.0   1.328241 -352.0
+losers n 468 clv -0.09655964251935804 price 0.5226495726495727 winners 624 1.6440905913318806 0.6001314102564103
+filled clv 0.8994736541923964 unfilled clv 6.927214812093228
+
+blocked
+record       6490 3238-3197 flat roi -0.5±3.0 clv 0.3±0.34 thru -2.26
+clv          2052 1002-1042 flat roi -3.4±5.1 clv -0.53±0.49 thru -3.03
+both_sides   3166 1440-1667 flat roi -7.4±4.2 clv 0.45±1.3 thru -1.53
+sells        524 247-272 flat roi -1.9±9.1 clv 0.37±0.76 thru -2.08
+both_here    536 266-259 flat roi -0.4±8.0 clv -0.52±0.69 thru -2.66
+size         6522 3056-3387 flat roi 1.5±3.1 clv 0.17±0.26 thru -2.32
+edge         1002 562-431 flat roi 6.4±6.7 clv 1.87±0.52 thru 0.57
+price        598 192-389 flat roi -10.6±12.1 clv 0.88±1.39 thru -1.96
+minimum      2125 917-1203 flat roi 5.9±6.4 clv 1.82±0.41 thru -1.57
+copyable     2398 1295-1077 flat roi -1.1±4.0 clv 0.57±0.3 thru -1.54
+busy         1985 1029-925 flat roi 1.5±5.4 clv 0.99±0.43 thru -1.21
+both_often   282 126-154 flat roi -17.7±12.2 clv 0.91±0.73 thru -1.37
+outvoted     609 351-256 flat roi 10.2±8.0 clv 1.01±0.49 thru -0.86
+cancelled on news 63 let through 32 void 25
+volume at or below our price covers the stake: 0.8149498632634458

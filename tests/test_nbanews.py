@@ -50,30 +50,30 @@ def at(hour, minute=0, day=23):
     return datetime(2026, 12, day, hour, minute)
 
 
-@pytest.mark.parametrize("latest, news, why", [
-    (OLD, False, "no injury news on either team since they bought"),
+@pytest.mark.parametrize("latest, news, what", [
+    (OLD, False, "no change on either team"),
     # The reason's wording, a player cleared from probable to play and a G League assignment aren't news.
     ([row(JAZZ, "Green, Josh", "Out", "Injury/Illness - Left Foot; Soreness"), OLD[1],
       row(JAZZ, "Kessler, Walker", "Probable"), row(KNICKS, "Dadiet, Pacome", "Out", "G League - On Assignment")],
-     False, "no injury news on either team since they bought"),
+     False, "no change on either team"),
     ([OLD[0], row(KNICKS, "Brunson, Jalen", "Out")], True,
-     "injury news since they bought: Jalen Brunson questionable to out (Knicks)"),
+     "Jalen Brunson questionable to out (Knicks)"),
     # Off the report is available; a new name was available before.
     ([row(JAZZ, "Markkanen, Lauri", "Doubtful"), OLD[1]], True,
-     "injury news since they bought: Josh Green out to available (Jazz); Lauri Markkanen available to doubtful (Jazz)"),
+     "Josh Green out to available (Jazz); Lauri Markkanen available to doubtful (Jazz)"),
     ([OLD[0], unfiled(KNICKS)], None, "Knicks haven't filed their NBA injury report yet"),
     ([OLD[0]], None, "Knicks not on the NBA injury report"),
     ([OLD[0], row(KNICKS, "Brunson, Jalen", "Unsure")], None,
      "unknown status on the NBA injury report for Knicks: unsure"),
 ])
-def test_the_latest_report_against_the_one_when_they_bought(latest, news, why):
-    assert ask({at(9): OLD, at(15, 30): latest}) == {"news": news, "why": why}
+def test_the_latest_report_against_the_one_when_they_bought(latest, news, what):
+    assert ask({at(9): OLD, at(15, 30): latest}) == {"news": news, "what": what}
 
 
 def test_a_long_list_of_changes_is_cut_short():
     latest = OLD + [row(JAZZ, f"Player{i}, Some", "Out") for i in range(5)]
     n = ask({at(9): OLD, at(15, 30): latest})
-    assert n["news"] and n["why"].endswith("Some Player2 available to out (Jazz) and 2 more"), n
+    assert n["news"] and n["what"].endswith("Some Player2 available to out (Jazz) and 2 more"), n
 
 
 def test_the_report_in_force_is_the_last_one_posted_by_then():
@@ -82,7 +82,7 @@ def test_the_report_in_force_is_the_last_one_posted_by_then():
     assert ask({at(8, 45): OLD, at(9, 15): out, at(15, 30): OLD})["news"] is False
     assert ask({at(8, 45): OLD, at(15): out})["news"] is True
     # A latest report over 75 minutes old isn't the latest news.
-    assert ask({at(9): OLD, at(14, 15): OLD}) == {"news": None, "why": "no NBA injury report in the last 75 minutes"}
+    assert ask({at(9): OLD, at(14, 15): OLD}) == {"news": None, "what": "no NBA injury report in the last 75 minutes"}
 
 
 def test_a_team_that_hadnt_filed_is_compared_with_its_last_game():
@@ -91,9 +91,9 @@ def test_a_team_that_hadnt_filed_is_compared_with_its_last_game():
     reports = {at(9): before, at(23, 45, day=20): knicks, at(15, 30): OLD}
     assert ask(reports)["news"] is False           # the Jazz's own game the night before, the Knicks' three days back
     reports[at(23, 45, day=20)] = [row(KNICKS, "Brunson, Jalen", "Available", day="12/20/2026")]
-    assert ask(reports)["why"] == "injury news since they bought: Jalen Brunson available to questionable (Knicks)"
+    assert ask(reports)["what"] == "Jalen Brunson available to questionable (Knicks)"
     del reports[at(23, 45, day=20)]
-    assert ask(reports) == {"news": None, "why": "no NBA injury report from when they bought"}
+    assert ask(reports) == {"news": None, "what": "no NBA injury report from back then"}
 
 
 def test_the_nets_are_not_the_hornets():
@@ -106,8 +106,8 @@ def test_the_nets_are_not_the_hornets():
 
 def test_a_report_that_cant_be_read_is_no_answer():
     n = ask({at(9): OLD, at(15, 30): ConnectionError("down")})
-    assert n == {"news": None, "why": "the NBA injury report couldn't be read"}
-    assert ask({at(9): OLD, at(15, 30): OLD}, bought=None)["why"] == "no time for their first buy"
+    assert n == {"news": None, "what": "the NBA injury report couldn't be read"}
+    assert ask({at(9): OLD, at(15, 30): OLD}, bought=None)["what"] == "no time to look back to"
     assert ask({at(9): OLD, at(15, 30): OLD}, budget_s=-1)["news"] is None
 
 

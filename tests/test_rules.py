@@ -64,13 +64,13 @@ def test_a_price_drop_is_a_skip_unless_the_injury_report_shows_no_news():
     def check(news, clv=0.12, bid=0.45, **kw):  # 10% below the entry
         return rules.check_bettor(bettor(**kw), record(clv=clv), bid, now, False, PRM, now, news)
 
-    none = {"news": False, "why": "no injury news on either team since they bought"}
+    none = {"news": False, "what": "no change on either team"}
     r = check(None)
     assert r["check"] == "price" and r["fails"] == "my price is 10.0% below their entry"
-    r = check({"news": True, "why": "injury news since they bought: Jalen Brunson questionable to out (Knicks)"})
+    r = check({"news": True, "what": "Jalen Brunson questionable to out (Knicks)"})
     assert r["check"] == "price" and r["fails"] == ("my price is 10.0% below their entry, injury news since they "
                                                     "bought: Jalen Brunson questionable to out (Knicks)")
-    r = check({"news": None, "why": "the NBA injury report couldn't be read"})
+    r = check({"news": None, "what": "the NBA injury report couldn't be read"})
     assert r["check"] == "price" and r["fails"].endswith("their entry, the NBA injury report couldn't be read")
     # No news: the drop alone doesn't stop it, the stake is at the lower price, and the deciding line says so.
     r = check(none)
@@ -245,8 +245,8 @@ def test_a_run_logs_bets_and_skips_and_grades_them(conn):
     assert conn.execute("SELECT count(*) AS n FROM claim_rule_alerts()").fetchone()["n"] == 0
 
     # Another run leaves the bet alone; the skip stays a skip (the game's 3 units are taken).
-    out = rules.run(conn, books)
-    assert out["already_bet"] == 1 and out["new_bets"] == 0 and out["new_skips"] == 0
+    out = rules.run(conn, books, News(False))
+    assert out["already_bet"] == 1 and out["new_bets"] == 0 and out["new_skips"] == 0 and out["open"] == {"resting": 1}
 
     # The game: the price dipped to 48c after the bet (the resting buy filled), closed at 53c, and the Nets covered.
     now = int(time.time())
@@ -285,9 +285,8 @@ class News:
 
     def news(self, event_title, game_start, since, now):
         self.asked.append((event_title, since))
-        return {"news": self.says, "why": {False: "no injury news on either team since they bought",
-                                           True: "injury news since they bought: Ja Morant doubtful to out"
-                                                 " (Trail Blazers)"}.get(self.says, "report not read")}
+        return {"news": self.says, "what": {False: "no change on either team",
+                                            True: "Ja Morant doubtful to out (Trail Blazers)"}.get(self.says, "not read")}
 
 
 def test_a_run_looks_for_nba_injury_news_when_only_the_price_drop_stops_a_side(conn):
@@ -307,7 +306,8 @@ def test_a_run_looks_for_nba_injury_news_when_only_the_price_drop_stops_a_side(c
     # The next run finds nothing changed after all: a bet at the price read after the look-up, on the game's room left.
     books.reads.clear()
     out = rules.run(conn, books, News(False))
-    assert out["new_bets"] == 1 and out["nba_news"] == {"no news": 1} and books.reads == ["upA", "upA"], out
+    assert out["new_bets"] == 1 and out["nba_news"] == {"no news": 1} and out["open"] == {"resting": 1}, out
+    assert books.reads == ["up2A", "upA", "upA"]  # the open buy's, then the dropped line's before and after the look-up
     r = conn.execute("SELECT * FROM rule_picks WHERE token_id = 'upA'").fetchone()
     other = conn.execute("SELECT stake FROM rule_picks WHERE token_id = 'up2A'").fetchone()["stake"]
     assert r["verdict"] == "BET" and r["my_price"] == 0.45 and r["stake"] == 500 - other
@@ -337,6 +337,85 @@ def _decision(conn, token, verdict="SKIP", hours=5, check="edge", edge=0.01, con
     conn.commit()
 
 
+def test_an_unfilled_nba_buy_is_cancelled_on_injury_news(conn):
+    """Hasan, Dec 23: "yes apply that same rule to buys that haven't filled yet". One that has filled stays."""
+    for t in ("news", "touched", "asked", "quiet", "unread"):
+        _decision(conn, t, "BET", check="passed")
+        conn.execute("UPDATE rule_picks SET event_title = %s, game_key = 'g' WHERE token_id = %s", (t, t))
+    _decision(conn, "puck", "BET", check="passed")
+    conn.execute("UPDATE rule_picks SET sport = 'nhl', event_title = 'puck' WHERE token_id = 'puck'")
+    conn.commit()
+    now = int(time.time())
+    # Every buy rests at 50c, from 3 hours ago; the price has come down to one, and another is offered at 49c now.
+    books = Books({t: 0.51 for t in ("news", "touched", "quiet", "unread", "puck")} | {"asked": 0.47},
+                  {t: [(now - 4 * 3600, 0.49), (now - 3600, 0.52)] for t in ("news", "asked", "quiet", "unread")}
+                  | {t: [(now - 7200, 0.50), (now - 3600, 0.55)] for t in ("touched", "puck")})
+
+    class Report:
+        asked = {}
+
+        def news(self, event_title, game_start, since, at):
+            self.asked[event_title] = now - since
+            return {"quiet": {"news": False, "what": "no change on either team"},
+                    "unread": {"news": None, "what": "Heat haven't filed their NBA injury report yet"},
+                    }.get(event_title, {"news": True, "what": "Bam Adebayo questionable to out (Heat)"})
+
+    report = Report()
+    assert rules.run(conn, books, report)["open"] == {
+        "cancelled": 1, "filled": 3, "resting": 2, "news not read": 1}
+    assert set(report.asked) == {"news", "touched", "asked", "quiet", "unread"}      # no hockey
+    assert report.asked["news"] == pytest.approx(3 * 3600, abs=5)                    # since the buy went in
+    log = {r["token_id"]: r for r in conn.execute("SELECT * FROM rule_picks")}
+    assert {t: r["filled"] for t, r in log.items()} == {"news": False, "touched": True, "asked": True, "quiet": None,
+                                                         "unread": None, "puck": True}
+    r = log["news"]
+    assert r["verdict"] == "BET" and r["check_code"] == "cancelled" and r["pnl"] == 0 and r["graded_at"] is None
+    assert r["decided_by"].startswith("why; buy cancelled ") and r["decided_by"].endswith(
+        "M, not filled, injury news since it went in: Bam Adebayo questionable to out (Heat)")
+    # Only the two still resting are looked at again.
+    books.reads.clear()
+    assert rules.run(conn, books, report)["open"] == {"resting": 2, "news not read": 1}
+    assert books.reads == ["quiet", "unread"]
+
+    # The price comes down to the cancelled buy later and the side wins: still no fill and no P&L, but the close and
+    # the CLV are kept, to see what cancelling saved. The buy that filled keeps its fill and its P&L.
+    gs = now - 1800
+    conn.execute("UPDATE rule_picks SET game_start = to_timestamp(%s)", (gs,))
+    for t in ("news", "asked"):
+        books.prices[t] = [(now - 2 * 3600, 0.52), (gs - 900, 0.45 if t == "news" else 0.52), (gs - 300, 0.51)]
+        conn.execute("INSERT INTO markets (condition_id, game_start, closed, payouts) VALUES (%s, to_timestamp(%s), true,"
+                     " '{1,0}')", ("c" + t, gs))
+        conn.execute("INSERT INTO tokens (token_id, condition_id, outcome_index) VALUES (%s, %s, 0)", (t, "c" + t))
+    conn.commit()
+    rules.grade(conn, books)
+    log = {r["token_id"]: r for r in conn.execute("SELECT * FROM rule_picks")}
+    r = log["news"]
+    assert r["graded_at"] and r["filled"] is False and r["pnl"] == 0 and r["clv"] == pytest.approx(0.02)
+    assert log["asked"]["filled"] is True and log["asked"]["pnl"] == 100
+    rec = conn.execute("SELECT * FROM dash.rule_record WHERE verdict = 'BET'").fetchone()
+    assert rec["counted"] == 1 and rec["pnl"] == 100
+    # Before the close is in, or once the game is moved, a cancelled buy stays cancelled.
+    conn.execute("UPDATE rule_picks SET graded_at = NULL WHERE token_id = 'news'")
+    conn.execute("UPDATE markets SET game_start = now() + interval '1 day', closed = false WHERE condition_id = 'cnews'")
+    conn.commit()
+    assert rules.grade(conn, books)["moved"] == 1
+    r = conn.execute("SELECT * FROM rule_picks WHERE token_id = 'news'").fetchone()
+    assert r["filled"] is False and r["check_code"] == "cancelled" and r["pnl"] == 0 and r["clv"] is None
+
+
+def test_a_cancelled_buy_frees_its_games_room_and_isnt_bet_again(conn):
+    _setup(conn)
+    key = rules.game_key("Trail Blazers vs. Nets", conn.execute(
+        "SELECT game_start FROM dash.positions_snap LIMIT 1").fetchone()["game_start"])
+    _decision(conn, "up2A", "BET", hours=10, check="cancelled")
+    conn.execute("UPDATE rule_picks SET game_key = %s, stake = 400, filled = false", (key,))
+    conn.commit()
+    out = rules.run(conn, Books({"upA": 0.49, "up2A": 0.49}), News(False))
+    assert out["already_bet"] == 1 and out["new_bets"] == 1
+    stakes = {r["token_id"]: r["stake"] for r in conn.execute("SELECT token_id, stake FROM rule_picks")}
+    assert stakes == {"upA": 267, "up2A": 400}       # full Kelly, not the $100 the $400 would have left
+
+
 def test_a_moved_game_is_read_again_at_its_new_start(conn):
     """A bet whose game Polymarket moves later forgets the close and the fill read at the old start, and is open."""
     _decision(conn, "m", "BET", hours=-1, check="passed")
@@ -346,6 +425,18 @@ def test_a_moved_game_is_read_again_at_its_new_start(conn):
     assert rules.grade(conn, None)["moved"] == 1
     r = conn.execute("SELECT * FROM rule_picks").fetchone()
     assert r["filled"] is None and r["close_price"] is None and r["clv"] is None
+
+
+def test_a_skip_that_becomes_a_bet_drops_the_close_and_fill_read_for_the_skip(conn):
+    """A skip can be graded at the old start of a game that then moves. The bet made later is another buy, at another
+    price and time, so what was read for the skip says nothing about it."""
+    _setup(conn)
+    _decision(conn, "upA", "SKIP", hours=-1, check="price")
+    conn.execute("UPDATE rule_picks SET filled = true, close_price = 0.52, clv = 0.04")
+    conn.commit()
+    rules.run(conn, Books({"upA": 0.49, "up2A": 0.49}), News(False))
+    r = conn.execute("SELECT * FROM rule_picks WHERE token_id = 'upA'").fetchone()
+    assert r["verdict"] == "BET" and r["filled"] is None and r["close_price"] is None and r["clv"] is None
 
 
 def test_pruning_keeps_the_markets_the_rules_wait_on(conn):

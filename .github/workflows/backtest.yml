@@ -71,6 +71,8 @@ jobs:
           pip install -r research/requirements-odds.txt
           playwright install --with-deps chromium
           echo "ODDSPORTAL_OK=${{ vars.ODDSPORTAL_OK }}" >> "$GITHUB_ENV"
+      - if: matrix.mod == 'nba_reports'
+        run: pip install -r requirements-nba.txt
       - run: python -m "research.${{ matrix.mod }}" --shard ${{ matrix.shard }} --of ${{ matrix.of }}
       - uses: actions/upload-artifact@v4
         if: always()

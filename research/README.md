@@ -36,7 +36,18 @@ Read-only research behind the live model's settings (Dec 2026). Nothing here wri
 `results/ask4_split90_days61_90.json`, `results/ask3_split60_one_rating.json` and `results/ask3_with_fades.json`
 are earlier passes, kept for the record; the module docstrings say what superseded them.
 
-## The sports tape (`tape.py`, `tape_board.py`)
+## The 100 ideas (`hundred/`)
+
+A replay of the current rules on every pre-game sports fill since April, and 100 changes to them: `hundred/PLAN.md`
+(written first), `hundred/RESULTS.md`, and `hundred/run.sh` to run it all again (`requirements-hundred.txt`).
+
+## The 90-day hourly backtest (`hourly/`)
+
+The live rules replayed with a scan every hour from 7:50 AM to 9:50 PM, Sep 26 to Dec 24, against the 13 scans before
+them, and 73 changes found on the first 60 days and tested once on the last 30: `hourly/PLAN.md` (written first),
+`hourly/RESULTS.md`, and `hourly/run.sh` to run it all again (`requirements-hundred.txt`).
+
+## The sports tape (`tape.py`, `tape_positions.py`, `tape_board.py`)
 
 Every fill on a Polymarket sports game since the V2 exchanges went live (28 Apr 2026), read from the chain: the
 `OrderFilled` events of the CTF Exchange and the Neg Risk CTF Exchange, through Envio HyperSync (a free token, the
@@ -50,6 +61,10 @@ go first (`TAPE_RECENT_DAYS`), then the older months. Then run
 tracker's tail test, marking the wallets the tracker doesn't follow (`results/tape_board.json`, and
 `data/tape_board.csv.gz` on the branch). Send the best of them to `python -m sbmodel review --wallet ...`.
 `pip install -r research/requirements-tape.txt` (hypersync, duckdb).
+
+Until Dec 25 the tape missed Polymarket's third exchange (Protocol V2), where new markets have traded since Nov 2, so it
+thinned out from Dec 4 and was all but empty from Dec 18. `tape_positions.py` read the missing part into `pfills-*` files;
+`tape.py` now reads all three. The catalogue still leaves out the "- More Markets" events: soccer's totals and spreads.
 
 ## Outside game data (`sportsdata.py`)
 

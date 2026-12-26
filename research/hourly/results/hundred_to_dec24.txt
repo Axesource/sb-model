@@ -1,0 +1,807 @@
+== s01_tape
+0 3 16.776148
+25 9 29.959893
+50 15 29.897151
+75 19 24.941523
+100 24 40.070134
+125 29 37.484549
+150 33 28.140483
+175 36 17.978855
+200 40 15.269276
+225 43 16.483476
+250 48 21.831711
+275 52 17.12423
+300 55 15.869458
+325 58 16.455835
+350 63 21.088351
+375 67 15.847952
+400 71 16.465627
+425 75 21.430607
+450 78 20.708361
+475 82 17.267719
+500 86 18.626374
+525 88 11.264709
+550 89 3.788223
+575 89 0.023729
+600 89 0.001543
+625 89 0.222976
+650 90 6.4022
+675 92 9.9384
+700 93 5.118819
+== s02_fees
+┌────────┬──────────────┐
+│   md   │ count_star() │
+│ double │    int64     │
+├────────┼──────────────┤
+│   0.05 │       423009 │
+│   0.03 │       128275 │
+│    0.0 │        20130 │
+│  0.055 │          506 │
+│  0.056 │          475 │
+│   0.06 │          390 │
+│  0.061 │          375 │
+│  0.053 │          359 │
+│  0.059 │          287 │
+│  0.057 │          272 │
+└────────┴──────────────┘
+  10 rows     2 columns
+
+== s03_prices
+f 5
+ev 7
+closes 8
+pk 11
+┌──────────────┬───────────────────┬─────────────────────┐
+│ count_star() │ count(DISTINCT w) │ count(DISTINCT cid) │
+│    int64     │       int64       │        int64        │
+├──────────────┼───────────────────┼─────────────────────┤
+│      9186252 │            359527 │              241375 │
+└──────────────┴───────────────────┴─────────────────────┘
+
+lag 13
+pk2 16
+┌──────────────┬──────────────────────┬──────────────────────┬─────────────────────┬───────────────┐
+│ count_star() │         raw          │         lag          │         cal         │ count(payout) │
+│    int64     │        double        │        double        │       double        │     int64     │
+├──────────────┼──────────────────────┼──────────────────────┼─────────────────────┼───────────────┤
+│      9186252 │ -0.13270184855394657 │ -0.04794521566850782 │ -0.1477547055626132 │       9182818 │
+└──────────────┴──────────────────────┴──────────────────────┴─────────────────────┴───────────────┘
+
+== s04_records
+kp 2
+ 2
+ 2
+ 2
+ 4
+ws30 9
+ 9
+rs30 11
+ws60 18
+ 18
+rs60 22
+ws90 32
+ 32
+rs90 36
+ws180 52
+ 52
+rs180 58
+             e  tails   t3  fades  count_star()
+0   1783900800    250   93    486          2913
+1   1784505600    275  101    535          3081
+2   1785110400    302  112    591          3324
+3   1785715200    296  109    608          3295
+4   1786320000    307  124    550          3212
+5   1786924800    302  118    540          3225
+6   1787529600    286  104    561          3122
+7   1788134400    280   99    545          3010
+8   1788739200    278   90    536          2938
+9   1789344000    262   86    491          2766
+10  1789948800    278   99    471          2550
+11  1790553600    277  102    471          2463
+12  1791158400    268  110    500          2432
+13  1791763200    281  113    498          2394
+14  1792368000    274  109    512          2445
+15  1792972800    260  112    499          2394
+16  1793577600    239  103    518          2403
+17  1794182400    238  105    534          2389
+18  1794787200    243   98    546          2402
+19  1795392000    262  117    543          2395
+20  1795996800    244  108    597          2383
+21  1796601600    260  101    628          2422
+22  1797206400    278  106    641          2437
+23  1797811200    281  112    616          2433
+== s05_signals
+cu 0
+med 0
+fw 3
+sg0 8
+sg 9
+┌──────────────┬───────────┬─────────────────────┐
+│ count_star() │ count(t0) │ count(DISTINCT cid) │
+│    int64     │   int64   │        int64        │
+├──────────────┼───────────┼─────────────────────┤
+│      2302974 │    852424 │              193099 │
+└──────────────┴───────────┴─────────────────────┘
+
+14767469 10
+== s06_bids
+1730888 2.201075553894043
+1353292 6.672706365585327
+== s07_baseline
+tail    tune   n= 91670 | touch 0.63 clv -0.09±0.02 roi -0.9±0.5 | thru 0.44 clv -1.01±0.02 roi -3.2±0.6 | all +1.49±0.02
+tail    check  n= 53663 | touch 0.56 clv -0.22±0.03 roi -1.0±0.8 | thru 0.40 clv -1.09±0.04 roi -3.5±0.9 | all +1.46±0.02
+rec     tune   n= 63957 | touch 0.66 clv +0.02±0.02 roi -0.6±0.6 | thru 0.45 clv -0.90±0.03 roi -3.0±0.7 | all +1.40±0.02
+rec     check  n= 39764 | touch 0.58 clv -0.12±0.03 roi -0.0±0.9 | thru 0.41 clv -0.98±0.04 roi -2.9±1.1 | all +1.38±0.02
+clv     tune   n= 57030 | touch 0.66 clv +0.07±0.02 roi -0.5±0.6 | thru 0.46 clv -0.83±0.03 roi -2.9±0.8 | all +1.45±0.02
+clv     check  n= 36093 | touch 0.58 clv -0.07±0.03 roi -0.0±0.9 | thru 0.41 clv -0.92±0.04 roi -2.6±1.1 | all +1.43±0.02
+both    tune   n= 39472 | touch 0.67 clv +0.16±0.03 roi +0.6±0.7 | thru 0.46 clv -0.72±0.04 roi -2.0±0.9 | all +1.60±0.02
+both    check  n= 29406 | touch 0.57 clv -0.01±0.04 roi +1.4±1.0 | thru 0.41 clv -0.86±0.05 roi -1.2±1.2 | all +1.51±0.03
+sold    tune   n= 38499 | touch 0.66 clv +0.16±0.03 roi +0.6±0.7 | thru 0.46 clv -0.73±0.04 roi -2.0±0.9 | all +1.61±0.03
+sold    check  n= 28796 | touch 0.57 clv -0.00±0.04 roi +1.5±1.0 | thru 0.40 clv -0.86±0.05 roi -1.0±1.3 | all +1.51±0.03
+here    tune   n= 37159 | touch 0.66 clv +0.17±0.03 roi +0.6±0.7 | thru 0.46 clv -0.71±0.04 roi -2.0±0.9 | all +1.63±0.03
+here    check  n= 28121 | touch 0.57 clv +0.02±0.04 roi +1.7±1.1 | thru 0.40 clv -0.82±0.05 roi -1.0±1.3 | all +1.52±0.03
+size    tune   n= 19593 | touch 0.75 clv +0.26±0.04 roi +1.3±0.8 | thru 0.51 clv -0.66±0.05 roi -1.9±1.1 | all +1.21±0.03
+size    check  n= 13809 | touch 0.67 clv +0.20±0.04 roi +0.6±1.1 | thru 0.46 clv -0.69±0.06 roi -1.1±1.3 | all +1.33±0.04
+edge    tune   n= 17662 | touch 0.74 clv +0.38±0.04 roi +1.3±0.9 | thru 0.50 clv -0.55±0.05 roi -1.9±1.1 | all +1.33±0.04
+edge    check  n= 12236 | touch 0.65 clv +0.32±0.05 roi +1.2±1.2 | thru 0.44 clv -0.59±0.07 roi -0.4±1.5 | all +1.48±0.04
+drop    tune   n= 16000 | touch 0.75 clv +0.33±0.04 roi +1.1±0.9 | thru 0.50 clv -0.62±0.06 roi -1.0±1.1 | all +1.19±0.03
+drop    check  n= 10637 | touch 0.69 clv +0.27±0.05 roi +1.5±1.2 | thru 0.46 clv -0.63±0.07 roi +0.8±1.5 | all +1.27±0.04
+== t01_bettors
+base {"tune": {"n": 16000, "thru": {"f": 7946, "clv": -0.621799275333804, "se": 0.05614902219041489, "d": 0.0, "ds": 1.024823784165655e-18, "t": 0.0, "roi": -1.001571196910617, "rse": 1.1351966124969524}, "touch": {"f": 12038, "clv": 0.32867574861208476, "se": 0.03978535934042108, "d": 0.0, "ds": 1.0995722594031956e-18, "t": 0.0, "roi": 1.0898837231156966, "rse": 0.8672546266269066}}, "check": {"n": 10637, "thru": {"f": 4944, "clv": -0.6333077140128343, "se": 0.06756663061951643, "d": 0.0, "ds": 1.6844847926251485e-18, "t": 0.0, "roi": 0.8222251626153387, "rse": 1.4839160680106434}, "touch": {"f": 7290, "clv": 0.27426104816062613, "se": 0.04911229988624877, "d": 0.0, "ds": 1.3468342800530855e-18, "t": 0.0, "roi": 1.533781974364281, "rse": 1.1680787063968439}}}
+#1 All tape wallets vs tracked
+  *only tracked            10254 strict -0.51 (d+0.12 t+2.2) touch +0.43 (d+0.11 t+2.9) roi +3.6±1.2 ||   7573 strict -0.49 (d+0.14 t+2.5) touch +0.43 (d+0.16 t+4.0) roi +2.3±1.5
+   only untracked           7859 strict -0.65 (d-0.03 t-0.4) touch +0.29 (d-0.04 t-0.8) roi -3.1±1.2 ||   3757 strict -0.87 (d-0.24 t-2.5) touch -0.02 (d-0.29 t-3.6) roi +2.3±1.8
+#2 Luck bar
+   1.0                     20407 strict -0.64 (d-0.02 t-0.7) touch +0.31 (d-0.02 t-1.0) roi +1.0±0.7 ||  13312 strict -0.67 (d-0.04 t-1.1) touch +0.23 (d-0.04 t-1.6) roi +1.1±1.0
+   2.5                     13234 strict -0.66 (d-0.04 t-1.4) touch +0.30 (d-0.03 t-1.3) roi +1.3±1.0 ||   9763 strict -0.64 (d-0.01 t-0.2) touch +0.27 (d-0.00 t-0.2) roi +2.0±1.3
+   3                       11084 strict -0.66 (d-0.03 t-0.7) touch +0.30 (d-0.03 t-0.9) roi +1.5±1.1 ||   8746 strict -0.66 (d-0.03 t-0.7) touch +0.26 (d-0.01 t-0.6) roi +1.7±1.4
+  *4                        7630 strict -0.64 (d-0.02 t-0.3) touch +0.29 (d-0.04 t-0.7) roi +3.0±1.4 ||   6201 strict -0.52 (d+0.11 t+1.8) touch +0.38 (d+0.10 t+2.3) roi +0.4±1.7
+#3 Look-back days
+   30                      11401 strict -0.66 (d-0.04 t-0.8) touch +0.32 (d-0.00 t-0.1) roi +1.8±1.0 ||   9449 strict -0.63 (d+0.00 t+0.0) touch +0.32 (d+0.05 t+1.4) roi +1.7±1.3
+   60                      14828 strict -0.64 (d-0.02 t-0.5) touch +0.33 (d-0.00 t-0.2) roi +0.6±0.9 ||  10141 strict -0.62 (d+0.01 t+0.4) touch +0.32 (d+0.05 t+2.0) roi +0.7±1.2
+  *180                     16193 strict -0.63 (d-0.01 t-0.3) touch +0.31 (d-0.02 t-1.2) roi +0.8±0.9 ||  11083 strict -0.62 (d+0.01 t+0.4) touch +0.28 (d+0.00 t+0.1) roi +1.4±1.1
+#4 Recent bets weigh more
+  *hl30                    15695 strict -0.62 (d-0.00 t-0.1) touch +0.34 (d+0.01 t+0.9) roi +0.9±0.9 ||  10655 strict -0.62 (d+0.01 t+1.2) touch +0.28 (d+0.01 t+1.3) roi +1.4±1.2
+#5 Overall bets needed
+  *100                     15555 strict -0.64 (d-0.01 t-1.2) touch +0.32 (d-0.01 t-1.5) roi +1.1±0.9 ||  10507 strict -0.64 (d-0.00 t-0.6) touch +0.27 (d-0.00 t-0.8) roi +1.6±1.2
+   200                     14792 strict -0.66 (d-0.04 t-2.0) touch +0.31 (d-0.02 t-1.5) roi +1.3±0.9 ||  10171 strict -0.67 (d-0.04 t-2.3) touch +0.25 (d-0.03 t-2.2) roi +1.3±1.2
+   400                     13361 strict -0.68 (d-0.06 t-2.1) touch +0.28 (d-0.05 t-2.5) roi +0.7±1.0 ||   9562 strict -0.70 (d-0.07 t-2.8) touch +0.23 (d-0.04 t-2.4) roi +1.3±1.3
+#6 Bets needed in sport and type
+   50                      13282 strict -0.62 (d+0.00 t+0.1) touch +0.32 (d-0.01 t-0.5) roi +1.3±1.0 ||   8826 strict -0.63 (d+0.01 t+0.3) touch +0.27 (d-0.00 t-0.0) roi +0.7±1.3
+   100                     10489 strict -0.61 (d+0.01 t+0.2) touch +0.31 (d-0.02 t-0.7) roi +0.9±1.1 ||   7005 strict -0.61 (d+0.02 t+0.5) touch +0.27 (d-0.00 t-0.1) roi +0.5±1.5
+  *200                      7043 strict -0.57 (d+0.05 t+0.8) touch +0.31 (d-0.02 t-0.4) roi +1.9±1.4 ||   5244 strict -0.68 (d-0.05 t-0.7) touch +0.19 (d-0.08 t-1.5) roi -0.6±1.8
+#7 Prior bets
+   100                     15820 strict -0.63 (d-0.01 t-0.8) touch +0.33 (d+0.00 t+0.2) roi +0.8±0.9 ||  10565 strict -0.64 (d-0.01 t-0.5) touch +0.27 (d-0.00 t-0.3) roi +1.7±1.2
+   200                     15665 strict -0.62 (d-0.00 t-0.2) touch +0.33 (d+0.00 t+0.4) roi +0.8±0.9 ||  10497 strict -0.65 (d-0.01 t-1.1) touch +0.27 (d-0.00 t-0.5) roi +1.7±1.2
+  *500                     15450 strict -0.62 (d+0.00 t+0.3) touch +0.34 (d+0.01 t+1.0) roi +0.7±0.9 ||  10394 strict -0.63 (d+0.01 t+0.6) touch +0.29 (d+0.01 t+1.1) roi +1.7±1.2
+#8 Shrink to overall CLV
+  *50                      17155 strict -0.65 (d-0.02 t-1.4) touch +0.31 (d-0.02 t-1.7) roi +0.8±0.8 ||  11260 strict -0.66 (d-0.02 t-1.3) touch +0.25 (d-0.02 t-1.6) roi +1.5±1.1
+   50,no min               22111 strict -0.68 (d-0.05 t-1.6) touch +0.29 (d-0.04 t-1.7) roi +0.2±0.7 ||  14110 strict -0.71 (d-0.07 t-2.0) touch +0.20 (d-0.08 t-2.9) roi +0.7±1.0
+#9 Copyable CLV in fair price
+   lag                     16257 strict -0.63 (d-0.01 t-0.4) touch +0.33 (d+0.00 t+0.1) roi +0.5±0.9 ||  10626 strict -0.62 (d+0.01 t+0.6) touch +0.29 (d+0.01 t+0.8) roi +1.7±1.2
+   lag, lag>0.5%           14668 strict -0.61 (d+0.01 t+0.4) touch +0.35 (d+0.02 t+1.1) roi +0.8±0.9 ||   9544 strict -0.58 (d+0.05 t+1.8) touch +0.33 (d+0.05 t+2.4) roi +2.3±1.3
+  *lag>2%                   7246 strict -0.54 (d+0.08 t+1.3) touch +0.42 (d+0.09 t+2.0) roi +1.0±1.3 ||   3479 strict -0.42 (d+0.21 t+2.2) touch +0.52 (d+0.25 t+3.3) roi +4.3±2.1
+#10 Trimmed or median CLV
+   trim                    15710 strict -0.62 (d-0.00 t-0.1) touch +0.33 (d+0.00 t+0.5) roi +1.1±0.9 ||  10582 strict -0.63 (d-0.00 t-0.0) touch +0.27 (d+0.00 t+0.1) roi +1.5±1.2
+  *median                  13962 strict -0.62 (d+0.00 t+0.1) touch +0.35 (d+0.02 t+1.2) roi +1.1±0.9 ||   9237 strict -0.63 (d+0.01 t+0.2) touch +0.30 (d+0.03 t+1.1) roi +2.1±1.3
+#11 Cell record clears luck
+   entry z>1               13685 strict -0.59 (d+0.03 t+1.4) touch +0.35 (d+0.03 t+1.5) roi +1.5±1.0 ||   8981 strict -0.58 (d+0.05 t+1.4) touch +0.34 (d+0.06 t+2.4) roi +2.1±1.3
+   entry z>1.96            10569 strict -0.51 (d+0.11 t+2.4) touch +0.41 (d+0.08 t+2.4) roi +1.3±1.1 ||   6839 strict -0.63 (d+0.00 t+0.1) touch +0.34 (d+0.06 t+1.6) roi +1.8±1.5
+   entry z>3                6766 strict -0.42 (d+0.20 t+2.6) touch +0.49 (d+0.17 t+3.1) roi +3.6±1.5 ||   4759 strict -0.62 (d+0.02 t+0.2) touch +0.29 (d+0.02 t+0.3) roi +0.6±1.9
+   lag z>1                 13515 strict -0.53 (d+0.09 t+3.2) touch +0.39 (d+0.06 t+3.0) roi +1.6±1.0 ||   8823 strict -0.57 (d+0.07 t+2.3) touch +0.35 (d+0.07 t+3.3) roi +1.4±1.3
+   lag z>1.96               9347 strict -0.43 (d+0.19 t+3.9) touch +0.48 (d+0.15 t+4.2) roi +1.7±1.2 ||   6807 strict -0.53 (d+0.11 t+2.1) touch +0.39 (d+0.11 t+3.0) roi +1.1±1.6
+  *lag z>3                  5128 strict -0.26 (d+0.36 t+4.2) touch +0.64 (d+0.31 t+5.1) roi +3.5±1.6 ||   3881 strict -0.40 (d+0.23 t+2.3) touch +0.51 (d+0.23 t+3.1) roi +0.3±2.2
+#12 Drop must-be-up-money
+  *drop                    20559 strict -0.65 (d-0.03 t-1.1) touch +0.29 (d-0.04 t-2.0) roi +0.8±0.7 ||  14161 strict -0.67 (d-0.04 t-1.0) touch +0.23 (d-0.05 t-1.8) roi +0.5±1.0
+#13 Leave out order-resters
+   0.25                     9888 strict -0.64 (d-0.02 t-0.4) touch +0.38 (d+0.06 t+1.3) roi +0.7±1.2 ||   6247 strict -0.50 (d+0.13 t+2.0) touch +0.49 (d+0.22 t+4.3) roi +1.6±1.8
+   0.5                     11532 strict -0.64 (d-0.02 t-0.4) touch +0.37 (d+0.04 t+1.2) roi +0.8±1.1 ||   7319 strict -0.61 (d+0.02 t+0.4) touch +0.36 (d+0.09 t+2.1) roi +1.5±1.5
+  *0.75                    13461 strict -0.61 (d+0.01 t+0.4) touch +0.37 (d+0.04 t+2.1) roi +0.8±1.0 ||   7892 strict -0.62 (d+0.01 t+0.2) touch +0.34 (d+0.06 t+1.7) roi +1.8±1.4
+#14 Stake-weighted CLV
+  *w                       14717 strict -0.62 (d+0.01 t+0.3) touch +0.35 (d+0.02 t+1.1) roi +1.0±0.9 ||   9989 strict -0.62 (d+0.02 t+0.7) touch +0.32 (d+0.04 t+2.5) roi +1.8±1.2
+#15 Both-sides habit
+  *0.05                    12097 strict -0.56 (d+0.07 t+2.0) touch +0.39 (d+0.06 t+2.3) roi +1.9±1.0 ||   7959 strict -0.62 (d+0.01 t+0.3) touch +0.28 (d+0.00 t+0.2) roi +0.7±1.3
+   0.2                     19843 strict -0.71 (d-0.08 t-3.3) touch +0.26 (d-0.07 t-3.7) roi +1.3±0.8 ||  12686 strict -0.70 (d-0.07 t-2.9) touch +0.20 (d-0.07 t-3.7) roi +1.5±1.1
+   1                       22072 strict -0.72 (d-0.10 t-3.4) touch +0.26 (d-0.07 t-3.4) roi +0.6±0.7 ||  13125 strict -0.72 (d-0.08 t-3.2) touch +0.20 (d-0.07 t-3.6) roi +1.7±1.0
+#16 Selling habit
+   0.02                    14254 strict -0.64 (d-0.02 t-0.8) touch +0.32 (d-0.01 t-0.5) roi +1.3±1.0 ||  10049 strict -0.69 (d-0.05 t-2.5) touch +0.24 (d-0.03 t-2.0) roi +1.6±1.2
+   0.05                    15618 strict -0.62 (d+0.00 t+0.4) touch +0.33 (d-0.00 t-0.3) roi +1.1±0.9 ||  10447 strict -0.64 (d-0.01 t-0.9) touch +0.27 (d-0.00 t-0.7) roi +1.4±1.2
+   0.2                     16306 strict -0.61 (d+0.01 t+1.0) touch +0.33 (d+0.00 t+0.6) roi +1.0±0.9 ||  10948 strict -0.64 (d-0.01 t-0.7) touch +0.27 (d-0.01 t-1.1) roi +1.6±1.1
+  *1                       16705 strict -0.60 (d+0.02 t+1.1) touch +0.34 (d+0.01 t+0.8) roi +1.0±0.8 ||  10980 strict -0.63 (d+0.00 t+0.1) touch +0.27 (d-0.01 t-0.8) roi +1.6±1.1
+#17 False-discovery pick of tails
+  *5%                      10347 strict -0.64 (d-0.01 t-0.3) touch +0.31 (d-0.02 t-0.6) roi +2.0±1.1 ||   8073 strict -0.58 (d+0.05 t+1.3) touch +0.35 (d+0.07 t+2.4) roi +1.3±1.5
+#18 Positive in both halves
+  *both                    13092 strict -0.58 (d+0.04 t+1.2) touch +0.37 (d+0.04 t+1.9) roi +1.6±1.0 ||   7122 strict -0.74 (d-0.11 t-2.1) touch +0.20 (d-0.08 t-2.0) roi +0.6±1.4
+#19 Big bettors only
+  *100                      6203 strict -0.52 (d+0.10 t+1.4) touch +0.46 (d+0.13 t+2.5) roi +3.7±1.4 ||   3497 strict -0.49 (d+0.14 t+1.6) touch +0.45 (d+0.17 t+2.6) roi +3.1±2.1
+   500                      3955 strict -0.54 (d+0.08 t+0.8) touch +0.46 (d+0.13 t+2.0) roi +3.2±1.8 ||   1804 strict -0.81 (d-0.18 t-1.7) touch +0.33 (d+0.06 t+0.7) roi +1.8±2.5
+   1000                     2404 strict -0.74 (d-0.12 t-1.1) touch +0.42 (d+0.09 t+1.2) roi +4.6±2.3 ||   1394 strict -0.85 (d-0.22 t-1.8) touch +0.33 (d+0.06 t+0.6) roi +1.3±3.0
+#20 Leave out very busy wallets
+   5                        4642 strict -0.39 (d+0.23 t+2.6) touch +0.61 (d+0.28 t+4.5) roi -0.5±1.5 ||   1825 strict -0.19 (d+0.44 t+3.5) touch +0.66 (d+0.39 t+4.1) roi +3.4±2.4
+   20                      11887 strict -0.53 (d+0.09 t+2.9) touch +0.41 (d+0.08 t+3.7) roi +0.9±1.0 ||   5864 strict -0.48 (d+0.15 t+2.6) touch +0.43 (d+0.16 t+3.5) roi +1.8±1.4
+  *50                      14603 strict -0.58 (d+0.04 t+3.1) touch +0.37 (d+0.04 t+4.0) roi +1.4±0.9 ||   9021 strict -0.59 (d+0.04 t+2.2) touch +0.30 (d+0.02 t+1.4) roi +2.5±1.3
+== t02_which_bets
+nf
+1    15019
+2     8044
+3     5271
+4     2910
+5     1772
+Name: count, dtype: int64 nag
+0.0    17209
+1.0     8392
+2.0     4344
+3.0     2479
+4.0     1438
+Name: count, dtype: int64
+#21 2+ / 3+ tails
+   2                        8851 strict -0.55 (d+0.07 t+1.3) touch +0.47 (d+0.14 t+3.8) roi +1.6±1.2 ||   5294 strict -0.62 (d+0.01 t+0.2) touch +0.43 (d+0.16 t+3.2) roi +1.3±1.6
+   3                        5235 strict -0.52 (d+0.10 t+1.2) touch +0.55 (d+0.22 t+3.9) roi +1.9±1.5 ||   2999 strict -0.66 (d-0.02 t-0.3) touch +0.42 (d+0.15 t+2.2) roi +0.6±2.1
+  *4                        2950 strict -0.41 (d+0.21 t+1.8) touch +0.69 (d+0.37 t+4.9) roi +1.2±2.1 ||   1671 strict -0.60 (d+0.03 t+0.3) touch +0.52 (d+0.24 t+3.1) roi -0.4±2.7
+#22 Skip if a tail opposes
+  *none against             8154 strict -0.62 (d-0.00 t-0.0) touch +0.33 (d+0.00 t+0.1) roi +0.8±1.4 ||   6288 strict -0.54 (d+0.10 t+1.5) touch +0.33 (d+0.05 t+1.1) roi +1.8±1.8
+#23 More for than against
+  *net>=1                  11637 strict -0.57 (d+0.06 t+1.4) touch +0.42 (d+0.09 t+3.1) roi +1.4±1.2 ||   8145 strict -0.56 (d+0.08 t+1.8) touch +0.38 (d+0.10 t+3.2) roi +0.9±1.5
+   net>=2                   5352 strict -0.58 (d+0.04 t+0.4) touch +0.53 (d+0.20 t+3.3) roi +1.1±1.7 ||   3482 strict -0.69 (d-0.05 t-0.5) touch +0.43 (d+0.16 t+2.2) roi +0.7±2.3
+#24 Conviction
+   2x                       7610 strict -0.64 (d-0.01 t-0.2) touch +0.34 (d+0.01 t+0.3) roi +2.2±1.3 ||   5519 strict -0.62 (d+0.01 t+0.2) touch +0.40 (d+0.13 t+2.6) roi +1.0±1.7
+  *5x                       2831 strict -0.45 (d+0.17 t+1.2) touch +0.51 (d+0.18 t+1.9) roi +1.3±2.3 ||   2120 strict -0.67 (d-0.04 t-0.4) touch +0.47 (d+0.20 t+2.4) roi +1.6±2.7
+#25 Drop the size check
+  *drop                    30348 strict -0.67 (d-0.04 t-1.1) touch +0.25 (d-0.08 t-2.7) roi +0.5±0.7 ||  21123 strict -0.75 (d-0.12 t-2.4) touch +0.11 (d-0.17 t-4.7) roi +0.9±1.1
+#26 Bet against losers
+   all                     20705 strict -0.57 (d+0.05 t+0.8) touch +0.35 (d+0.02 t+0.5) roi +0.3±1.0 ||  11689 strict -0.81 (d-0.18 t-2.2) touch +0.19 (d-0.09 t-1.5) roi +1.4±1.3
+   z<-3                    12723 strict -0.61 (d+0.01 t+0.1) touch +0.35 (d+0.02 t+0.4) roi -0.4±1.3 ||   7664 strict -0.76 (d-0.13 t-1.4) touch +0.22 (d-0.05 t-0.8) roi +1.9±1.7
+  *z<-4, $50+               1582 strict -0.48 (d+0.14 t+0.9) touch +0.62 (d+0.29 t+2.4) roi +12.4±4.8 ||   1191 strict -0.53 (d+0.10 t+0.6) touch +0.27 (d-0.00 t-0.0) roi +9.1±4.7
+#27 Skip a side fades hold
+   skip                     7272 strict -0.65 (d-0.03 t-0.4) touch +0.19 (d-0.14 t-2.4) roi +2.6±1.5 ||   6071 strict -0.59 (d+0.04 t+0.7) touch +0.23 (d-0.04 t-0.8) roi +2.1±1.7
+  *fades opposite           3010 strict -0.54 (d+0.08 t+0.6) touch +0.33 (d+0.00 t+0.0) roi +3.6±2.4 ||   1854 strict -0.72 (d-0.09 t-0.6) touch +0.23 (d-0.04 t-0.4) roi -0.3±3.3
+copycats 113
+#28 Drop copycats
+  *drop                    15486 strict -0.61 (d+0.01 t+0.5) touch +0.33 (d+0.00 t+0.4) roi +1.4±0.9 ||  10599 strict -0.64 (d-0.00 t-0.5) touch +0.28 (d+0.00 t+0.2) roi +1.5±1.2
+#29 Tail paid the ask
+  *taker>=50%              11347 strict -0.59 (d+0.04 t+0.8) touch +0.43 (d+0.11 t+3.2) roi +1.3±1.1 ||   6897 strict -0.52 (d+0.12 t+1.9) touch +0.45 (d+0.17 t+3.8) roi +1.1±1.6
+   taker>=99%              10762 strict -0.59 (d+0.04 t+0.7) touch +0.44 (d+0.12 t+3.2) roi +1.3±1.1 ||   6656 strict -0.48 (d+0.15 t+2.3) touch +0.48 (d+0.20 t+4.3) roi +1.1±1.7
+   rested                   6422 strict -0.65 (d-0.03 t-0.4) touch +0.21 (d-0.11 t-2.1) roi +1.2±1.4 ||   4620 strict -0.76 (d-0.13 t-1.9) touch +0.09 (d-0.19 t-3.3) roi +1.6±1.6
+#30 Price range
+  *20-80                   14530 strict -0.59 (d+0.03 t+1.4) touch +0.36 (d+0.03 t+2.2) roi +0.5±0.9 ||   9507 strict -0.61 (d+0.02 t+1.1) touch +0.30 (d+0.03 t+2.0) roi +1.1±1.2
+   30-70                   12155 strict -0.62 (d-0.00 t-0.0) touch +0.35 (d+0.02 t+0.9) roi +0.5±0.9 ||   8120 strict -0.65 (d-0.01 t-0.4) touch +0.28 (d+0.01 t+0.4) roi +1.0±1.3
+   40-60                    8036 strict -0.66 (d-0.04 t-0.7) touch +0.35 (d+0.02 t+0.6) roi -0.1±1.1 ||   5890 strict -0.72 (d-0.09 t-1.6) touch +0.28 (d+0.00 t+0.1) roi +2.3±1.5
+#31 Favourites / underdogs
+   fav                      9661 strict -0.74 (d-0.12 t-2.0) touch +0.26 (d-0.07 t-1.7) roi +0.9±0.9 ||   5962 strict -0.62 (d+0.01 t+0.2) touch +0.21 (d-0.07 t-1.4) roi +2.3±1.2
+  *dog                      6527 strict -0.48 (d+0.15 t+1.9) touch +0.43 (d+0.10 t+1.8) roi +1.6±1.9 ||   4855 strict -0.65 (d-0.02 t-0.2) touch +0.37 (d+0.10 t+1.7) roi +0.8±2.2
+           mean  count
+sport                 
+itf   -1.315553    390
+nfl   -1.185324    196
+cfb   -0.743427    250
+nba   -0.680174    179
+mlb   -0.679424    429
+lol   -0.664421   1038
+cs2   -0.613811   2129
+atp   -0.587331   1385
+wnba  -0.442570    196
+wta   -0.169116    612
+dota2 -0.167087    228
+val    0.052228    263
+                     mean  count
+mt                              
+child_moneyline -1.129083    371
+map_handicap    -0.840343    579
+moneyline       -0.530745   6001
+spreads         -0.773034    469
+totals          -0.927410    526
+#32 Sports by tuning result
+   above average            8442 strict -0.49 (d+0.14 t+3.0) touch +0.36 (d+0.03 t+1.0) roi +0.3±1.1 ||   2817 strict -0.37 (d+0.26 t+2.9) touch +0.37 (d+0.10 t+1.3) roi +1.3±1.7
+  *top 5                    5010 strict -0.38 (d+0.24 t+3.2) touch +0.45 (d+0.12 t+2.2) roi +1.2±1.5 ||   1659 strict -0.43 (d+0.20 t+1.5) touch +0.36 (d+0.08 t+0.7) roi +0.6±2.5
+{'atp', 'dota2', 'wnba', 'cs2', 'wta', 'val'}
+#33 No spreads
+  *x                       14780 strict -0.61 (d+0.01 t+1.1) touch +0.33 (d+0.00 t+0.5) roi +1.4±0.9 ||   8454 strict -0.59 (d+0.04 t+1.4) touch +0.28 (d+0.01 t+0.4) roi +0.9±1.2
+#34 No totals
+  *x                       14659 strict -0.60 (d+0.02 t+1.5) touch +0.34 (d+0.01 t+0.8) roi +0.7±0.9 ||   8756 strict -0.61 (d+0.02 t+0.7) touch +0.28 (d+0.00 t+0.2) roi +2.3±1.3
+['codmw', 'cs2', 'dota2', 'hbsuperliga', 'hok', 'irl1', 'lol', 'mlbb', 'nirl1', 'ow', 'powerslap', 'r6siege', 'rl', 'rlnrl', 'rlsuper', 'sc2', 'val', 'vbsuperlega', 'vbsuperliga']
+{'cs2': 7359, 'atp': 5261, 'nba': 4610, 'lol': 3042, 'itf': 2968, 'wta': 1790, 'cfb': 1601, 'mlb': 1552, 'nfl': 1336, 'dota2': 927, 'val': 709, 'nhl': 534, 'cbb': 439, 'wnba': 427, 'col': 286, 'setkameua': 267, 'ucl': 238, 'sea': 210, 'lal': 151, 'uel': 145, 'ufc': 123, 'mls': 105, 'elc': 104, 'crint': 96, 'unl': 92, 'epl': 91, 'clf': 84, 'setkamecz': 81, 'cdr': 75, 'bra': 74, 'ere': 65, 'bun': 63, 'es2': 53, 'itsb': 50, 'kbo': 44, 'tur': 37, 'bra2': 36, 'arg': 33, 'mex': 33, 'por': 32}
+#35 Esports only
+  *x                        6267 strict -0.57 (d+0.05 t+0.9) touch +0.37 (d+0.04 t+0.9) roi +1.4±1.3 ||   1584 strict -0.17 (d+0.47 t+3.5) touch +0.54 (d+0.27 t+2.6) roi +4.4±2.2
+#36 No soccer
+  *x                       15090 strict -0.60 (d+0.02 t+1.7) touch +0.34 (d+0.01 t+0.8) roi +1.1±0.9 ||   9132 strict -0.60 (d+0.03 t+1.8) touch +0.29 (d+0.02 t+1.5) roi +1.3±1.2
+#37 No college
+  *x                       15286 strict -0.62 (d+0.00 t+0.9) touch +0.33 (d+0.00 t+0.6) roi +1.3±0.9 ||   9496 strict -0.63 (d+0.01 t+0.5) touch +0.28 (d+0.00 t+0.3) roi +1.3±1.2
+#38 Late only
+   1                        2181 strict -0.61 (d+0.01 t+0.1) touch +0.30 (d-0.03 t-0.3) roi -3.2±2.7 ||   1670 strict -0.68 (d-0.04 t-0.4) touch +0.21 (d-0.06 t-0.9) roi +2.5±3.6
+   2                        3787 strict -0.61 (d+0.01 t+0.1) touch +0.35 (d+0.02 t+0.3) roi -1.5±2.1 ||   2561 strict -0.75 (d-0.11 t-1.1) touch +0.20 (d-0.07 t-1.1) roi +0.5±2.8
+   6                        7899 strict -0.73 (d-0.11 t-1.6) touch +0.28 (d-0.05 t-1.2) roi +0.7±1.4 ||   4771 strict -0.76 (d-0.13 t-1.5) touch +0.23 (d-0.05 t-0.8) roi -0.8±1.9
+  *12                      11860 strict -0.60 (d+0.02 t+0.4) touch +0.34 (d+0.01 t+0.4) roi +0.7±1.0 ||   7387 strict -0.75 (d-0.11 t-1.9) touch +0.26 (d-0.01 t-0.3) roi +0.6±1.4
+#39 Early only
+  *6                        9676 strict -0.56 (d+0.06 t+1.5) touch +0.39 (d+0.06 t+1.9) roi +1.3±1.1 ||   6734 strict -0.57 (d+0.07 t+2.0) touch +0.34 (d+0.06 t+2.0) roi +4.0±1.4
+   12                       5412 strict -0.63 (d-0.01 t-0.1) touch +0.36 (d+0.03 t+0.5) roi +2.0±1.5 ||   4086 strict -0.51 (d+0.12 t+1.6) touch +0.36 (d+0.09 t+1.3) roi +3.8±1.9
+   24                       2376 strict -0.42 (d+0.20 t+1.5) touch +0.50 (d+0.17 t+1.5) roi +3.1±2.2 ||   1002 strict -0.65 (d-0.02 t-0.1) touch +0.18 (d-0.10 t-0.5) roi -0.2±3.5
+#40 Main moneylines only
+  *x                       11516 strict -0.53 (d+0.09 t+2.9) touch +0.38 (d+0.05 t+2.0) roi +1.3±1.0 ||   6209 strict -0.56 (d+0.07 t+1.4) touch +0.30 (d+0.03 t+0.8) roi +1.8±1.4
+== t03_price_timing
+#41 Reaction time (min)
+   1                       17701 strict -0.56 (d+0.07 t+1.6) touch +0.36 (d+0.03 t+1.0) roi +1.2±0.8 ||  11851 strict -0.61 (d+0.03 t+0.6) touch +0.32 (d+0.05 t+1.4) roi +0.5±1.1
+   5                       17269 strict -0.58 (d+0.04 t+1.0) touch +0.35 (d+0.02 t+0.7) roi +1.0±0.8 ||  11532 strict -0.59 (d+0.04 t+1.0) touch +0.31 (d+0.04 t+1.4) roi +0.9±1.1
+  *15                      16625 strict -0.56 (d+0.06 t+2.1) touch +0.35 (d+0.02 t+1.2) roi +0.9±0.9 ||  11025 strict -0.61 (d+0.03 t+1.0) touch +0.30 (d+0.02 t+1.2) roi +0.7±1.1
+   60                      14316 strict -0.66 (d-0.04 t-1.3) touch +0.29 (d-0.04 t-1.5) roi +1.7±0.9 ||   9418 strict -0.63 (d+0.01 t+0.2) touch +0.26 (d-0.02 t-0.6) roi +2.4±1.3
+   180                     10764 strict -0.64 (d-0.02 t-0.3) touch +0.32 (d-0.01 t-0.1) roi +1.9±1.0 ||   7196 strict -0.69 (d-0.06 t-1.1) touch +0.24 (d-0.04 t-0.9) roi +2.4±1.5
+     tune fill touch 0.752 thru 0.497
+     check fill touch 0.685 thru 0.465
+    1min tune fill touch 0.747 thru 0.514
+    1min check fill touch 0.688 thru 0.478
+#42 Take the ask
+   ask 30m                 16000 strict -1.20 (d-0.58 t-14.9) touch -1.20 (d-1.53 t-67.7) roi -1.8±0.7 ||  10637 strict -1.25 (d-0.62 t-12.2) touch -1.25 (d-1.52 t-51.1) roi -0.9±0.9
+  *ask 1m                  17701 strict -1.13 (d-0.51 t-10.8) touch -1.13 (d-1.46 t-44.7) roi -1.6±0.6 ||  11851 strict -1.19 (d-0.55 t-9.6) touch -1.19 (d-1.46 t-36.7) roi -1.6±0.8
+#43 Bid plus a tick
+  *+1                      16000 strict -0.66 (d-0.04 t-2.7) touch +0.22 (d-0.11 t-10.9) roi +0.8±0.8 ||  10637 strict -0.70 (d-0.07 t-3.3) touch +0.13 (d-0.15 t-10.9) roi +1.7±1.1
+#44 Bid less ticks
+   1                       16000 strict -0.49 (d+0.13 t+3.9) touch +0.34 (d+0.01 t+0.3) roi +1.3±1.2 ||  10637 strict -0.50 (d+0.13 t+3.2) touch +0.32 (d+0.05 t+1.4) roi +3.0±1.5
+   2                       16000 strict -0.32 (d+0.31 t+4.9) touch +0.47 (d+0.14 t+2.8) roi -0.2±1.5 ||  10637 strict -0.30 (d+0.33 t+4.6) touch +0.46 (d+0.19 t+3.1) roi +3.6±1.9
+  *3                       16000 strict -0.10 (d+0.53 t+5.6) touch +0.65 (d+0.32 t+4.1) roi -0.6±1.8 ||  10637 strict +0.02 (d+0.65 t+6.2) touch +0.64 (d+0.36 t+4.0) roi +4.2±2.4
+#45 At bettor entry
+   entry                   16000 strict -0.63 (d-0.01 t-0.4) touch +0.28 (d-0.05 t-4.8) roi +0.9±0.9 ||  10637 strict -0.64 (d-0.00 t-0.2) touch +0.25 (d-0.03 t-2.1) roi +1.9±1.1
+  *fair-1c                 16000 strict -0.63 (d-0.00 t-0.3) touch +0.30 (d-0.03 t-2.0) roi +0.7±0.9 ||  10637 strict -0.60 (d+0.03 t+1.4) touch +0.30 (d+0.03 t+1.5) roi +2.5±1.2
+#46 Cancel after hours
+  *1                       16000 strict -0.60 (d+0.02 t+0.2) touch +0.37 (d+0.04 t+1.2) roi +0.7±1.2 ||  10637 strict -0.49 (d+0.15 t+1.4) touch +0.42 (d+0.15 t+3.1) roi +2.4±1.7
+   3                       16000 strict -0.68 (d-0.06 t-1.0) touch +0.34 (d+0.01 t+0.3) roi +1.3±1.0 ||  10637 strict -0.56 (d+0.08 t+1.1) touch +0.36 (d+0.09 t+2.6) roi +1.7±1.4
+   6                       16000 strict -0.66 (d-0.04 t-1.0) touch +0.33 (d+0.01 t+0.3) roi +1.6±0.9 ||  10637 strict -0.59 (d+0.04 t+0.9) touch +0.33 (d+0.06 t+2.3) roi +1.2±1.3
+   12                      16000 strict -0.63 (d-0.01 t-0.3) touch +0.33 (d+0.00 t+0.3) roi +1.2±0.9 ||  10637 strict -0.61 (d+0.03 t+0.9) touch +0.31 (d+0.03 t+1.8) roi +1.3±1.2
+#47 Cancel before start (min)
+   15                      16000 strict -0.67 (d-0.05 t-3.0) touch +0.33 (d+0.00 t+0.7) roi +1.3±0.9 ||  10637 strict -0.64 (d-0.01 t-0.6) touch +0.29 (d+0.02 t+2.2) roi +1.8±1.2
+   30                      16000 strict -0.66 (d-0.04 t-1.8) touch +0.35 (d+0.02 t+2.1) roi +1.6±0.9 ||  10637 strict -0.62 (d+0.01 t+0.6) touch +0.31 (d+0.04 t+3.1) roi +1.9±1.3
+   60                      16000 strict -0.65 (d-0.03 t-0.9) touch +0.37 (d+0.04 t+2.6) roi +1.6±1.0 ||  10637 strict -0.59 (d+0.05 t+1.5) touch +0.34 (d+0.06 t+3.3) roi +1.7±1.3
+  *120                     16000 strict -0.62 (d-0.00 t-0.1) touch +0.36 (d+0.03 t+1.4) roi +2.3±1.0 ||  10637 strict -0.53 (d+0.11 t+2.3) touch +0.39 (d+0.12 t+4.3) roi +2.4±1.4
+#48 Drop allowed
+   0                        4629 strict -0.63 (d-0.01 t-0.1) touch +0.25 (d-0.08 t-1.2) roi +2.1±1.7 ||   2899 strict -0.68 (d-0.05 t-0.5) touch +0.20 (d-0.07 t-1.0) roi +0.7±2.2
+   1                        7128 strict -0.64 (d-0.01 t-0.2) touch +0.23 (d-0.10 t-2.3) roi +2.3±1.4 ||   4821 strict -0.75 (d-0.12 t-1.8) touch +0.13 (d-0.15 t-2.8) roi +0.6±1.7
+   3                       13768 strict -0.67 (d-0.05 t-1.7) touch +0.30 (d-0.03 t-1.4) roi +0.4±0.9 ||   9108 strict -0.65 (d-0.02 t-0.8) touch +0.27 (d-0.01 t-0.3) roi +1.7±1.2
+  *10                      17148 strict -0.58 (d+0.04 t+2.1) touch +0.35 (d+0.02 t+1.6) roi +1.2±0.9 ||  11855 strict -0.61 (d+0.02 t+1.0) touch +0.30 (d+0.03 t+1.5) roi +0.9±1.2
+#49 No drop at all
+  *bid>=entry               6609 strict -0.63 (d-0.01 t-0.2) touch +0.23 (d-0.10 t-2.2) roi +2.5±1.4 ||   4456 strict -0.78 (d-0.15 t-2.1) touch +0.11 (d-0.17 t-2.9) roi +1.0±1.8
+#50 Skip ran-up prices
+   <= entry                15081 strict -0.61 (d+0.02 t+0.9) touch +0.35 (d+0.02 t+1.8) roi +0.5±0.9 ||  10203 strict -0.63 (d+0.01 t+0.3) touch +0.30 (d+0.02 t+1.9) roi +1.8±1.2
+  *<= entry-1c             10143 strict -0.53 (d+0.09 t+1.7) touch +0.51 (d+0.18 t+4.7) roi -0.0±1.1 ||   6521 strict -0.52 (d+0.11 t+1.8) touch +0.48 (d+0.21 t+4.6) roi +2.6±1.6
+#51 Skip wide spreads
+  *1                       11056 strict -0.62 (d+0.01 t+0.1) touch +0.40 (d+0.07 t+2.3) roi +1.2±1.0 ||   6547 strict -0.71 (d-0.07 t-1.4) touch +0.32 (d+0.04 t+1.1) roi +1.6±1.4
+   2                       15876 strict -0.64 (d-0.01 t-1.8) touch +0.32 (d-0.01 t-1.4) roi +1.1±0.9 ||  10552 strict -0.64 (d-0.00 t-0.4) touch +0.27 (d-0.01 t-1.3) roi +1.6±1.2
+   3                       15950 strict -0.63 (d-0.01 t-1.2) touch +0.32 (d-0.01 t-1.2) roi +1.1±0.9 ||  10607 strict -0.64 (d-0.00 t-0.6) touch +0.27 (d-0.01 t-1.6) roi +1.5±1.2
+#52 Wide spreads only
+   >1c                      6119 strict -0.63 (d-0.01 t-0.1) touch +0.20 (d-0.13 t-1.6) roi +1.2±1.6 ||   4797 strict -0.56 (d+0.08 t+0.9) touch +0.23 (d-0.04 t-0.6) roi +2.2±1.9
+  *>2c                       211 strict +0.69 (d+1.31 t+1.9) touch +1.27 (d+0.94 t+1.6) roi -1.7±7.7 ||    115 strict -0.37 (d+0.27 t+0.4) touch +1.00 (d+0.73 t+1.1) roi +0.4±9.9
+#53 Volume needed
+   1000.0                   9856 strict -0.56 (d+0.06 t+1.3) touch +0.47 (d+0.14 t+4.4) roi +0.9±1.1 ||   5406 strict -0.63 (d+0.01 t+0.1) touch +0.43 (d+0.16 t+3.5) roi +2.6±1.5
+  *10000.0                  4625 strict -0.42 (d+0.20 t+2.6) touch +0.57 (d+0.25 t+4.9) roi +1.8±1.5 ||   2568 strict -0.70 (d-0.07 t-0.8) touch +0.45 (d+0.17 t+2.9) roi +3.0±2.0
+   50000.0                  1423 strict -0.32 (d+0.30 t+2.1) touch +0.66 (d+0.33 t+4.1) roi +5.0±2.8 ||    780 strict -0.69 (d-0.06 t-0.4) touch +0.51 (d+0.24 t+2.8) roi +3.6±3.6
+#54 Leave out busiest
+   10000.0                 12513 strict -0.69 (d-0.07 t-3.1) touch +0.22 (d-0.11 t-5.3) roi +0.9±1.0 ||   8657 strict -0.63 (d+0.01 t+0.2) touch +0.23 (d-0.04 t-1.9) roi +2.1±1.4
+  *100000.0                15658 strict -0.62 (d-0.00 t-0.7) touch +0.32 (d-0.01 t-1.7) roi +1.1±0.9 ||  10458 strict -0.64 (d-0.00 t-0.9) touch +0.27 (d-0.01 t-1.6) roi +1.5±1.2
+   1000000.0               15990 strict -0.62 (d-0.00 t-1.0) touch +0.33 (d-0.00 t-1.2) roi +1.1±0.9 ||  10637 strict -0.63 (d+0.00 t+0.0) touch +0.27 (d+0.00 t+0.0) roi +1.5±1.2
+#55 Take ask in low-fee markets
+  *free                      798 strict -0.25 (d+0.38 t+3.7) touch -0.25 (d-0.57 t-6.1) roi -0.7±3.6 ||     21 strict -0.16 (d+nan t+nan) touch -0.16 (d+nan t+nan) roi -16.8±14.7
+   <=3%                     1523 strict -0.55 (d+0.07 t+0.8) touch -0.55 (d-0.88 t-11.2) roi -2.7±2.7 ||    269 strict -0.85 (d-0.22 t-1.4) touch -0.85 (d-1.12 t-7.5) roi -6.4±6.6
+#56 Rest then take
+   5                       16000 strict -1.23 (d-0.61 t-20.4) touch -1.23 (d-1.56 t-68.6) roi -1.8±0.7 ||  10637 strict -1.26 (d-0.62 t-16.7) touch -1.26 (d-1.53 t-52.0) roi -0.8±0.9
+  *60                      16000 strict -1.27 (d-0.65 t-20.1) touch -1.27 (d-1.60 t-76.3) roi -1.9±0.7 ||  10637 strict -1.28 (d-0.65 t-16.2) touch -1.28 (d-1.56 t-54.0) roi -0.9±0.9
+#57 Cancel when bid falls 2c
+  *(a fall through us fills us first)  16000 strict -0.62 (d+0.00 t+0.0) touch +0.33 (d+0.00 t+0.0) roi +1.1±0.9 ||  10637 strict -0.63 (d+0.00 t+0.0) touch +0.27 (d+0.00 t+0.0) roi +1.5±1.2
+#58 Fresh quote only
+  *10                       7641 strict -0.51 (d+0.11 t+1.9) touch +0.47 (d+0.14 t+3.7) roi +1.3±1.2 ||   3956 strict -0.62 (d+0.02 t+0.2) touch +0.41 (d+0.14 t+2.7) roi +2.5±1.7
+   60                      16000 strict -0.62 (d+0.00 t+0.0) touch +0.33 (d+0.00 t+0.0) roi +1.1±0.9 ||  10637 strict -0.63 (d+0.00 t+0.0) touch +0.27 (d+0.00 t+0.0) roi +1.5±1.2
+   360                     16000 strict -0.62 (d+0.00 t+0.0) touch +0.33 (d+0.00 t+0.0) roi +1.1±0.9 ||  10637 strict -0.63 (d+0.00 t+0.0) touch +0.27 (d+0.00 t+0.0) roi +1.5±1.2
+#59 touch vs strict on the base rule: see touch/strict columns
+#60 Last trade a buy
+  *buy                     10570 strict -0.56 (d+0.06 t+1.2) touch +0.47 (d+0.14 t+4.0) roi +0.0±1.1 ||   6448 strict -0.51 (d+0.12 t+1.8) touch +0.45 (d+0.17 t+3.6) roi +1.5±1.6
+   sell                     7200 strict -0.65 (d-0.02 t-0.4) touch +0.24 (d-0.09 t-2.1) roi +2.8±1.3 ||   5163 strict -0.78 (d-0.14 t-2.5) touch +0.14 (d-0.13 t-2.9) roi +2.8±1.7
+== s08_learned_data
+89459
+89459 26637 1.1468920707702637
+== t04_edge_stake
+#61 Minimum edge %
+   1                       14102 strict -0.59 (d+0.03 t+1.4) touch +0.39 (d+0.06 t+3.9) roi +0.7±0.9 ||   8647 strict -0.57 (d+0.06 t+1.7) touch +0.37 (d+0.10 t+3.9) roi +2.5±1.3
+  *2                       11741 strict -0.57 (d+0.06 t+1.6) touch +0.43 (d+0.10 t+3.9) roi +0.9±1.1 ||   7005 strict -0.50 (d+0.13 t+2.5) touch +0.46 (d+0.18 t+4.7) roi +3.2±1.5
+   3                        8274 strict -0.57 (d+0.05 t+0.9) touch +0.42 (d+0.09 t+1.9) roi +1.4±1.4 ||   4897 strict -0.45 (d+0.18 t+2.3) touch +0.49 (d+0.22 t+3.5) roi +1.1±1.9
+   5                        3050 strict -0.42 (d+0.20 t+1.5) touch +0.57 (d+0.24 t+2.3) roi +0.7±2.5 ||   1570 strict -0.01 (d+0.62 t+3.6) touch +0.81 (d+0.54 t+3.9) roi +2.4±4.0
+#62 Maximum edge %
+   3                        9661 strict -0.62 (d+0.01 t+0.1) touch +0.32 (d-0.01 t-0.2) roi +1.2±1.0 ||   6812 strict -0.78 (d-0.14 t-2.9) touch +0.19 (d-0.09 t-2.3) roi +2.2±1.4
+   5                       14024 strict -0.67 (d-0.05 t-1.7) touch +0.29 (d-0.04 t-1.9) roi +0.9±0.9 ||   9564 strict -0.72 (d-0.09 t-3.7) touch +0.23 (d-0.05 t-2.7) roi +1.2±1.2
+  *10                      15846 strict -0.61 (d+0.02 t+1.3) touch +0.34 (d+0.01 t+1.5) roi +1.3±0.9 ||  10603 strict -0.65 (d-0.01 t-2.0) touch +0.27 (d-0.00 t-1.2) roi +1.6±1.2
+#63 Fair from midpoint
+   mid x (1+lag clv)       18037 strict -0.72 (d-0.10 t-3.5) touch +0.21 (d-0.12 t-5.9) roi +1.2±0.8 ||  12283 strict -0.73 (d-0.10 t-3.2) touch +0.16 (d-0.12 t-5.1) roi +0.9±1.1
+   edge>2%                 12790 strict -0.67 (d-0.05 t-1.1) touch +0.24 (d-0.09 t-2.7) roi +1.2±1.1 ||   8311 strict -0.60 (d+0.03 t+0.7) touch +0.27 (d-0.01 t-0.1) roi +1.0±1.5
+  *edge>3%                  7100 strict -0.53 (d+0.09 t+1.2) touch +0.34 (d+0.01 t+0.2) roi +1.8±1.6 ||   4063 strict -0.49 (d+0.14 t+1.5) touch +0.32 (d+0.04 t+0.6) roi +1.1±2.3
+close-mid ~ entry gap, shrunk lag clv: [0.405 0.186]
+#64 Fitted blend
+   0                       16517 strict -0.62 (d-0.00 t-0.1) touch +0.32 (d-0.01 t-0.9) roi +1.2±0.8 ||  11124 strict -0.65 (d-0.02 t-0.9) touch +0.25 (d-0.03 t-1.8) roi +1.5±1.1
+  *1                       12816 strict -0.54 (d+0.08 t+2.8) touch +0.42 (d+0.09 t+3.9) roi +0.7±1.1 ||   8485 strict -0.55 (d+0.09 t+2.5) touch +0.38 (d+0.10 t+3.8) roi +3.0±1.4
+   2                        5833 strict -0.40 (d+0.22 t+2.7) touch +0.51 (d+0.18 t+2.8) roi +2.4±2.0 ||   3598 strict -0.31 (d+0.32 t+3.0) touch +0.56 (d+0.29 t+3.4) roi +3.0±2.7
+   3                        1588 strict -0.20 (d+0.42 t+2.2) touch +0.66 (d+0.33 t+2.1) roi +0.9±4.6 ||   1183 strict -0.21 (d+0.43 t+1.9) touch +0.67 (d+0.40 t+2.2) roi -1.2±5.7
+#65 Confidence minimum
+   50                      16000 strict -0.62 (d+0.00 t+0.0) touch +0.33 (d+0.00 t+0.0) roi +1.1±0.9 ||  10637 strict -0.63 (d+0.00 t+0.0) touch +0.27 (d+0.00 t+0.0) roi +1.5±1.2
+  *60                       8179 strict -0.34 (d+0.28 t+4.3) touch +0.59 (d+0.27 t+5.8) roi +1.9±1.4 ||   5456 strict -0.54 (d+0.10 t+1.3) touch +0.46 (d+0.19 t+3.3) roi +3.4±1.9
+   65                       3598 strict -0.34 (d+0.29 t+2.4) touch +0.58 (d+0.26 t+3.2) roi +3.2±2.2 ||   2896 strict -0.46 (d+0.17 t+1.5) touch +0.45 (d+0.18 t+2.1) roi +0.1±2.7
+   70                       1326 strict -0.18 (d+0.44 t+2.2) touch +0.67 (d+0.34 t+3.0) roi +3.8±3.6 ||   1184 strict -0.31 (d+0.32 t+1.6) touch +0.50 (d+0.23 t+1.6) roi -4.6±4.5
+66 full Kelly (now)
+     tune touch {'n': 8882, 'staked': 2771982, 'clv_w': np.float64(0.29), 'clvp': np.float64(0.63), 'roi': np.float64(0.51), 'pnl': 14056, 'dd': 17686, 'sharpe_wk': np.float64(1.29), 'expected': 17376}
+     tune thru {'n': 5959, 'staked': 1915259, 'clv_w': np.float64(-0.64), 'clvp': np.float64(-1.12), 'roi': np.float64(-1.53), 'pnl': -29341, 'dd': 39607, 'sharpe_wk': np.float64(-2.68), 'expected': -21483}
+     check touch {'n': 4372, 'staked': 1285438, 'clv_w': np.float64(0.38), 'clvp': np.float64(0.73), 'roi': np.float64(2.23), 'pnl': 28672, 'dd': 10127, 'sharpe_wk': np.float64(4.17), 'expected': 9390}
+     check thru {'n': 2999, 'staked': 894348, 'clv_w': np.float64(-0.49), 'clvp': np.float64(-0.8), 'roi': np.float64(2.32), 'pnl': 20757, 'dd': 7753, 'sharpe_wk': np.float64(3.21), 'expected': -7146}
+66 half
+     tune touch {'n': 9131, 'staked': 1964974, 'clv_w': np.float64(0.28), 'clvp': np.float64(0.59), 'roi': np.float64(0.04), 'pnl': 868, 'dd': 19957, 'sharpe_wk': np.float64(0.11), 'expected': 11539}
+     check touch {'n': 4386, 'staked': 909477, 'clv_w': np.float64(0.44), 'clvp': np.float64(0.81), 'roi': np.float64(2.83), 'pnl': 25705, 'dd': 4456, 'sharpe_wk': np.float64(7.1), 'expected': 7362}
+66 quarter
+     tune touch {'n': 7855, 'staked': 1115491, 'clv_w': np.float64(0.27), 'clvp': np.float64(0.51), 'roi': np.float64(0.45), 'pnl': 4981, 'dd': 8380, 'sharpe_wk': np.float64(1.02), 'expected': 5685}
+     check touch {'n': 3945, 'staked': 535220, 'clv_w': np.float64(0.47), 'clvp': np.float64(0.8), 'roi': np.float64(3.31), 'pnl': 17717, 'dd': 2419, 'sharpe_wk': np.float64(7.98), 'expected': 4298}
+67 flat $100
+     tune touch {'n': 11818, 'staked': 1181800, 'clv_w': np.float64(0.34), 'clvp': np.float64(0.93), 'roi': np.float64(0.93), 'pnl': 10986, 'dd': 7897, 'sharpe_wk': np.float64(2.27), 'expected': 11005}
+     check touch {'n': 6272, 'staked': 627200, 'clv_w': np.float64(0.3), 'clvp': np.float64(0.68), 'roi': np.float64(2.59), 'pnl': 16260, 'dd': 3925, 'sharpe_wk': np.float64(7.29), 'expected': 4245}
+68 cap $100
+     tune touch {'n': 7177, 'staked': 702337, 'clv_w': np.float64(0.29), 'clvp': np.float64(0.75), 'roi': np.float64(1.06), 'pnl': 7414, 'dd': 4797, 'sharpe_wk': np.float64(2.37), 'expected': 5254}
+     check touch {'n': 3575, 'staked': 346219, 'clv_w': np.float64(0.3), 'clvp': np.float64(0.66), 'roi': np.float64(1.51), 'pnl': 5211, 'dd': 3432, 'sharpe_wk': np.float64(2.58), 'expected': 2282}
+68 cap $300
+     tune touch {'n': 8031, 'staked': 1895385, 'clv_w': np.float64(0.3), 'clvp': np.float64(0.68), 'roi': np.float64(0.98), 'pnl': 18511, 'dd': 11260, 'sharpe_wk': np.float64(2.32), 'expected': 12905}
+     check touch {'n': 3950, 'staked': 895628, 'clv_w': np.float64(0.37), 'clvp': np.float64(0.75), 'roi': np.float64(1.94), 'pnl': 17407, 'dd': 9180, 'sharpe_wk': np.float64(3.28), 'expected': 6706}
+69 bettor $500/day
+     tune touch {'n': 5128, 'staked': 1369789, 'clv_w': np.float64(0.44), 'clvp': np.float64(0.95), 'roi': np.float64(1.01), 'pnl': 13785, 'dd': 26424, 'sharpe_wk': np.float64(1.3), 'expected': 13052}
+     check touch {'n': 2222, 'staked': 569377, 'clv_w': np.float64(0.67), 'clvp': np.float64(1.23), 'roi': np.float64(2.08), 'pnl': 11849, 'dd': 9577, 'sharpe_wk': np.float64(2.03), 'expected': 6979}
+69 bettor $1000/day
+     tune touch {'n': 6712, 'staked': 1917423, 'clv_w': np.float64(0.4), 'clvp': np.float64(0.83), 'roi': np.float64(0.45), 'pnl': 8669, 'dd': 30231, 'sharpe_wk': np.float64(0.64), 'expected': 15983}
+     check touch {'n': 2900, 'staked': 790466, 'clv_w': np.float64(0.59), 'clvp': np.float64(1.08), 'roi': np.float64(1.88), 'pnl': 14891, 'dd': 12334, 'sharpe_wk': np.float64(2.23), 'expected': 8562}
+70 day $2000
+     tune touch {'n': 497, 'staked': 150467, 'clv_w': np.float64(0.6), 'clvp': np.float64(1.06), 'roi': np.float64(-7.04), 'pnl': -10598, 'dd': 13505, 'sharpe_wk': np.float64(-2.81), 'expected': 1596}
+     check touch {'n': 287, 'staked': 84565, 'clv_w': np.float64(0.56), 'clvp': np.float64(0.98), 'roi': np.float64(5.13), 'pnl': 4335, 'dd': 5385, 'sharpe_wk': np.float64(1.54), 'expected': 827}
+71 skip 80c+
+     tune touch {'n': 8276, 'staked': 2462585, 'clv_w': np.float64(0.34), 'clvp': np.float64(0.73), 'roi': np.float64(0.21), 'pnl': 5270, 'dd': 20181, 'sharpe_wk': np.float64(0.46), 'expected': 17890}
+     check touch {'n': 3861, 'staked': 1052900, 'clv_w': np.float64(0.46), 'clvp': np.float64(0.88), 'roi': np.float64(2.13), 'pnl': 22416, 'dd': 11981, 'sharpe_wk': np.float64(3.68), 'expected': 9300}
+72 to-lose flat
+     tune touch {'n': 10609, 'staked': 2483544, 'clv_w': np.float64(0.28), 'clvp': np.float64(0.64), 'roi': np.float64(0.74), 'pnl': 18348, 'dd': 10271, 'sharpe_wk': np.float64(2.91), 'expected': 15982}
+     check touch {'n': 5365, 'staked': 1316268, 'clv_w': np.float64(0.22), 'clvp': np.float64(0.47), 'roi': np.float64(2.06), 'pnl': 27065, 'dd': 7403, 'sharpe_wk': np.float64(5.44), 'expected': 6220}
+#81                       n  close    won  gap_pts     se
+p     b                                              
+check (0.0, 0.1]    603  0.063  0.051   -1.154  0.899
+      (0.1, 0.2]   1054  0.154  0.146   -0.778  1.088
+      (0.2, 0.3]   2018  0.254  0.261    0.711  0.978
+      (0.3, 0.4]   2351  0.354  0.350   -0.437  0.984
+      (0.4, 0.5]   5993  0.458  0.466    0.800  0.644
+      (0.5, 0.6]   5240  0.542  0.535   -0.621  0.689
+      (0.6, 0.7]   1754  0.644  0.647    0.342  1.141
+      (0.7, 0.8]    973  0.746  0.744   -0.161  1.399
+      (0.8, 0.9]    574  0.841  0.859    1.757  1.453
+      (0.9, 1.0]    232  0.935  0.935   -0.009  1.615
+tune  (0.0, 0.1]   1392  0.064  0.045   -1.918  0.557
+      (0.1, 0.2]   3591  0.156  0.158    0.143  0.608
+      (0.2, 0.3]   7293  0.255  0.243   -1.158  0.502
+      (0.3, 0.4]   9488  0.353  0.353   -0.022  0.491
+      (0.4, 0.5]  14242  0.454  0.448   -0.534  0.417
+      (0.5, 0.6]  11745  0.545  0.538   -0.684  0.460
+      (0.6, 0.7]   6188  0.645  0.643   -0.199  0.609
+      (0.7, 0.8]   3603  0.745  0.756    1.098  0.715
+      (0.8, 0.9]   2123  0.844  0.864    2.030  0.743
+      (0.9, 1.0]    805  0.935  0.942    0.633  0.826
+== t05_learned
+model period base
+{'tune': (9651, np.float64(-0.619), np.float64(0.305)), 'check': (10637, np.float64(-0.631), np.float64(0.217))}
+73 ridge rank corr on strict fills: tune 0.081 check 0.069
+74 trees rank corr on strict fills: tune 0.098 check 0.081
+76 clv|fill trees rank corr on strict fills: tune 0.117 check 0.102
+76 clv|fill ridge rank corr on strict fills: tune 0.108 check 0.104
+77 +momentum rank corr on strict fills: tune 0.124 check 0.116
+78 +flow rank corr on strict fills: tune 0.126 check 0.118
+79 +bettor paid rank corr on strict fills: tune 0.125 check 0.120
+80 +consensus rank corr on strict fills: tune 0.127 check 0.116
+82 +all flow rank corr on strict fills: tune 0.130 check 0.128
+82 ridge all rank corr on strict fills: tune 0.116 check 0.122
+82 touch-fit rank corr on strict fills: tune 0.129 check 0.130
+#73 73 ridge
+  *top 20%                  6948 strict -0.32 (d+0.30 t+2.5) touch +0.49 (d+0.19 t+2.0) roi -0.8±1.9 ||   6872 strict -0.42 (d+0.21 t+1.6) touch +0.39 (d+0.18 t+1.6) roi +0.5±2.1
+#74 74 trees
+  *top 20%                  6948 strict -0.26 (d+0.36 t+2.9) touch +0.54 (d+0.24 t+2.4) roi -0.7±2.0 ||   8203 strict -0.35 (d+0.28 t+2.2) touch +0.43 (d+0.21 t+2.0) roi +0.1±2.0
+#75 fill x CLV, top 20%
+  *20%                      6948 strict -0.13 (d+0.49 t+4.2) touch +0.60 (d+0.29 t+3.4) roi -1.4±2.7 ||   7353 strict -0.15 (d+0.48 t+3.6) touch +0.56 (d+0.34 t+3.6) roi +2.9±3.0
+#76 76 clv|fill trees
+  *top 20%                  6948 strict -0.29 (d+0.33 t+3.1) touch +0.50 (d+0.20 t+2.4) roi -0.3±2.5 ||   5730 strict -0.14 (d+0.49 t+3.9) touch +0.58 (d+0.36 t+3.7) roi +1.8±2.9
+#76 76 clv|fill ridge
+  *top 20%                  6948 strict -0.31 (d+0.31 t+2.9) touch +0.56 (d+0.25 t+3.1) roi -0.6±1.9 ||   5623 strict -0.17 (d+0.46 t+3.9) touch +0.60 (d+0.39 t+4.3) roi -0.4±2.0
+#77 77 +momentum
+  *top 20%                  6949 strict -0.24 (d+0.38 t+3.6) touch +0.53 (d+0.23 t+2.8) roi -0.8±2.4 ||   5164 strict -0.13 (d+0.50 t+3.7) touch +0.64 (d+0.42 t+4.1) roi +3.7±3.1
+#78 78 +flow
+  *top 20%                  6948 strict -0.22 (d+0.40 t+3.7) touch +0.53 (d+0.23 t+2.7) roi +0.3±2.4 ||   5095 strict -0.07 (d+0.56 t+4.3) touch +0.65 (d+0.43 t+4.3) roi +2.2±3.1
+#79 79 +bettor paid
+  *top 20%                  6948 strict -0.17 (d+0.45 t+4.1) touch +0.59 (d+0.29 t+3.4) roi +0.1±2.4 ||   5175 strict -0.04 (d+0.59 t+4.6) touch +0.69 (d+0.48 t+4.8) roi +3.2±3.1
+#80 80 +consensus
+  *top 20%                  6948 strict -0.28 (d+0.34 t+3.1) touch +0.49 (d+0.18 t+2.2) roi -0.9±2.4 ||   4925 strict -0.02 (d+0.61 t+4.5) touch +0.72 (d+0.50 t+4.9) roi +2.6±3.2
+#82 82 +all flow
+  *top 20%                  6948 strict -0.19 (d+0.43 t+4.1) touch +0.58 (d+0.27 t+3.3) roi -0.9±2.4 ||   5162 strict -0.05 (d+0.59 t+4.5) touch +0.72 (d+0.50 t+5.0) roi +3.3±2.8
+#82 82 ridge all
+  *top 20%                  6948 strict -0.20 (d+0.42 t+3.8) touch +0.62 (d+0.31 t+3.9) roi -0.5±1.9 ||   5182 strict -0.18 (d+0.45 t+3.6) touch +0.71 (d+0.49 t+5.3) roi -0.0±2.2
+#82 82 touch-fit
+  *top 20%                  6948 strict -0.24 (d+0.38 t+3.7) touch +0.69 (d+0.38 t+5.1) roi +0.4±2.2 ||   5685 strict -0.11 (d+0.52 t+4.5) touch +0.77 (d+0.55 t+6.4) roi +1.7±2.2
+#84 Top shares of best model
+   2%                        695 strict +0.03 (d+0.64 t+1.9) touch +0.65 (d+0.35 t+1.3) roi -9.5±6.6 ||    401 strict +1.36 (d+1.99 t+3.5) touch +1.98 (d+1.76 t+3.6) roi -6.9±7.8
+   5%                       1737 strict +0.27 (d+0.89 t+4.4) touch +0.87 (d+0.57 t+3.5) roi -3.4±5.8 ||    977 strict +0.75 (d+1.38 t+3.6) touch +1.44 (d+1.23 t+4.0) roi -2.2±6.3
+  *10%                      3474 strict +0.03 (d+0.65 t+4.4) touch +0.74 (d+0.44 t+3.8) roi -1.1±3.7 ||   2232 strict +0.08 (d+0.71 t+3.3) touch +0.90 (d+0.68 t+4.1) roi +4.7±4.8
+   20%                      6948 strict -0.19 (d+0.43 t+4.1) touch +0.58 (d+0.27 t+3.3) roi -0.9±2.4 ||   5162 strict -0.05 (d+0.59 t+4.5) touch +0.72 (d+0.50 t+5.0) roi +3.3±2.8
+   30%                     10421 strict -0.35 (d+0.27 t+3.0) touch +0.48 (d+0.18 t+2.7) roi -1.0±1.8 ||   8206 strict -0.13 (d+0.50 t+5.1) touch +0.63 (d+0.41 t+5.4) roi +1.9±2.1
+#84.5 same, ridge
+   2%                        695 strict +0.91 (d+1.52 t+3.0) touch +1.49 (d+1.18 t+3.0) roi +9.4±8.9 ||    344 strict +0.56 (d+1.20 t+1.1) touch +1.60 (d+1.38 t+1.8) roi -1.8±9.0
+   5%                       1737 strict +0.38 (d+1.00 t+3.8) touch +1.08 (d+0.78 t+3.9) roi +3.2±4.7 ||    940 strict +0.53 (d+1.16 t+2.6) touch +1.30 (d+1.08 t+3.3) roi -12.2±4.9
+  *10%                      3474 strict +0.05 (d+0.67 t+4.1) touch +0.83 (d+0.52 t+4.3) roi +1.5±3.0 ||   2118 strict +0.07 (d+0.70 t+3.1) touch +0.91 (d+0.69 t+4.1) roi -2.7±3.4
+   20%                      6948 strict -0.20 (d+0.42 t+3.8) touch +0.62 (d+0.31 t+3.9) roi -0.5±1.9 ||   5182 strict -0.18 (d+0.45 t+3.6) touch +0.71 (d+0.49 t+5.3) roi -0.0±2.2
+#83 Take when model beats ask+fee
+   by -0.5c                 4751 strict -0.01 (d+0.61 t+5.7) touch -0.01 (d-0.31 t-3.3) roi +0.9±1.9 ||   2471 strict +0.91 (d+1.55 t+8.7) touch +0.91 (d+0.70 t+4.0) roi +16.7±3.5
+  *by 0c                    1751 strict +0.61 (d+1.23 t+6.1) touch +0.61 (d+0.30 t+1.6) roi -3.9±3.1 ||    933 strict +2.90 (d+3.53 t+9.0) touch +2.90 (d+2.68 t+6.9) roi +32.0±7.8
+   by 0.5c                   760 strict +1.53 (d+2.15 t+5.7) touch +1.53 (d+1.23 t+3.3) roi +3.7±5.8 ||    551 strict +4.44 (d+5.07 t+8.5) touch +4.44 (d+4.22 t+7.0) roi +48.2±12.0
+== t05_learned_fresh
+fresh 41585 11851
+model period base
+{'tune': (4487, np.float64(-0.519), np.float64(0.472)), 'check': (4289, np.float64(-0.646), np.float64(0.303))}
+73 ridge rank corr on strict fills: tune 0.066 check 0.044
+74 trees rank corr on strict fills: tune 0.076 check 0.067
+76 clv|fill trees rank corr on strict fills: tune 0.092 check 0.082
+76 clv|fill ridge rank corr on strict fills: tune 0.095 check 0.095
+77 +momentum rank corr on strict fills: tune 0.088 check 0.090
+78 +flow rank corr on strict fills: tune 0.097 check 0.094
+79 +bettor paid rank corr on strict fills: tune 0.093 check 0.097
+80 +consensus rank corr on strict fills: tune 0.095 check 0.094
+82 +all flow rank corr on strict fills: tune 0.097 check 0.100
+82 ridge all rank corr on strict fills: tune 0.100 check 0.098
+82 touch-fit rank corr on strict fills: tune 0.102 check 0.099
+#73 73 ridge
+  *top 20%                  3360 strict -0.18 (d+0.34 t+2.1) touch +0.70 (d+0.23 t+2.0) roi +0.6±3.3 ||   2899 strict -0.40 (d+0.24 t+1.5) touch +0.47 (d+0.17 t+1.4) roi -0.6±3.1
+#74 74 trees
+  *top 20%                  3360 strict -0.39 (d+0.13 t+0.9) touch +0.56 (d+0.09 t+0.8) roi -1.8±2.7 ||   2958 strict -0.25 (d+0.39 t+2.4) touch +0.55 (d+0.24 t+1.9) roi -1.3±2.9
+#75 fill x CLV, top 20%
+  *20%                      3360 strict -0.24 (d+0.28 t+1.8) touch +0.57 (d+0.10 t+1.0) roi -0.1±3.6 ||   1868 strict +0.07 (d+0.72 t+3.3) touch +0.77 (d+0.47 t+3.1) roi +6.1±5.9
+#76 76 clv|fill trees
+  *top 20%                  3360 strict -0.32 (d+0.20 t+1.4) touch +0.53 (d+0.06 t+0.6) roi -0.8±3.5 ||   1684 strict +0.08 (d+0.72 t+3.6) touch +0.79 (d+0.49 t+3.2) roi +4.9±5.7
+#76 76 clv|fill ridge
+  *top 20%                  3360 strict -0.08 (d+0.44 t+2.9) touch +0.70 (d+0.23 t+2.2) roi -0.2±3.4 ||   2641 strict -0.16 (d+0.49 t+3.1) touch +0.60 (d+0.30 t+2.5) roi -1.3±3.4
+#77 77 +momentum
+  *top 20%                  3360 strict -0.41 (d+0.11 t+0.7) touch +0.50 (d+0.02 t+0.2) roi -2.0±3.6 ||   1655 strict +0.01 (d+0.65 t+3.5) touch +0.74 (d+0.43 t+3.0) roi +5.1±5.7
+#78 78 +flow
+  *top 20%                  3360 strict -0.24 (d+0.28 t+1.8) touch +0.62 (d+0.15 t+1.4) roi +0.2±3.5 ||   1789 strict +0.11 (d+0.76 t+3.6) touch +0.80 (d+0.50 t+3.2) roi +4.8±5.4
+#79 79 +bettor paid
+  *top 20%                  3360 strict -0.20 (d+0.32 t+2.2) touch +0.63 (d+0.16 t+1.5) roi -1.0±3.5 ||   1922 strict +0.09 (d+0.74 t+3.8) touch +0.76 (d+0.46 t+3.1) roi +5.3±5.1
+#80 80 +consensus
+  *top 20%                  3360 strict -0.14 (d+0.38 t+2.3) touch +0.68 (d+0.21 t+1.8) roi +1.6±3.5 ||   1682 strict +0.17 (d+0.82 t+3.8) touch +0.85 (d+0.55 t+3.4) roi +2.1±5.6
+#82 82 +all flow
+  *top 20%                  3360 strict -0.27 (d+0.25 t+1.7) touch +0.63 (d+0.16 t+1.5) roi +0.3±3.5 ||   1700 strict +0.19 (d+0.84 t+4.3) touch +0.87 (d+0.57 t+3.8) roi +3.0±5.5
+#82 82 ridge all
+  *top 20%                  3360 strict +0.05 (d+0.57 t+3.5) touch +0.84 (d+0.37 t+3.3) roi -0.1±3.5 ||   3598 strict -0.26 (d+0.38 t+2.8) touch +0.61 (d+0.31 t+3.1) roi +1.0±2.9
+#82 82 touch-fit
+  *top 20%                  3360 strict -0.20 (d+0.32 t+2.1) touch +0.74 (d+0.27 t+2.6) roi -2.5±3.3 ||   1958 strict -0.07 (d+0.57 t+2.9) touch +0.77 (d+0.46 t+3.3) roi -0.1±4.0
+#84 Top shares of best model
+   2%                        336 strict +0.47 (d+0.98 t+1.9) touch +1.12 (d+0.65 t+1.6) roi +11.6±12.4 ||    101 strict +2.58 (d+3.23 t+2.0) touch +2.76 (d+2.46 t+1.9) roi +0.8±17.9
+   5%                        840 strict +0.20 (d+0.72 t+2.5) touch +0.91 (d+0.43 t+2.0) roi -0.0±6.7 ||    279 strict +1.03 (d+1.68 t+2.6) touch +1.34 (d+1.04 t+2.1) roi +2.2±13.0
+  *10%                      1680 strict +0.12 (d+0.64 t+3.0) touch +0.88 (d+0.41 t+2.7) roi -1.6±4.5 ||    665 strict +0.69 (d+1.33 t+3.9) touch +1.31 (d+1.01 t+3.9) roi -5.3±7.6
+   20%                      3360 strict -0.27 (d+0.25 t+1.7) touch +0.63 (d+0.16 t+1.5) roi +0.3±3.5 ||   1700 strict +0.19 (d+0.84 t+4.3) touch +0.87 (d+0.57 t+3.8) roi +3.0±5.5
+   30%                      5039 strict -0.40 (d+0.12 t+1.0) touch +0.52 (d+0.05 t+0.5) roi -0.9±2.6 ||   3100 strict -0.12 (d+0.53 t+3.6) touch +0.64 (d+0.34 t+3.1) roi +1.3±3.5
+#84.5 same, ridge
+   2%                        336 strict +1.07 (d+1.59 t+2.6) touch +1.76 (d+1.29 t+2.6) roi +6.2±12.0 ||    575 strict +0.36 (d+1.01 t+1.8) touch +0.99 (d+0.69 t+1.7) roi -15.1±8.3
+   5%                        840 strict +0.65 (d+1.17 t+3.3) touch +1.40 (d+0.93 t+3.6) roi +0.3±7.2 ||   1325 strict +0.14 (d+0.79 t+2.9) touch +0.85 (d+0.54 t+2.9) roi -5.4±5.3
+   10%                      1680 strict +0.20 (d+0.72 t+3.0) touch +0.94 (d+0.47 t+2.8) roi -0.1±4.7 ||   2163 strict -0.08 (d+0.56 t+2.9) touch +0.72 (d+0.41 t+3.0) roi -0.9±4.1
+  *20%                      3360 strict +0.05 (d+0.57 t+3.5) touch +0.84 (d+0.37 t+3.3) roi -0.1±3.5 ||   3598 strict -0.26 (d+0.38 t+2.8) touch +0.61 (d+0.31 t+3.1) roi +1.0±2.9
+#83 Take when model beats ask+fee
+   by -0.5c                 1852 strict -0.16 (d+0.36 t+2.4) touch -0.16 (d-0.63 t-5.1) roi +1.8±3.5 ||    605 strict -0.13 (d+0.52 t+2.1) touch -0.13 (d-0.43 t-1.7) roi -8.8±6.8
+   by 0c                     416 strict +0.28 (d+0.80 t+2.6) touch +0.28 (d-0.19 t-0.7) roi -3.4±7.9 ||    229 strict +0.32 (d+0.97 t+2.4) touch +0.32 (d+0.02 t+0.0) roi -15.7±11.3
+  *by 0.5c                   114 strict +1.62 (d+2.14 t+3.0) touch +1.62 (d+1.15 t+1.6) roi -2.1±16.6 ||     76 strict +0.73 (d+1.38 t+1.8) touch +0.73 (d+0.43 t+0.6) roi -14.8±21.8
+== t05_ask_check
+est ask                         tune    1751 clv +0.61±0.19 med -0.17 roi -3.9±3.1
+est ask                         check    933 clv +2.90±0.39 med +0.40 roi +32.0±7.8
+next ask print                  tune    1622 clv -0.21±0.15 med -0.41 roi -4.7±3.3
+next ask print                  check    820 clv +0.30±0.26 med -0.38 roi -0.3±4.4
+next print <10min               tune     331 clv -0.31±0.46 med -0.41 roi -0.1±9.7
+next print <10min               check    170 clv +0.54±0.72 med -0.30 roi -8.7±9.0
+next $200                       tune    1219 clv -0.13±0.16 med -0.44 roi -5.5±3.7
+next $200                       check    518 clv -0.14±0.32 med -0.49 roi +2.5±6.4
+next $200 <1h                   tune     289 clv +0.07±0.49 med -0.49 roi -5.9±9.1
+next $200 <1h                   check    105 clv +0.18±1.00 med -0.29 roi -1.9±15.0
+             n        clv       roi
+sport                              
+ucl         13   3.576405  2.694530
+crint       13   4.820249  0.015264
+cfb         16   5.731621  1.647726
+setkamemd   20   9.100003  7.717949
+setkameua   21  17.523810  6.097752
+nfl         54   2.486959 -0.085711
+atp         56   6.059340  0.811180
+dota2       63   2.488015 -0.033513
+itf         96   9.796227  0.644661
+cbb        120   4.515321  0.174085
+nba        150   3.922607 -0.041554
+cs2        159   4.825958  0.121226
+848         bid    ask     close     entry   na_p  payout           agb           aga          vol      sport                                    ev
+68769  0.77  0.790  0.770000  0.771967  0.760     0.0  1.800000e+03  1.000000e+09    81.097576      crint              crint-nzl-ind-2026-11-26
+83425  0.53  0.550  0.500000  0.550000  0.610     0.0  1.000000e+09  1.800000e+03   387.899994        cbb                cbb-gb-ndak-2026-12-17
+85030  0.63  0.650  0.760164  0.730000  0.730     1.0  1.800000e+03  1.000000e+09    11.151500        val               val-geng-qtd-2026-12-19
+62796  0.29  0.310  0.330473  0.320000  0.300     0.0  1.098000e+03  1.000000e+09   491.991639        nfl                 nfl-tb-det-2026-11-22
+81265  0.07  0.090  0.090001  0.090000    NaN     0.0  1.135980e+05  1.800000e+03  2193.694449        cbb               cbb-txs-gast-2026-12-12
+87963  0.70  0.720  0.910000  0.810000  0.710     1.0  1.840000e+02  1.765000e+03   559.229629       cwbb            cwbb-flgc-abchr-2026-12-21
+84523  0.42  0.440  0.510165  0.500000  0.390     0.0  4.730000e+02  9.900000e+02   916.674697        nba                nba-lal-min-2026-12-18
+54923  0.17  0.180  0.164693  0.247302  0.220     0.0  9.180000e+02  7.590000e+02  1912.822952        cs2             cs2-mouz-tyloo-2026-11-02
+83730  0.95  0.971  0.975819  0.971000  0.971     1.0  1.000000e+09  1.054000e+03    36.540167        cbb          cbb-sacred-george-2026-12-16
+61458  0.96  0.980  0.980000  0.974691    NaN     1.0  1.000000e+09  1.800000e+03     0.491020        nba                nba-mil-orl-2026-11-13
+68478  0.64  0.660  0.740000  0.740000  0.710     1.0  1.800000e+03  1.746000e+03     9.125833        itf        itf-harajd1-suslov1-2026-11-24
+57400  0.54  0.550  0.666583  0.550000  0.600     1.0  1.786000e+03  4.413010e+05   450.185127        nfl                nfl-pit-cin-2026-11-16
+67905  0.63  0.640  0.655000  0.680000  0.660     1.0  1.800000e+03  8.980000e+02    56.518025        atp           atp-reguig-marek-2026-11-23
+77697  0.43  0.450  0.400000  0.499130  0.440     1.0  4.070000e+02  1.800000e+03   213.256127      dota2               dota2-og-ts8-2026-12-07
+87129  0.05  0.070  0.050000  0.570000    NaN     0.0  1.800000e+03  1.000000e+09   139.768423  setkamecz  setkamecz-frantis-malypet-2026-12-20
+72352  0.64  0.660  0.668815  0.660000  0.690     1.0  7.690000e+03  1.800000e+03    85.848054        cs2                cs2-meg1-lt-2026-11-29
+74446  0.94  0.960  0.984000  0.960000  0.955     1.0  1.000000e+09  1.800000e+03    40.355450        cbb               cbb-wag-hpnt-2026-12-04
+81212  0.61  0.630  0.675000  0.629490  0.670     1.0  1.000000e+09  1.800000e+03   361.580304      bkjpn             bkjpn-nag2-shi-2026-12-13
+64353  0.64  0.660  0.740000  0.717757  0.700     1.0  1.000000e+09  1.035000e+03    37.923836        itf         itf-chang7-shcher2-2026-11-18
+62903  0.12  0.130  0.172210  0.130000  0.170     1.0  1.800000e+03  1.791000e+03   258.632637        nba                nba-uta-lal-2026-11-18
+77129  0.91  0.930  0.920000  0.930000  0.920     1.0  1.000000e+09  1.668000e+03    14.909999        atp         atp-tomasma-vialle-2026-12-06
+54646  0.47  0.490  0.700000  0.490000    NaN     0.0  1.000000e+09  1.800000e+03  1448.493297        cfb            cfb-wkent-mtnst-2026-11-07
+80380  0.67  0.690  0.670000  0.830000    NaN     1.0  1.800000e+03  1.000000e+09    46.971102        itf        itf-gakhov1-rivera1-2026-12-11
+70359  0.11  0.130  0.300000  0.280000    NaN     0.0  1.800000e+03  1.000000e+09    39.577519  setkamemd       setkamemd-mihai-oleg-2026-11-26
+70739  0.10  0.110  0.029974  0.241704  0.050     0.0  6.090000e+02  5.550000e+02  7011.668859       ned2               ned2-utr-alm-2026-11-27
+== t06_fresh_quotes
+fresh-quote base           10242 strict -0.54 (t+0.0) touch +0.45 (t+0.0) roi +1.5±1.1 filltouch 0.86 ||   5611 strict -0.59 (t+0.0) touch +0.42 (t+0.0) roi +1.9±1.5 filltouch 0.81
+cell lag z>3                3227 strict -0.23 (t+3.0) touch +0.71 (t+3.9) roi +3.4±2.0 filltouch 0.87 ||   1679 strict -0.46 (t+1.2) touch +0.64 (t+2.8) roi -3.6±3.0 filltouch 0.78
+cell lag z>1.96             6005 strict -0.34 (t+3.4) touch +0.61 (t+3.8) roi +1.4±1.4 filltouch 0.86 ||   3281 strict -0.53 (t+1.0) touch +0.56 (t+3.3) roi +0.5±2.1 filltouch 0.80
+both<=5%                    7738 strict -0.51 (t+0.8) touch +0.48 (t+1.2) roi +2.2±1.2 filltouch 0.87 ||   3953 strict -0.56 (t+0.6) touch +0.45 (t+0.8) roi +0.1±1.7 filltouch 0.82
+<=5/day                     3270 strict -0.36 (t+1.9) touch +0.65 (t+3.1) roi -1.4±1.7 filltouch 0.89 ||   1241 strict -0.34 (t+2.1) touch +0.60 (t+2.0) roi +4.2±2.9 filltouch 0.87
+<=20/day                    7937 strict -0.47 (t+2.2) touch +0.52 (t+3.2) roi +0.5±1.2 filltouch 0.86 ||   3154 strict -0.46 (t+2.2) touch +0.53 (t+2.4) roi +2.4±1.8 filltouch 0.85
+moneyline                   7286 strict -0.48 (t+1.7) touch +0.49 (t+1.4) roi +1.2±1.2 filltouch 0.88 ||   2894 strict -0.44 (t+2.6) touch +0.54 (t+2.7) roi +2.7±2.0 filltouch 0.85
+no spreads                  9406 strict -0.54 (t+0.5) touch +0.45 (t+0.3) roi +1.7±1.1 filltouch 0.86 ||   4264 strict -0.52 (t+1.9) touch +0.45 (t+1.3) roi +1.6±1.7 filltouch 0.82
+6h+ early                   5383 strict -0.47 (t+1.3) touch +0.55 (t+2.3) roi +1.7±1.4 filltouch 0.88 ||   2948 strict -0.51 (t+1.6) touch +0.52 (t+2.3) roi +4.2±2.0 filltouch 0.86
+edge>=1                     8817 strict -0.53 (t+0.5) touch +0.50 (t+3.0) roi +0.8±1.2 filltouch 0.86 ||   4570 strict -0.60 (t-0.2) touch +0.47 (t+2.3) roi +3.7±1.7 filltouch 0.79
+edge>=2                     7145 strict -0.51 (t+0.8) touch +0.55 (t+3.4) roi +1.3±1.4 filltouch 0.85 ||   3643 strict -0.49 (t+2.0) touch +0.56 (t+3.7) roi +4.3±2.0 filltouch 0.78
+paid ask                    6309 strict -0.51 (t+0.5) touch +0.59 (t+3.2) roi +2.1±1.4 filltouch 0.84 ||   3851 strict -0.52 (t+1.4) touch +0.53 (t+2.6) roi +0.9±2.0 filltouch 0.79
+net>=1                      6802 strict -0.48 (t+1.1) touch +0.56 (t+3.1) roi +1.8±1.5 filltouch 0.84 ||   3996 strict -0.60 (t-0.1) touch +0.48 (t+1.5) roi +0.6±2.1 filltouch 0.79
+2+ tails                    6988 strict -0.56 (t-0.4) touch +0.50 (t+1.7) roi +2.1±1.3 filltouch 0.87 ||   3883 strict -0.59 (t-0.0) touch +0.48 (t+1.7) roi +2.9±1.9 filltouch 0.82
+bid<=entry-1c               6019 strict -0.52 (t+0.3) touch +0.61 (t+3.6) roi -0.4±1.3 filltouch 0.85 ||   3415 strict -0.53 (t+1.1) touch +0.58 (t+3.7) roi +3.8±2.0 filltouch 0.78
+lag clv>2%                  4677 strict -0.34 (t+2.9) touch +0.63 (t+3.6) roi +1.3±1.7 filltouch 0.87 ||   1860 strict -0.41 (t+2.0) touch +0.65 (t+3.2) roi +5.7±2.8 filltouch 0.84
+fresh 10min                 6636 strict -0.50 (t+0.8) touch +0.50 (t+1.6) roi +1.2±1.3 filltouch 0.89 ||   3286 strict -0.57 (t+0.4) touch +0.50 (t+2.0) roi +3.5±1.8 filltouch 0.85
+z1.96+both5+20/d            4263 strict -0.29 (t+2.9) touch +0.65 (t+3.4) roi +1.2±1.6 filltouch 0.88 ||   1494 strict -0.44 (t+1.2) touch +0.71 (t+3.2) roi +1.3±2.8 filltouch 0.85
+z1.96+edge2                 4423 strict -0.31 (t+3.0) touch +0.68 (t+4.4) roi +1.6±1.7 filltouch 0.85 ||   2267 strict -0.37 (t+2.4) touch +0.72 (t+4.5) roi +3.1±2.6 filltouch 0.78
+z1.96+20/d+ML               3847 strict -0.26 (t+3.5) touch +0.66 (t+3.7) roi +1.0±1.7 filltouch 0.89 ||   1101 strict -0.20 (t+2.7) touch +0.82 (t+4.0) roi +0.7±2.9 filltouch 0.89
+z1.96+20/d+edge1            4336 strict -0.26 (t+3.5) touch +0.68 (t+4.2) roi -0.3±1.6 filltouch 0.87 ||   1514 strict -0.37 (t+1.9) touch +0.73 (t+3.5) roi +2.2±2.8 filltouch 0.83
+z1.96+20/d+edge1+6h         2383 strict -0.13 (t+3.7) touch +0.80 (t+4.2) roi +0.5±2.1 filltouch 0.88 ||    850 strict -0.25 (t+2.1) touch +0.94 (t+3.9) roi +6.0±4.0 filltouch 0.87
+z1.96+20/d+ML+6h            2130 strict -0.10 (t+3.7) touch +0.77 (t+3.6) roi +2.0±2.2 filltouch 0.90 ||    634 strict +0.03 (t+3.1) touch +1.05 (t+4.1) roi +5.8±4.2 filltouch 0.90
+z3+20/d+both5               2225 strict -0.14 (t+3.0) touch +0.79 (t+4.1) roi +3.5±2.4 filltouch 0.88 ||    715 strict -0.34 (t+1.3) touch +0.89 (t+3.5) roi -2.2±4.3 filltouch 0.82
+== t07_pipeline
+#86 Re-check open buys hourly
+   cancel if bid ran up 2c  16000 strict -0.69 (d-0.06 t-2.5) touch +0.30 (d-0.03 t-1.8) roi +1.6±0.9 ||  10637 strict -0.67 (d-0.04 t-1.2) touch +0.28 (d+0.00 t+0.2) roi +1.3±1.3
+   cancel if up 1c         16000 strict -0.72 (d-0.10 t-2.7) touch +0.31 (d-0.02 t-1.1) roi +1.9±1.0 ||  10637 strict -0.66 (d-0.03 t-0.7) touch +0.28 (d+0.01 t+0.2) roi +1.5±1.3
+  *move up while edge>0    16000 strict -0.62 (d-0.00 t-0.1) touch +0.25 (d-0.08 t-8.0) roi +1.1±0.8 ||  10637 strict -0.60 (d+0.04 t+1.7) touch +0.23 (d-0.04 t-3.1) roi +1.5±1.1
+#87 Cancel when the bettor sells
+  *at once                 16000 strict -0.62 (d-0.00 t-0.2) touch +0.33 (d-0.00 t-0.9) roi +1.1±0.9 ||  10637 strict -0.64 (d-0.00 t-1.5) touch +0.27 (d-0.00 t-0.8) roi +1.6±1.2
+   an hour later           16000 strict -0.62 (d-0.00 t-0.8) touch +0.33 (d-0.00 t-0.1) roi +1.1±0.9 ||  10637 strict -0.63 (d-0.00 t-0.4) touch +0.27 (d+0.00 t+1.0) roi +1.5±1.2
+  share sold after we bet 0.8603
+#88 Cancel when a tail takes the other side
+  *at once                 16000 strict -0.59 (d+0.03 t+1.3) touch +0.33 (d+0.00 t+0.5) roi +1.1±0.9 ||  10637 strict -0.60 (d+0.03 t+1.2) touch +0.28 (d+0.01 t+0.7) roi +1.4±1.2
+   an hour later           16000 strict -0.63 (d-0.01 t-0.8) touch +0.32 (d-0.01 t-1.4) roi +1.1±0.9 ||  10637 strict -0.63 (d+0.01 t+0.6) touch +0.28 (d+0.01 t+1.4) roi +1.4±1.2
+  share 0.245
+#89 Cancel all after 6h unless re-confirmed (non-NBA news proxy)
+  *bid down 1c at a scan   16000 strict -0.63 (d-0.00 t-0.2) touch +0.34 (d+0.01 t+1.5) roi +1.2±0.9 ||  10637 strict -0.66 (d-0.02 t-1.1) touch +0.29 (d+0.02 t+1.6) roi +1.7±1.2
+#93 Bets per bettor per day
+   1 best                   4701 strict -0.40 (d+0.22 t+2.5) touch +0.60 (d+0.27 t+4.1) roi -0.5±1.8 ||   2101 strict -0.25 (d+0.38 t+3.1) touch +0.56 (d+0.28 t+3.1) roi +1.3±2.6
+  *3 best                   9382 strict -0.47 (d+0.15 t+3.0) touch +0.49 (d+0.16 t+4.5) roi +1.2±1.2 ||   4352 strict -0.47 (d+0.17 t+2.1) touch +0.47 (d+0.19 t+3.1) roi -2.2±1.7
+   5 best                  11663 strict -0.55 (d+0.08 t+2.2) touch +0.41 (d+0.08 t+3.3) roi +1.1±1.0 ||   5670 strict -0.46 (d+0.17 t+2.8) touch +0.44 (d+0.16 t+3.5) roi +1.0±1.5
+   1 first                  4706 strict -0.51 (d+0.11 t+1.3) touch +0.48 (d+0.15 t+2.4) roi +0.1±1.6 ||   2096 strict -0.22 (d+0.41 t+3.2) touch +0.65 (d+0.37 t+4.0) roi +1.3±2.4
+   3 first                  9387 strict -0.54 (d+0.08 t+1.8) touch +0.42 (d+0.09 t+2.7) roi +0.7±1.1 ||   4347 strict -0.45 (d+0.18 t+2.4) touch +0.45 (d+0.17 t+3.0) roi +0.5±1.7
+   5 first                 11675 strict -0.54 (d+0.08 t+2.2) touch +0.41 (d+0.08 t+3.1) roi +1.3±1.0 ||   5658 strict -0.53 (d+0.11 t+1.8) touch +0.39 (d+0.12 t+2.5) roi +1.8±1.5
+              n  claimed     got   ratio
+q                                       
+(0, 1]     3555   0.0053  0.0005  0.0901
+(1, 2]     3471   0.0149  0.0047  0.3158
+(2, 3]     4291   0.0252  0.0108  0.4284
+(3, 5]     5355   0.0388  0.0075  0.1931
+(5, 10]    2449   0.0619  0.0194  0.3142
+(10, 100]   207   0.1323  0.0220  0.1664
+kelly fraction that claimed edge supports 0.208 strict -0.388
+== verdicts
+ideas 84 p cut 0.035089465025813074
+1    HOLDS All tape wallets vs tracked             only tracked        tune d+0.12 t+2.2 | check d+0.14 t+2.5 | touch t+2.9 +4.0
+2    NO    Luck bar                                4                   tune d-0.02 t-0.3 | check d+0.11 t+1.8 | touch t-0.7 +2.3
+3    NO    Look-back days                          180                 tune d-0.01 t-0.3 | check d+0.01 t+0.4 | touch t-1.2 +0.1
+4    NO    Recent bets weigh more                  hl30                tune d-0.00 t-0.1 | check d+0.01 t+1.2 | touch t+0.9 +1.3
+5    NO    Overall bets needed                     100                 tune d-0.01 t-1.2 | check d-0.00 t-0.6 | touch t-1.5 -0.8
+6    NO    Bets needed in sport and type           200                 tune d+0.05 t+0.8 | check d-0.05 t-0.7 | touch t-0.4 -1.5
+7    HINT  Prior bets                              500                 tune d+0.00 t+0.3 | check d+0.01 t+0.6 | touch t+1.0 +1.1
+8    NO    Shrink to overall CLV                   50                  tune d-0.02 t-1.4 | check d-0.02 t-1.3 | touch t-1.7 -1.6
+9    HOLDS Copyable CLV in fair price              lag>2%              tune d+0.08 t+1.3 | check d+0.21 t+2.2 | touch t+2.0 +3.3
+10   HINT  Trimmed or median CLV                   median              tune d+0.00 t+0.1 | check d+0.01 t+0.2 | touch t+1.2 +1.1
+11   HOLDS Cell record clears luck                 lag z>3             tune d+0.36 t+4.2 | check d+0.23 t+2.3 | touch t+5.1 +3.1
+12   NO    Drop must-be-up-money                   drop                tune d-0.03 t-1.1 | check d-0.04 t-1.0 | touch t-2.0 -1.8
+13   HINT  Leave out order-resters                 0.75                tune d+0.01 t+0.4 | check d+0.01 t+0.2 | touch t+2.1 +1.7
+14   HINT  Stake-weighted CLV                      w                   tune d+0.01 t+0.3 | check d+0.02 t+0.7 | touch t+1.1 +2.5
+15   HINT  Both-sides habit                        0.05                tune d+0.07 t+2.0 | check d+0.01 t+0.3 | touch t+2.3 +0.2
+16   HINT  Selling habit                           1                   tune d+0.02 t+1.1 | check d+0.00 t+0.1 | touch t+0.8 -0.8
+17   NO    False-discovery pick of tails           5%                  tune d-0.01 t-0.3 | check d+0.05 t+1.3 | touch t-0.6 +2.4
+18   NO    Positive in both halves                 both                tune d+0.04 t+1.2 | check d-0.11 t-2.1 | touch t+1.9 -2.0
+19   HINT  Big bettors only                        100                 tune d+0.10 t+1.4 | check d+0.14 t+1.6 | touch t+2.5 +2.6
+20   HOLDS Leave out very busy wallets             50                  tune d+0.04 t+3.1 | check d+0.04 t+2.2 | touch t+4.0 +1.4
+21   HINT  2+ / 3+ tails                           4                   tune d+0.21 t+1.8 | check d+0.03 t+0.3 | touch t+4.9 +3.1
+22   NO    Skip if a tail opposes                  none against        tune d-0.00 t-0.0 | check d+0.10 t+1.5 | touch t+0.1 +1.1
+23   HINT  More for than against                   net>=1              tune d+0.06 t+1.4 | check d+0.08 t+1.8 | touch t+3.1 +3.2
+24   NO    Conviction                              5x                  tune d+0.17 t+1.2 | check d-0.04 t-0.4 | touch t+1.9 +2.4
+25   NO    Drop the size check                     drop                tune d-0.04 t-1.1 | check d-0.12 t-2.4 | touch t-2.7 -4.7
+26   HINT  Bet against losers                      z<-4, $50+          tune d+0.14 t+0.9 | check d+0.10 t+0.6 | touch t+2.4 -0.0
+27   NO    Skip a side fades hold                  fades opposite      tune d+0.08 t+0.6 | check d-0.09 t-0.6 | touch t+0.0 -0.4
+28   NO    Drop copycats                           drop                tune d+0.01 t+0.5 | check d-0.00 t-0.5 | touch t+0.4 +0.2
+29   HOLDS Tail paid the ask                       taker>=50%          tune d+0.04 t+0.8 | check d+0.12 t+1.9 | touch t+3.2 +3.8
+30   HINT  Price range                             20-80               tune d+0.03 t+1.4 | check d+0.02 t+1.1 | touch t+2.2 +2.0
+31   NO    Favourites / underdogs                  dog                 tune d+0.15 t+1.9 | check d-0.02 t-0.2 | touch t+1.8 +1.7
+32   HINT  Sports by tuning result                 top 5               tune d+0.24 t+3.2 | check d+0.20 t+1.5 | touch t+2.2 +0.7
+33   HINT  No spreads                              x                   tune d+0.01 t+1.1 | check d+0.04 t+1.4 | touch t+0.5 +0.4
+34   HINT  No totals                               x                   tune d+0.02 t+1.5 | check d+0.02 t+0.7 | touch t+0.8 +0.2
+35   HOLDS Esports only                            x                   tune d+0.05 t+0.9 | check d+0.47 t+3.5 | touch t+0.9 +2.6
+36   HOLDS No soccer                               x                   tune d+0.02 t+1.7 | check d+0.03 t+1.8 | touch t+0.8 +1.5
+37   HINT  No college                              x                   tune d+0.00 t+0.9 | check d+0.01 t+0.5 | touch t+0.6 +0.3
+38   NO    Late only                               12                  tune d+0.02 t+0.4 | check d-0.11 t-1.9 | touch t+0.4 -0.3
+39   HOLDS Early only                              6                   tune d+0.06 t+1.5 | check d+0.07 t+2.0 | touch t+1.9 +2.0
+40   HINT  Main moneylines only                    x                   tune d+0.09 t+2.9 | check d+0.07 t+1.4 | touch t+2.0 +0.8
+41   HINT  Reaction time (min)                     15                  tune d+0.06 t+2.1 | check d+0.03 t+1.0 | touch t+1.2 +1.2
+42   NO    Take the ask                            ask 1m              tune d-0.51 t-10.8 | check d-0.55 t-9.6 | touch t-44.7 -36.7
+43   NO    Bid plus a tick                         +1                  tune d-0.04 t-2.7 | check d-0.07 t-3.3 | touch t-10.9 -10.9
+44   HOLDS Bid less ticks                          3                   tune d+0.53 t+5.6 | check d+0.65 t+6.2 | touch t+4.1 +4.0
+45   NO    At bettor entry                         fair-1c             tune d-0.00 t-0.3 | check d+0.03 t+1.4 | touch t-2.0 +1.5
+46   HINT  Cancel after hours                      1                   tune d+0.02 t+0.2 | check d+0.15 t+1.4 | touch t+1.2 +3.1
+47   NO    Cancel before start (min)               120                 tune d-0.00 t-0.1 | check d+0.11 t+2.3 | touch t+1.4 +4.3
+48   HINT  Drop allowed                            10                  tune d+0.04 t+2.1 | check d+0.02 t+1.0 | touch t+1.6 +1.5
+49   NO    No drop at all                          bid>=entry          tune d-0.01 t-0.2 | check d-0.15 t-2.1 | touch t-2.2 -2.9
+50   HOLDS Skip ran-up prices                      <= entry-1c         tune d+0.09 t+1.7 | check d+0.11 t+1.8 | touch t+4.7 +4.6
+51   NO    Skip wide spreads                       1                   tune d+0.01 t+0.1 | check d-0.07 t-1.4 | touch t+2.3 +1.1
+52   HINT  Wide spreads only                       >2c                 tune d+1.31 t+1.9 | check d+0.27 t+0.4 | touch t+1.6 +1.1
+53   NO    Volume needed                           10000.0             tune d+0.20 t+2.6 | check d-0.07 t-0.8 | touch t+4.9 +2.9
+54   NO    Leave out busiest                       100000.0            tune d-0.00 t-0.7 | check d-0.00 t-0.9 | touch t-1.7 -1.6
+55   NO    Take ask in low-fee markets             free                tune d+0.38 t+3.7 | check d+nan t+nan | touch t-6.1 +nan
+56   NO    Rest then take                          60                  tune d-0.65 t-20.1 | check d-0.65 t-16.2 | touch t-76.3 -54.0
+57   NO    Cancel when bid falls 2c                (a fall through us  tune d+0.00 t+0.0 | check d+0.00 t+0.0 | touch t+0.0 +0.0
+58   HINT  Fresh quote only                        10                  tune d+0.11 t+1.9 | check d+0.02 t+0.2 | touch t+3.7 +2.7
+60   HOLDS Last trade a buy                        buy                 tune d+0.06 t+1.2 | check d+0.12 t+1.8 | touch t+4.0 +3.6
+61   HOLDS Minimum edge %                          2                   tune d+0.06 t+1.6 | check d+0.13 t+2.5 | touch t+3.9 +4.7
+62   NO    Maximum edge %                          10                  tune d+0.02 t+1.3 | check d-0.01 t-2.0 | touch t+1.5 -1.2
+63   HINT  Fair from midpoint                      edge>3%             tune d+0.09 t+1.2 | check d+0.14 t+1.5 | touch t+0.2 +0.6
+64   HOLDS Fitted blend                            1                   tune d+0.08 t+2.8 | check d+0.09 t+2.5 | touch t+3.9 +3.8
+65   HINT  Confidence minimum                      60                  tune d+0.28 t+4.3 | check d+0.10 t+1.3 | touch t+5.8 +3.3
+73   HINT  73 ridge                                top 20%             tune d+0.34 t+2.1 | check d+0.24 t+1.5 | touch t+2.0 +1.4
+74   HOLDS 74 trees                                top 20%             tune d+0.13 t+0.9 | check d+0.39 t+2.4 | touch t+0.8 +1.9
+75   HOLDS fill x CLV, top 20%                     20%                 tune d+0.28 t+1.8 | check d+0.72 t+3.3 | touch t+1.0 +3.1
+76   HOLDS 76 clv|fill trees                       top 20%             tune d+0.20 t+1.4 | check d+0.72 t+3.6 | touch t+0.6 +3.2
+76   HOLDS 76 clv|fill ridge                       top 20%             tune d+0.44 t+2.9 | check d+0.49 t+3.1 | touch t+2.2 +2.5
+77   HOLDS 77 +momentum                            top 20%             tune d+0.11 t+0.7 | check d+0.65 t+3.5 | touch t+0.2 +3.0
+78   HOLDS 78 +flow                                top 20%             tune d+0.28 t+1.8 | check d+0.76 t+3.6 | touch t+1.4 +3.2
+79   HOLDS 79 +bettor paid                         top 20%             tune d+0.32 t+2.2 | check d+0.74 t+3.8 | touch t+1.5 +3.1
+80   HOLDS 80 +consensus                           top 20%             tune d+0.38 t+2.3 | check d+0.82 t+3.8 | touch t+1.8 +3.4
+82   HOLDS 82 +all flow                            top 20%             tune d+0.25 t+1.7 | check d+0.84 t+4.3 | touch t+1.5 +3.8
+82   HOLDS 82 ridge all                            top 20%             tune d+0.57 t+3.5 | check d+0.38 t+2.8 | touch t+3.3 +3.1
+82   HOLDS 82 touch-fit                            top 20%             tune d+0.32 t+2.1 | check d+0.57 t+2.9 | touch t+2.6 +3.3
+84   HOLDS Top shares of best model                10%                 tune d+0.64 t+3.0 | check d+1.33 t+3.9 | touch t+2.7 +3.9
+84.5 HOLDS same, ridge                             20%                 tune d+0.57 t+3.5 | check d+0.38 t+2.8 | touch t+3.3 +3.1
+83   HOLDS Take when model beats ask+fee           by 0.5c             tune d+2.14 t+3.0 | check d+1.38 t+1.8 | touch t+1.6 +0.6
+86   NO    Re-check open buys hourly               move up while edge  tune d-0.00 t-0.1 | check d+0.04 t+1.7 | touch t-8.0 -3.1
+87   NO    Cancel when the bettor sells            at once             tune d-0.00 t-0.2 | check d-0.00 t-1.5 | touch t-0.9 -0.8
+88   HINT  Cancel when a tail takes the other sid  at once             tune d+0.03 t+1.3 | check d+0.03 t+1.2 | touch t+0.5 +0.7
+89   NO    Cancel all after 6h unless re-confirme  bid down 1c at a s  tune d-0.00 t-0.2 | check d-0.02 t-1.1 | touch t+1.5 +1.6
+93   HOLDS Bets per bettor per day                 3 best              tune d+0.15 t+3.0 | check d+0.17 t+2.1 | touch t+4.5 +3.1
+== t08_combined
+current                                                   ||  1012/wk strict -0.62±0.06 touch +0.33±0.04 roi +1.1±0.9 clv% -1.1/+0.9 claim 3.1 ||  1384/wk strict -0.63±0.07 touch +0.27±0.05 roi +1.5±1.2 clv% -1.2/+0.6 claim 2.6 
+cell z>1.96                                               ||   591/wk strict -0.43±0.07 touch +0.48±0.05 roi +1.7±1.2 clv% -0.7/+1.2 claim 3.5 ||   885/wk strict -0.53±0.09 touch +0.39±0.07 roi +1.1±1.6 clv% -1.0/+0.9 claim 3.0 
+cell z>1.96 + 6h+                                         ||   371/wk strict -0.32±0.09 touch +0.57±0.07 roi +2.5±1.4 clv% -0.4/+1.4 claim 3.6 ||   577/wk strict -0.44±0.11 touch +0.45±0.09 roi +4.2±1.9 clv% -0.9/+0.9 claim 3.1 
+cell z>1.96 + 6h+ + net>=1                                ||   271/wk strict -0.23±0.12 touch +0.69±0.09 roi +3.9±1.8 clv% -0.3/+1.6 claim 3.7 ||   448/wk strict -0.33±0.14 touch +0.59±0.11 roi +3.9±2.4 clv% -0.7/+1.2 claim 3.1 
+cell z>1.96 + 6h+ + net>=1 + <=20/day                     ||   205/wk strict -0.16±0.14 touch +0.72±0.10 roi +3.0±2.0 clv% -0.1/+1.7 claim 3.8 ||   228/wk strict -0.06±0.20 touch +0.90±0.15 roi +1.9±2.9 clv% -0.2/+1.8 claim 3.1 
+strict rule                                               ||   174/wk strict -0.20±0.14 touch +0.72±0.11 roi +4.5±2.2 clv% -0.2/+1.7 claim 3.4 ||   191/wk strict -0.10±0.23 touch +0.90±0.18 roi +4.6±3.3 clv% -0.3/+1.8 claim 2.9 
+strict rule, cancel 60 min before                         ||   174/wk strict -0.25±0.16 touch +0.73±0.11 roi +3.9±2.2 clv% -0.3/+1.7 claim 3.4 ||   191/wk strict +0.07±0.25 touch +1.03±0.18 roi +4.1±3.4 clv% -0.0/+2.0 claim 2.9 
+strict rule, tracked wallets                              ||    91/wk strict +0.05±0.18 touch +0.95±0.13 roi +8.0±3.2 clv% +0.1/+2.1 claim 3.6 ||    88/wk strict +0.07±0.31 touch +1.07±0.23 roi +4.6±5.0 clv% +0.0/+2.1 claim 3.4 
+current, tracked                                          ||   649/wk strict -0.51±0.07 touch +0.43±0.05 roi +3.6±1.2 clv% -0.9/+1.1 claim 2.9 ||   985/wk strict -0.49±0.07 touch +0.43±0.05 roi +2.3±1.5 clv% -1.0/+1.0 claim 2.8 
+strict rule without cell z>1.96                           ||   279/wk strict -0.37±0.11 touch +0.63±0.09 roi +3.5±1.7 clv% -0.6/+1.6 claim 3.1 ||   295/wk strict -0.24±0.18 touch +0.72±0.14 roi +2.3±2.6 clv% -0.5/+1.4 claim 2.6 
+strict rule without <=20/day                              ||   208/wk strict -0.19±0.13 touch +0.71±0.10 roi +4.9±2.0 clv% -0.2/+1.7 claim 3.4 ||   358/wk strict -0.26±0.15 touch +0.62±0.12 roi +4.8±2.6 clv% -0.5/+1.2 claim 2.9 
+strict rule without both<=5%                              ||   205/wk strict -0.16±0.14 touch +0.72±0.10 roi +3.0±2.0 clv% -0.1/+1.7 claim 3.8 ||   228/wk strict -0.06±0.20 touch +0.90±0.15 roi +1.9±2.9 clv% -0.2/+1.8 claim 3.1 
+strict rule without 6h+                                   ||   275/wk strict -0.36±0.12 touch +0.63±0.08 roi +3.3±1.8 clv% -0.6/+1.5 claim 3.3 ||   296/wk strict -0.30±0.18 touch +0.70±0.13 roi +1.3±2.6 clv% -0.6/+1.4 claim 2.8 
+strict rule without net>=1                                ||   248/wk strict -0.27±0.11 touch +0.61±0.08 roi +4.0±1.6 clv% -0.1/+1.6 claim 3.4 ||   246/wk strict -0.12±0.19 touch +0.86±0.14 roi +5.0±2.7 clv% -0.3/+1.7 claim 3.0 
+all but moneyline                                         ||   302/wk strict -0.40±0.11 touch +0.57±0.08 roi +1.6±1.6 clv% -0.5/+1.5 claim 4.1 ||   258/wk strict -0.18±0.18 touch +0.82±0.13 roi +4.2±2.7 clv% -0.4/+1.7 claim 4.0 
+sport  setkameua  val  nfl  dota2  nhl  wta  mlb  nba  itf  lol  cs2   atp
+n             71   82  109    123  136  238  281  314  370  377  859  1004
+        n  strict  touch   roi
+m                             
+07  414.0    0.04   0.84  3.62
+08  909.0   -0.25   0.70  1.65
+09  654.0   -0.21   0.72  3.53
+10  776.0   -0.24   0.67  9.17
+11  921.0   -0.01   0.86  3.21
+12  544.0   -0.28   0.99  7.01
+wallets 274 top5 share 0.23020388809862494
+== t09_parity
+bettor x sport x type records 1213 different answers 0 {} largest gap in z 0.317

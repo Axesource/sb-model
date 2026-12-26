@@ -85,6 +85,8 @@ def refresh(conn, client=None, log_signals: bool = False, sources=None) -> dict:
                 conn.rollback()
                 log.exception("rules")
                 out["rules"] = {"error": str(e)[:200]}
+        from .discord import send_new_bets
+        out["discord"] = send_new_bets(conn)  # each new bet of the rules to Hasan's Discord, now (sbmodel/discord.py)
         from .notify import push_new_bets
         out["phone_alerts"] = push_new_bets(conn)  # each new staked bet to Hasan's phone, now (sbmodel/notify.py)
         try:  # the shadow log is research: its failure doesn't stop the card
