@@ -3,12 +3,13 @@ name: nightly
 run-name: ${{ github.event.inputs.command || 'wallets' }}${{ github.event_name == 'schedule' && ' (timer)' || '' }}
 
 on:
-  # Hasan's schedule since Dec 25, Toronto time (sbmodel/schedule.py): bet scans (`pregame`, the only runs that place bets)
-  # at 7:50 AM and every hour to 9:50 PM, and a wallet run (`wallets`: find new wallets, regrade the wallets and the bets)
-  # about every 3 hours, day and night. The first wallet run from 5 AM on is the day's nightly.
+  # Hasan's schedule since Dec 26, Toronto time (sbmodel/schedule.py): bet scans (`pregame`, the only runs that place bets)
+  # at 7:50 AM and every hour to 9:50 PM, and at 10:41 PM, 2:41 AM and 6:41 AM, and a wallet run (`wallets`: find new
+  # wallets, regrade the wallets and the bets) about every 3 hours, day and night. The first wallet run from 5 AM on is the
+  # day's nightly.
   # GitHub can't hold those times: it starts a line below 4 to 10 hours late (Dec 16-22) and doesn't queue the line's next
-  # one meanwhile. So a Claude scheduled task starts each scan on the minute and asks for a wallet run after it, and the
-  # lines below only ask for wallet runs, which is what covers the night, at no Claude usage. `--if-stale` does nothing
+  # one meanwhile. So Claude scheduled tasks start each scan on the minute and ask for a wallet run after it, and the
+  # lines below only ask for wallet runs, between the night's scans too, at no Claude usage. `--if-stale` does nothing
   # when no wallet run is due or a scan is near, so six lines (about 25 starts a day, at no set time) are not too many.
   # The dispatcher (supabase/functions/dispatcher) could start all of it on time without Claude, once its GitHub token is set.
   schedule:

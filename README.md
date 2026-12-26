@@ -76,9 +76,11 @@ Kelly on the $10,000 bankroll, rounded down, from 0.5 units up to 5 units ($500)
 a tail with 20+ settled bets there at a CLV above zero, no habit of betting both sides or selling early, a bet at
 least its usual size, an edge above zero and my price no more than 5% below its entry. An NBA side the drop alone
 would stop is looked up in the league's injury report (Hasan, Dec 23; `sbmodel/nbanews.py`, read with the
-`nbainjuries` package): a change in any player's status on either team since the tail first bought is news and a skip,
-no change lets the bet through at the lower price, and a report that can't be read, or a team that hasn't filed for
-the game, is still a skip. The side's confidence (the chance it beats the no-vig close at my price, from that tail's
+`nbainjuries` package): news against the side since the tail first bought is a skip, no such news lets the bet through at
+the lower price, and a report that can't be read, or a team that hasn't filed for the game, is still a skip. News is a
+change in a player's status. It is against a team's moneyline or spread when one of its players is less likely to play or
+one of the other team's likelier; for a total, players going out are against the over and players coming back against
+the under. The side's confidence (the chance it beats the no-vig close at my price, from that tail's
 past bets: 100 x (hits + 25) / (past bets + 50)) is shown and changes no stake. Each side goes into `rule_picks`, BET
 or SKIP with every number and the check that decided it; `dash.rule_card` lists the ones still to come,
 `dash.rule_log` all of them, `dash.rule_record` is the record (CLV at my price, fills, P&L) and `dash.rule_confidence`
@@ -89,9 +91,9 @@ rows).
 
 A bet is a resting buy, and waits for its price until the start. Every run first looks at the ones still waiting
 (`check_open`): one the price has come down to is marked filled and stays in the record. An NBA one that hasn't filled
-is cancelled once the injury report shows a change in any player's status on either team since it went in (Hasan, Dec
-23: "yes apply that same rule to buys that haven't filled yet"); if the report can't be read it stays until the next
-run. A cancelled buy keeps its row, verdict BET with `check_code` 'cancelled' and the news in `decided_by`. It has no
+is cancelled once the injury report shows news against it since it went in (Hasan, Dec 23: "yes apply that same rule to
+buys that haven't filled yet"); news that only helps it leaves it alone (Dec 26: "don't cancel bets for injury news that is
+in our favour like curry being available"), and if the report can't be read it stays until the next run. A cancelled buy keeps its row, verdict BET with `check_code` 'cancelled' and the news in `decided_by`. It has no
 P&L or CLV in the record, frees its stake for the game's other bets, and the side isn't bet again. Its close is still
 graded, to show what cancelling saves or costs.
 
@@ -195,22 +197,24 @@ when a run started in the last 20 minutes. It needs the Edge Function secret `GI
 that is set it only notes each slot in `dispatch_log` (its slots are older than the schedule below: set them to that when the
 token is added), and a Claude scheduled task starts the timed runs instead.
 
-**The schedule** (`sbmodel/schedule.py`; Hasan, Dec 25; Toronto time) has two kinds of run:
-- *Bet scans* (`pregame`), 15 a day: 7:50 AM, then every hour to 9:50 PM ("create hourly scans 10 minutes before 8 am - 9
-  pm so 7:50 am 8:50 am etc then remove all other scans", then a late-night one). They are the only runs that place bets. A
+**The schedule** (`sbmodel/schedule.py`; Hasan, Dec 25 and 26; Toronto time) has two kinds of run:
+- *Bet scans* (`pregame`), 18 a day: 7:50 AM, then every hour to 9:50 PM ("create hourly scans 10 minutes before 8 am - 9
+  pm so 7:50 am 8:50 am etc then remove all other scans", then a late-night one), and at 10:41 PM, 2:41 AM and 6:41 AM (Dec
+  26, after the 90-day replay, which did best with all 18). They are the only runs that place bets. A
   scan reads the tracked wallets' new bets, refreshes the card, logs new bets and sends them, cancels unfilled NBA buys on
-  injury news and grades finished games; it never finds, scores or removes a wallet. The Claude scheduled task starts them on the
-  minute, since GitHub starts its own timed runs 4 to 10 hours late.
+  injury news against them and grades finished games; it never finds, scores or removes a wallet. Two Claude scheduled tasks,
+  one for the hourly scans and one for the night ones, start them on the minute, since GitHub starts its own timed runs 4 to
+  10 hours late.
 - *Wallet runs* (`wallets`), about every 3 hours, day and night ("the scans every 3 hours or so finding new wallets and
   regrading current wallets/bets"): find new wallets, read every tracked wallet's new bets, settle them, get their
   closing prices, score every wallet, grade the paper bets, and check the open buys (filled, or off on injury news). They
   place no bets. The first from 5 AM on is the day's `nightly`, which also applies the schema, takes out wallets that add
-  nothing and games past the retention, and gives the tables' space back. The scheduled task asks for one after each scan, and GitHub's
-  timer asks at no set time (six lines, about 25 starts a day, no Claude usage), which covers the night. Both use `--if-stale`: it
-  runs one only if the last started 160 minutes ago or more and no scan is due within 40 minutes, and a long one stops
+  nothing and games past the retention, and gives the tables' space back. The scheduled tasks ask for one after each scan, and
+  GitHub's timer asks at no set time (six lines, about 25 starts a day, no Claude usage), between the night's scans too. Both
+  use `--if-stale`: it runs one only if the last started 160 minutes ago or more and no scan is due within 40 minutes, and a long one stops
   reading before the next scan.
 
-How much each schedule catches, over 45 days, counting the sides his tails bought in cells that pass the strict rule's
+How much each hourly schedule catches, over 45 days, counting the sides his tails bought in cells that pass the strict rule's
 bettor tests, with a scan's bets in 4 minutes after it starts and at least 5 before the game: the thirteen scans until Dec 25 772 of 913 (85%), the
 14 hourly ones 752 (82%), with 9:50 PM 787 (86%). A later extra scan would add little more (2:50 AM 8 more than 9:50 PM,
 3:50 AM 11, nearly all esports), and 9:50 PM is the last look at injury news before the 10:00 and 10:30 PM starts. Of the
