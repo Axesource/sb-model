@@ -1,3 +1,4 @@
+"""several changes at once"""
 from var import *
 def comb(vs,ns):
     p={}; ex=[]; po=[]

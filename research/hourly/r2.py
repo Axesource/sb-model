@@ -1,3 +1,4 @@
+"""the first 60 days: every change by itself -> tune.pkl, badcells.json"""
 import sys,time,duckdb; from var import *
 name=sys.argv[1] if len(sys.argv)>1 else 'hourly'
 S=1795582800; D=full(name); D=D[D['T']<S]; T=D[D.w.isin(ids())]; dl=prep(T,LIVE); B=go(T,{},dl)

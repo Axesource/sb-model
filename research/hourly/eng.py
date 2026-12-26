@@ -1,9 +1,10 @@
 """The bet rules over the scan rows (sbmodel/rules.py + strict.py), and the paper record they make."""
-import numpy as np,pandas as pd,csv,gzip
+import numpy as np,pandas as pd,csv,gzip,os
 def tracked():
+    """the tracked wallets: CSVs with a wallet column, comma separated in $TRACKED_CSV (.gz is read too)"""
     a=set()
-    for p,o in (('/home/user/w/exp/sb-model-export/data/wallet_scores.csv',open),('/mnt/project-files/wallets/tracked-wallets.csv',open),('/mnt/project-files/research/archive/2026-12-13T212206Z-cleanup-sources.csv.gz',gzip.open)):
-        with o(p,'rt') as f: a|={r['wallet'].lower() for r in csv.DictReader(f)}
+    for p in os.environ['TRACKED_CSV'].split(','):
+        with (gzip.open if p.endswith('.gz') else open)(p,'rt') as f: a|={r['wallet'].lower() for r in csv.DictReader(f)}
     return a
 LIVE=dict(kelly=.25,min_bets=20,prior=50,min_edge=0.,max_drop=5.,habit=10.,strict=1,z=1.96,per_day=20.,both=5.,min_hours=0.,net=1,cap=500.,min_stake=50.,bank=10000.,wz=1.96)
 def load(path,ids=None):
@@ -22,7 +23,6 @@ def prep(d,p):
     d=d[d.role_ok if p.get('role') is None else p['role'](d)].copy()
     g=d.groupby(['T','w','cid']).tid.transform('nunique'); d['bothhere']=g>1
     k=d[d.both_*100<=p['habit']]
-    a=k.groupby(['T','cid','tid']).agg(full=('stk',lambda s:0),anyw=('w','size')).reset_index() if False else None
     k=k.assign(fu=(k.stk>=k.usual).astype(int))
     s=k.groupby(['T','cid','tid']).agg(full=('fu','sum'),anyw=('fu','size')).reset_index()
     tot=s.groupby(['T','cid']).anyw.transform('sum'); s['opp']=tot-s.anyw     # a wallet on both sides counts once a side

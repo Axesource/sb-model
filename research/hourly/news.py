@@ -1,5 +1,6 @@
-import sys,gzip,json,glob,datetime as dt,duckdb,numpy as np,pandas as pd,logging
-sys.path.insert(0,'/home/user/sb-model'); from sbmodel import nbanews as N
+"""Past NBA injury reports (research/nba_reports.py's files, in ./nba) through the live news rule (sbmodel/nbanews.py)"""
+import os,sys,gzip,json,glob,datetime as dt,duckdb,numpy as np,pandas as pd,logging
+sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','..')); from sbmodel import nbanews as N
 logging.disable(logging.WARNING)
 class News:
     def __init__(s,path='nba/nba_reports-*.json.gz'):
@@ -21,8 +22,6 @@ class News:
     def nonews(s,d):
         """rows whose price drop is let through: nba, no news since the bettor's first buy"""
         o=np.zeros(len(d),bool); m=((d.sport=='nba')&(d.bid/d.entry-1<-.0)&d.role_ok&(d.rn>=20)&(d.cp>0)&(d.bid>0)&(d.bid/d.entry<.95)&(d.stk>=d.usual)).to_numpy()
-        for i in np.flatnonzero(m):
-            r=d.iloc[i] if False else None
         for i,ev,gs,t1,td in zip(np.flatnonzero(m),d.ev[m],d.gs[m],d.t1[m],d.td[m]): o[i]=s.ask(ev,gs,t1,td) is False
         return o
     def cancel(s,b,scans):

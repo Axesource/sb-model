@@ -1,6 +1,6 @@
 """base tables. usage p02.py"""
 import duckdb,time,glob,os,numpy as np
-t=time.time(); T='/home/user/tape/raw'
+t=time.time(); T=os.environ['TAPE']
 END=int(os.environ.get('END',1798200000))   # games starting before this (Dec 25 12:00 UTC)
 if os.path.exists('b.db'): os.remove('b.db')
 c=duckdb.connect('b.db'); c.sql("set threads=4; set memory_limit='11GB'; set preserve_insertion_order=false; set temp_directory='tmp'")

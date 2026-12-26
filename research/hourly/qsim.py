@@ -1,3 +1,4 @@
+"""The best bid and ask at a moment, read from the resting orders that traded, and whether a resting buy filled"""
 import numpy as np, numba as nb, pandas as pd, duckdb
 
 _z = np.load("ev.npz", allow_pickle=True)

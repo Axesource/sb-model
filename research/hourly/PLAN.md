@@ -1,5 +1,8 @@
 # The 90-day hourly backtest: the plan (Dec 25, written before any change was tested)
 
+*Changed after it was written, before any change was tested: Hasan added a 9:50 PM scan to the live schedule, so the replay
+has 15 scans a day, 7:50 AM to 9:50 PM. `RESULTS.md` has the outcome.*
+
 Hasan, Dec 25: backtest tracked wallets' bets over the last 90 days with a scan every hour of the day, then improve the
 model with what it shows.
 

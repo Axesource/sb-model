@@ -1,4 +1,0 @@
-import duckdb
-c=duckdb.connect()
-print(c.sql("""select strftime(to_timestamp(ts) at time zone 'UTC','%Y-%m-%d') d, count(*) n, round(sum(usdc)/1e6,1) musd, count(distinct wallet) w, count(distinct tid) toks, count(distinct ex) from read_csv('/home/user/tape/raw/fills-*',header=true,columns={'ts':'BIGINT','block':'BIGINT','log_index':'INTEGER','ex':'VARCHAR','wallet':'VARCHAR','role':'VARCHAR','side':'VARCHAR','tid':'BIGINT','usdc':'DOUBLE','shares':'DOUBLE','fee':'DOUBLE'}) where ts>=1790380800 group by 1 order by 1""").df().to_string())
-print(c.sql("""select strftime(to_timestamp(try_cast(gs as bigint)) at time zone 'UTC','%Y-%m-%d') d, count(*) n, count(payout) p from read_csv('/home/user/tape/raw/catalogue.csv.gz',header=true,quote='"',escape='"',all_varchar=true) where try_cast(gs as bigint)>=1796083200 group by 1 order by 1""").df().to_string())

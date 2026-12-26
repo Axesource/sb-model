@@ -1,2 +1,0 @@
-cd /home/user/tape; for p in 7 8 9 10; do curl -s -H "Authorization: Bearer x" -o /dev/null http://localhost 2>/dev/null; gh api "repos/axesource/sb-model/releases/483416984/assets?per_page=100&page=$p" --jq '.[]|select(.name|startswith("p"))|[.name,.size,.id,.browser_download_url,.updated_at]|@tsv'; done > passets.tsv
-grep pstate passets.tsv | cut -f4 | while read u; do curl -sL $u; echo; done; grep -c pfills passets.tsv; awk '{s+=$2}END{print s/1e6 " MB"}' passets.tsv

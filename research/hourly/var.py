@@ -1,3 +1,4 @@
+"""The 73 changes to the live rules, and how a changed record is compared with the live one"""
 from eng import *
 from qsim import F
 SOC=None

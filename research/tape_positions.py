@@ -1,7 +1,7 @@
 """The sports tape's missing exchange: fills on Polymarket's Protocol V2 exchange (0xe3333...).
 
-New markets have moved there since November 2, 2026. research/tape.py reads only the two older exchanges, so its tape
-thins out from December 4 and is all but empty from December 18, although its catalogue has the new markets' tokens.
+New markets have moved there since November 2, 2026. research/tape.py read only the two older exchanges, so its tape
+thinned out from December 4 and was all but empty from December 18, although its catalogue had the new markets' tokens.
 The new exchange emits the same OrderFilled event with the same layout (its token ids are position ids).
 
 `python -m research.tape_positions --shard i --of n` (the backtest workflow, job.txt "tape_positions 6") splits the
@@ -22,7 +22,7 @@ from . import tape as T
 from .common import emit
 from .release import Release
 
-POSITIONS = "0xe3333700ca9d93003f00f0f71f8515005f6c00aa"
+POSITIONS = T.EXCHANGES["p"]
 FIRST_BLOCK = 97_750_000       # November 23, 2026: nothing in the catalogue traded there before (read on Dec 25)
 LEGACY_FROM = 99_469_992       # where research/tape.py had read to on December 22
 PART_BLOCKS = 25_000
@@ -53,7 +53,7 @@ async def read(rel, tid_of: dict[str, int], shard: int, of: int, deadline: float
         stop = min(start - start % PART_BLOCKS + PART_BLOCKS, end)
         if start < LEGACY_FROM:
             stop = min(stop, LEGACY_FROM)
-        address = [POSITIONS] + (list(T.EXCHANGES.values()) if start >= LEGACY_FROM else [])
+        address = list(T.EXCHANGES.values()) if start >= LEGACY_FROM else [POSITIONS]
         while b < stop and time.time() < deadline:
             res = await client.get(Query(from_block=b, to_block=stop, field_selection=fields,
                                          logs=[LogSelection(address=address, topics=[[T.ORDER_FILLED]])]))

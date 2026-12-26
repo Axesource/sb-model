@@ -110,7 +110,8 @@ DEFAULTS = {
     "rule_conf_prior_hits": 25,    # confidence = 100 x (hits + 25) / (past bets + 50)
     "rule_conf_prior_bets": 50,
     "rule_strict": 0,              # 1: the tests of sbmodel/strict.py decide the bets too
-    "strict_min_z": 1.96,          # CLV a copier could get in this sport and bet type, in standard errors above zero
+    "strict_min_z": 2.5,           # CLV a copier could get in this sport and bet type, in standard errors above zero (1.96 until
+                                   # the 90-day hourly backtest, research/hourly)
     "strict_max_per_day": 20.0,    # bets a day; busier wallets are mostly bots
     "strict_max_both_pct": 5.0,    # both sides of a market, on at most this share of their markets
     "strict_min_hours": 0.0,       # hours left before the start; 0 is off (Hasan, Dec 25; the study's cutoff is 6)

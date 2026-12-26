@@ -252,6 +252,12 @@ def test_recent_days_go_first_then_the_older_gap(monkeypatch):
     assert todo == [[p, None], [86_175_000, p]] and state["recent_first"]
     # Later runs keep the saved plan.
     assert T.plan_ranges({"todo": todo, "recent_first": True}, head=99_100_000) == todo
+    # A tape read before the Protocol V2 exchange was added carries on where research/tape_positions.py stopped, once.
+    old = {"todo": [[99_469_992, None], [86_175_000, p]], "recent_first": True}
+    todo = T.plan_ranges(old, head=99_700_000)
+    assert todo == [[T.POSITIONS_READ_TO, None], [86_175_000, p]] and old["positions"]
+    todo = [[99_700_000, None], [86_175_000, p]]
+    assert T.plan_ranges({**old, "todo": todo}, head=99_800_000) == todo
 
 
 def test_chain_reads_the_head_range_then_the_gap(tmp_path, monkeypatch):
