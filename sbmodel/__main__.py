@@ -49,7 +49,8 @@
   discordtest send one test message to the Discord channel, to check the DISCORD_WEBHOOK_URL secret
               (sbmodel/discord.py); every run that logs a bet sends it the same way. With
               --last, the latest bet and its status; with --record, the track record, to its own channel
-              (DISCORD_RECORD_WEBHOOK_URL; sbmodel/discord_record.py)
+              (DISCORD_RECORD_WEBHOOK_URL; sbmodel/discord_record.py); with --page, the wallet lists as a
+              picture and a page to download, to that channel too (sbmodel/discord_wallets.py)
   fills       check the open resting buys against the prices since they went in: filled so far, or still resting
               (every wallet run and bet scan does it too; check_open_fills in sbmodel/grading.py)
 """
@@ -98,6 +99,7 @@ def main(argv=None):
                          "candidate: kept while it doesn't bet, so it's read again when it does)")
     ap.add_argument("--last", action="store_true", help="discordtest: send the latest bet again, with its status")
     ap.add_argument("--record", action="store_true", help="discordtest: send the track record to its own channel")
+    ap.add_argument("--page", action="store_true", help="discordtest: send the wallets page to the track record's channel")
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -108,6 +110,10 @@ def main(argv=None):
     if set(args.commands) == {"discordtest"}:
         from .discord import send_last, send_test
         from .discord_record import send_now
+        if args.page:
+            from .discord_wallets import send
+            log.info("Discord: %s", send(db.connect()))
+            return
         log.info("Discord: %s", send_now(db.connect()) if args.record else
                  send_last(db.connect()) if args.last else send_test())
         return

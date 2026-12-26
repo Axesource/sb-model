@@ -1,0 +1,256 @@
+<meta name="dash-one-writer">
+<meta name="dash-form" content="dashboard">
+<style>
+.wb{display:grid;gap:var(--cds-gap-xl);font-family:var(--font-anthropic-sans);color:var(--color-fg);min-width:0}
+.wb *{box-sizing:border-box;min-width:0}
+.wb h1{font-family:var(--font-anthropic-serif);font-weight:400;font-size:clamp(28px,4.5vw,40px);line-height:1.1;margin:0 0 8px}
+.wb h2{font-size:var(--cds-font-size-heading);font-weight:var(--cds-font-weight-medium);margin:0 0 4px}
+.wb p{margin:0;max-width:72ch;line-height:1.5}
+.wb-mut{color:var(--color-fg-muted)}
+.wb-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--cds-gap-md)}
+.wb-tab{--c:var(--cds-chart-muted);font:inherit;color:inherit;text-align:start;cursor:pointer;background-color:var(--color-panel);border:1px solid var(--color-border-line);border-radius:var(--cds-radius);padding:var(--cds-pad-lg);display:grid;gap:4px;align-content:start}
+.wb-tab b{font-family:var(--font-anthropic-serif);font-weight:400;font-size:clamp(28px,5vw,44px);line-height:1;font-variant-numeric:tabular-nums}
+.wb-tab .wb-n{display:flex;align-items:center;gap:8px;font-weight:var(--cds-font-weight-medium)}
+.wb-tab .wb-n::before{content:"";width:11px;height:11px;border-radius:50%;background:var(--c);flex:none}
+.wb-tab small{font-size:13px;color:var(--color-fg-muted);line-height:1.4}
+.wb-tab[aria-pressed=true]{border-color:var(--color-fg);box-shadow:inset 0 0 0 1px var(--color-fg)}
+.wb-tab:focus-visible,.wb-btn:focus-visible,.wb th button:focus-visible,.wb a:focus-visible,.wb input:focus-visible{outline:2px solid var(--color-fg);outline-offset:2px}
+.wb-chart{position:relative;min-height:340px}
+.wb-chart svg{display:block;width:100%}
+.wb-chart text{font-size:var(--cds-font-size-caption);fill:var(--cds-text-secondary);font-family:var(--font-anthropic-sans)}
+.wb-tip{position:absolute;pointer-events:none;background:var(--cds-surface-popover);border:1px solid var(--cds-border);box-shadow:var(--cds-shadow-popover);border-radius:8px;padding:8px 10px;font-size:13px;line-height:1.45;width:210px;overflow-wrap:anywhere}
+.wb-bar{display:flex;flex-wrap:wrap;gap:var(--cds-gap-md);align-items:center;margin:14px 0 10px}
+.wb-bar input[type=search]{font:inherit;font-size:16px;height:40px;flex:1 1 210px;padding:0 12px;color:inherit;background-color:var(--color-panel);border:1px solid var(--color-border-line);border-radius:var(--cds-radius)}
+.wb-bar select{height:40px}
+.wb-bar label{display:flex;align-items:center;gap:7px;min-height:40px;cursor:pointer}
+.wb-btn{font:inherit;color:inherit;cursor:pointer;height:40px;padding:0 14px;background-color:var(--color-panel);border:1px solid var(--color-border-line);border-radius:var(--cds-radius)}
+.wb-scroll{overflow-x:auto;border:1px solid var(--color-border-line);border-radius:var(--cds-radius)}
+.wb table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+.wb th,.wb td{padding:9px 12px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--color-border-line)}
+.wb tbody tr:last-child td{border-bottom:0}
+.wb th{font-weight:var(--cds-font-weight-medium);color:var(--color-fg-muted);font-size:13px;padding-block:0}
+.wb th button{font:inherit;color:inherit;background:none;border:0;padding:11px 0;cursor:pointer;min-height:40px}
+.wb th[aria-sort] button{color:var(--color-fg)}
+.wb th[aria-sort=descending] button::after{content:" \2193"}
+.wb th[aria-sort=ascending] button::after{content:" \2191"}
+.wb .wb-l{text-align:left}
+.wb td a{color:inherit;font-weight:var(--cds-font-weight-medium);display:block;max-width:210px;overflow:hidden;text-overflow:ellipsis}
+.wb td small{color:var(--color-fg-muted);font-size:13px}
+.wb-neg{color:var(--color-bad)}
+.wb-foot{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:12px}
+.wb-defs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 32px;margin:12px 0 0}
+.wb-defs dt{font-weight:var(--cds-font-weight-medium)}
+.wb-defs dd{margin:2px 0 0;line-height:1.5;color:var(--color-fg-muted);max-width:62ch}
+@media(max-width:640px){.wb-tabs,.wb-defs{grid-template-columns:repeat(2,minmax(0,1fr))}.wb-defs{grid-template-columns:minmax(0,1fr)}.wb-tab{padding:var(--cds-pad-md)}.wb td a{max-width:140px}.wb th,.wb td{padding-inline:9px}}
+</style>
+<div class="wb">
+  <header>
+    <h1 id="title">Tails, fades and neutrals</h1>
+    <p>As of the <b data-draw="day" data-source="board" data-field="day">—</b> scoring, <b data-draw="moves" data-source="summary" data-field="joined" data-row="0">—</b> wallets have a different grade from the scoring before, or are new to the list.</p>
+  </header>
+
+  <div class="wb-tabs">
+    <button type="button" class="wb-tab" id="tails" data-role="tail" aria-pressed="true" style="--c:var(--wb-tail)"><span class="wb-n">Tails</span><b data-draw="n-tail" data-source="summary" data-field="tail" data-row="0">—</b><small>Beat the closing line and are up money. Only these can start a bet.</small></button>
+    <button type="button" class="wb-tab" id="fades" data-role="fade" aria-pressed="false" style="--c:var(--wb-fade)"><span class="wb-n">Fades</span><b data-draw="n-fade" data-source="summary" data-field="fade" data-row="0">—</b><small>Lose to the closing line and are down money.</small></button>
+    <button type="button" class="wb-tab" id="neutrals" data-role="neutral" aria-pressed="false" style="--c:var(--wb-neutral)"><span class="wb-n">Neutrals</span><b data-draw="n-neutral" data-source="summary" data-field="neutral" data-row="0">—</b><small>Enough bets to grade, but no clear edge either way.</small></button>
+    <button type="button" class="wb-tab" id="holds" data-role="hold" aria-pressed="false" style="--c:var(--wb-hold)"><span class="wb-n">Holds</span><b data-draw="n-hold" data-source="summary" data-field="hold" data-row="0">—</b><small>Past winners in a slump, or winners the closing line doesn't back yet.</small></button>
+  </div>
+
+  <section id="map" data-embeddable>
+    <h2>Tails sit to the right, fades to the left</h2>
+    <p class="wb-mut">Each dot is a wallet over its last 90 days. The group you pick above is drawn in front. Anything beyond the edges sits on the edge. Click a dot to find it in the table.</p>
+    <div class="wb-chart" data-draw="map" data-source="board"></div>
+  </section>
+
+  <section id="list">
+    <h2 class="wb-h" data-role="tail">Tail wallets</h2>
+    <h2 class="wb-h" data-role="fade" hidden>Fade wallets</h2>
+    <h2 class="wb-h" data-role="neutral" hidden>Neutral wallets</h2>
+    <h2 class="wb-h" data-role="hold" hidden>Hold wallets</h2>
+    <p class="wb-mut">Rank 1 has the best rating, or the worst among fades. Press a column to sort by it. Names open the wallet on Polymarket.</p>
+    <div class="wb-bar">
+      <input type="search" id="q" placeholder="Name or address" aria-label="Search by name or address">
+      <select class="dash-select" id="sport" data-draw="sport" data-source="board" aria-label="Main sport"></select>
+      <label><input type="checkbox" id="fresh"> New to this group</label>
+      <label><input type="checkbox" id="active"> Bet in the last 7 days</label>
+      <button type="button" class="wb-btn" id="copy">Copy addresses</button>
+      <span class="wb-mut" role="status" data-draw="copied"></span>
+    </div>
+    <div class="wb-scroll">
+      <table data-source="board" data-row-key="wallet">
+        <thead><tr>
+          <th data-field="rank" data-sort="rank" aria-sort="ascending"><button type="button">Rank</button></th>
+          <th class="wb-l">Wallet</th>
+          <th data-field="rating" data-sort="rating"><button type="button">Rating</button></th>
+          <th data-field="clv" data-sort="clv"><button type="button">CLV</button></th>
+          <th data-field="luck" data-sort="luck"><button type="button">Luck range</button></th>
+          <th data-field="roi" data-sort="roi"><button type="button">ROI</button></th>
+          <th data-field="pnl" data-sort="pnl"><button type="button">90-day P&amp;L</button></th>
+          <th data-field="settled" data-sort="settled"><button type="button">Bets</button></th>
+          <th>Won–lost</th>
+          <th data-field="usual" data-sort="usual"><button type="button">Usual bet</button></th>
+          <th data-field="life" data-sort="life"><button type="button">Lifetime P&amp;L</button></th>
+          <th class="wb-l">Main sports</th>
+          <th data-sort="last"><button type="button">Last bet</button></th>
+          <th class="wb-l">Grade before</th>
+        </tr></thead>
+        <tbody data-draw="rows"></tbody>
+      </table>
+    </div>
+    <div class="wb-foot"><span class="wb-mut" data-draw="shown">—</span><button type="button" class="wb-btn" id="more">Show 50 more</button></div>
+  </section>
+
+  <section id="meaning">
+    <h2>What the numbers mean</h2>
+    <dl class="wb-defs">
+      <div><dt>CLV</dt><dd>Closing line value, in cents. How far the price moved their way between 10 minutes after they bet and the start of the game. The best sign of a sharp bettor.</dd></div>
+      <div><dt>Luck range</dt><dd>How far CLV could be from zero by chance, in cents. Tails and fades normally have to clear it.</dd></div>
+      <div><dt>Rating</dt><dd>Estimated edge in cents per share. It blends CLV with results and shrinks when there are few bets. A fade's rating uses CLV only.</dd></div>
+      <div><dt>Small sample</dt><dd>Under 50 settled bets. Mostly big bettors averaging $10,000 or more a bet, who can be a tail from 5 bets without clearing the luck range.</dd></div>
+      <div><dt>Lifetime P&amp;L</dt><dd>All-time sports profit from Polymarket's leaderboard. A dash means the wallet isn't on it.</dd></div>
+      <div><dt>Not listed</dt><dd>Tracked wallets that don't have enough bets to grade yet, usually 50, and removed bots.</dd></div>
+    </dl>
+  </section>
+</div>
+<script>
+const load = {description: 'Unpacks one array per wallet into named columns.', fn: ({answer}) => {
+  const m = String(answer).match(/^<untrusted-data-[^>]+>\n([\s\S]*)\n<\/untrusted-data-/m);
+  if (!m) throw new Error(String(answer).slice(0, 300));
+  const top = JSON.parse(m[1])[0];
+  const names = ['wallet', 'name', 'role', 'rank', 'rating', 'clv', 'luck', 'roi', 'pnl', 'settled', 'wins', 'losses', 'usual', 'life', 'last', 'before', 'sports'];
+  return JSON.parse(top.wallets || '[]').map((r) => ({...Object.fromEntries(names.map((n, i) => [n, r[i]])), day: top.day, day_before: top.prev_day}));
+}};
+dash.loader('ranked', load);
+dash.loader('neutral_top', load);
+dash.loader('neutral_rest', load);
+dash.calc('board', {title: 'All graded wallets', description: 'Tails, holds, fades and neutrals in one list.', inputs: ['ranked', 'neutral_top', 'neutral_rest'],
+  fn: (ranked, neutralTop, neutralRest) => [...ranked, ...neutralTop, ...neutralRest]});
+dash.calc('summary', {title: 'Wallets in each group', description: 'Counts by grade, and wallets whose grade differs from the scoring before.', inputs: ['board'],
+  fn: (board) => { const n = (r) => board.filter((w) => w.role === r).length;
+    return [{tail: n('tail'), fade: n('fade'), neutral: n('neutral'), hold: n('hold'), joined: board.filter((w) => w.before !== w.role).length}]; }});
+</script>
+<script>
+const all = (s) => document.querySelectorAll(s);
+const S = {role: 'tail', sort: 'rank', dir: 1, q: '', sport: '', fresh: false, active: false, n: 50};
+const COLOR = {tail: dash.colors[0], fade: 'var(--color-bad)', neutral: 'var(--cds-chart-muted)', hold: 'var(--color-warn)'};
+const LABEL = {tail: 'Tail', fade: 'Fade', neutral: 'Neutral', hold: 'Hold'};
+all('.wb').forEach((el) => { for (const r in COLOR) el.style.setProperty('--wb-' + r, COLOR[r]); });
+
+const int = d3.format(','), sg = (v, d) => (v < 0 ? '−' : v > 0 ? '+' : '') + Math.abs(v).toFixed(d);
+const usd = (v) => (v < 0 ? '−$' : '$') + int(Math.abs(v));
+const utc = d3.utcFormat('%b %-d'), loc = d3.timeFormat('%b %-d');
+const title = (w) => { const n = w.name || ''; return !n || /^0x[0-9a-f]{10,}/i.test(n) ? w.wallet.slice(0, 6) + '…' + w.wallet.slice(-4) : n; };
+// If the neutrals fail to load, the other groups still show.
+const board = () => { const b = dash.data('board'); if (b.status === 'ok') return b;
+  const r = dash.data('ranked'); return b.status !== 'loading' && r.status === 'ok' ? {...r, partial: true} : b; };
+const list = () => {
+  const b = board(); if (b.status !== 'ok') return [];
+  const q = S.q.trim().toLowerCase(), week = Date.now() / 1000 - 7 * 86400;
+  return b.data.filter((w) => w.role === S.role && (!q || (w.name || '').toLowerCase().includes(q) || w.wallet.includes(q))
+      && (!S.sport || (w.sports || '').split(' ').includes(S.sport)) && (!S.fresh || w.before !== w.role) && (!S.active || w.last > week))
+    .sort((a, c) => { const x = a[S.sort], y = c[S.sort]; return x == null ? (y == null ? 0 : 1) : y == null ? -1 : S.dir * (x - y) || a.rank - c.rank; });
+};
+const chrome = () => {
+  const n = list().length;
+  all('.wb-tab').forEach((b) => b.setAttribute('aria-pressed', b.dataset.role === S.role));
+  all('.wb-h').forEach((h) => { h.hidden = h.dataset.role !== S.role; });
+  all('.wb th[data-sort]').forEach((t) => { if (t.dataset.sort === S.sort) t.setAttribute('aria-sort', S.dir > 0 ? 'ascending' : 'descending'); else t.removeAttribute('aria-sort'); });
+  all('#more').forEach((b) => { b.hidden = n <= S.n; });
+  all('#copy').forEach((b) => { b.disabled = !n; });
+};
+const redraw = (map) => { chrome(); dash.draw('rows'); dash.draw('shown'); if (map) dash.draw('map'); };
+const pick = (role) => { S.role = role; S.sort = 'rank'; S.dir = 1; S.n = 50; };
+const setQ = (v) => { S.q = v; all('#q').forEach((i) => { i.value = v; }); };
+
+const num = (name, f) => dash.draw(name, (el) => { const s = dash.data('summary'); el.textContent = s.status === 'ok' ? int(s.data[0][f]) : '—'; });
+num('moves', 'joined');
+dash.draw('day', (el) => { const b = board(); el.textContent = b.status === 'ok' && b.data[0] ? utc(new Date(b.data[0].day)) : '—'; });
+['tail', 'fade', 'neutral', 'hold'].forEach((r) => dash.draw('n-' + r, (el) => {
+  const b = board(); el.textContent = b.status !== 'ok' || (b.partial && r === 'neutral') ? '—' : int(b.data.filter((w) => w.role === r).length); }));
+
+dash.draw('sport', (sel) => {
+  const b = board(), c = new Map();
+  if (b.status === 'ok') b.data.forEach((w) => (w.sports || '').split(' ').forEach((s) => s && c.set(s, (c.get(s) || 0) + 1)));
+  sel.replaceChildren(new Option('Any main sport', ''), ...[...c].sort((a, d) => d[1] - a[1] || (a[0] < d[0] ? -1 : 1)).map(([s]) => new Option(s.toUpperCase(), s)));
+  sel.value = S.sport; if (sel.value !== S.sport) { S.sport = ''; sel.value = ''; }
+  sel.onchange = () => { S.sport = sel.value; S.n = 50; redraw(); };
+});
+
+const cell = (text, cls) => { const td = document.createElement('td'); td.textContent = text; if (cls) td.className = cls; return td; };
+dash.draw('rows', (tb) => {
+  const b = board(), rows = list().slice(0, S.n), missing = b.partial && S.role === 'neutral';
+  if (!rows.length) {
+    const td = cell(b.status === 'loading' ? 'Loading wallets…' : b.status === 'error' || missing ? "The wallets didn't load." : b.status === 'ok' ? 'No wallet matches these filters.' : 'Waiting for access to the database.', 'wb-l');
+    td.colSpan = 14; const tr = document.createElement('tr'); tr.append(td); tb.replaceChildren(tr); return;
+  }
+  tb.replaceChildren(...rows.map((w) => {
+    const tr = document.createElement('tr'); tr.dataset.key = w.wallet;
+    const who = document.createElement('td'); who.className = 'wb-l';
+    const a = document.createElement('a'); a.href = 'https://polymarket.com/profile/' + encodeURIComponent(w.wallet); a.target = '_blank'; a.rel = 'noopener'; a.textContent = title(w); a.style.textDecoration = 'underline';
+    const sm = document.createElement('small'); const short = w.wallet.slice(0, 6) + '…' + w.wallet.slice(-4);
+    sm.textContent = [title(w) === short ? '' : short, w.settled < 50 ? 'small sample' : ''].filter(Boolean).join(' · ');
+    who.append(a, sm);
+    const sgn = (v, t) => cell(v == null ? '—' : t, v < 0 ? 'wb-neg' : '');
+    tr.append(cell(w.rank), who, sgn(w.rating, w.rating != null && sg(w.rating, 2)), sgn(w.clv, w.clv != null && sg(w.clv, 2) + '¢'),
+      cell(w.luck == null ? '—' : '±' + w.luck.toFixed(2)), sgn(w.roi, w.roi != null && sg(w.roi, 1) + '%'), sgn(w.pnl, w.pnl != null && usd(w.pnl)),
+      cell(int(w.settled)), cell(int(w.wins) + '–' + int(w.losses)), cell(w.usual == null ? '—' : usd(w.usual)), sgn(w.life, w.life != null && usd(w.life)),
+      cell((w.sports || '—').toUpperCase().split(' ').join(', '), 'wb-l'), cell(w.last ? loc(new Date(w.last * 1000)) : '—'),
+      cell(w.before === w.role ? 'Same' : LABEL[w.before] || 'New', 'wb-l'));
+    return tr;
+  }));
+});
+dash.draw('shown', (el) => { const n = list().length; el.textContent = board().status === 'ok' ? 'Showing ' + int(Math.min(S.n, n)) + ' of ' + int(n) : '—'; });
+
+dash.draw('map', (el) => {
+  const b = board();
+  if (b.status !== 'ok') { el.textContent = b.status === 'error' ? "The chart didn't load." : '—'; return; }
+  const W = el.clientWidth, H = W < 520 ? 320 : 380, m = {t: 12, r: 14, b: 44, l: 50};
+  const x = d3.scaleLinear([-4, 4], [m.l, W - m.r]).clamp(true), y = d3.scaleLinear([-50, 50], [H - m.b, m.t]).clamp(true);
+  const order = ['neutral', 'hold', 'fade', 'tail'].filter((r) => r !== S.role).concat(S.role);
+  const pts = b.data.filter((w) => w.clv != null && w.roi != null).sort((p, q) => order.indexOf(p.role) - order.indexOf(q.role));
+  const svg = d3.create('svg').attr('viewBox', [0, 0, W, H]).attr('height', H).attr('role', 'img')
+    .attr('aria-label', 'Scatter of ' + pts.length + ' wallets by closing line value and 90-day return. Tails are right of zero, fades left of zero.');
+  const line = (x1, x2, y1, y2, c) => svg.append('line').attr('x1', x1).attr('x2', x2).attr('y1', y1).attr('y2', y2).style('stroke', c);
+  y.ticks(5).forEach((t) => { line(m.l, W - m.r, y(t), y(t), t ? 'var(--cds-chart-grid)' : 'var(--cds-chart-reference)');
+    svg.append('text').attr('x', m.l - 8).attr('y', y(t) + 4).attr('text-anchor', 'end').text((t < 0 ? '−' : t > 0 ? '+' : '') + Math.abs(t) + '%'); });
+  x.ticks(W < 520 ? 4 : 8).forEach((t) => { if (!t) line(x(t), x(t), m.t, H - m.b, 'var(--cds-chart-reference)');
+    svg.append('text').attr('x', x(t)).attr('y', H - m.b + 18).attr('text-anchor', 'middle').text((t < 0 ? '−' : t > 0 ? '+' : '') + Math.abs(t) + '¢'); });
+  svg.append('text').attr('x', (m.l + W - m.r) / 2).attr('y', H - 6).attr('text-anchor', 'middle').text('CLV per share');
+  svg.append('text').attr('x', m.l + 6).attr('y', m.t + 12).text('90-day ROI');
+  svg.append('g').selectAll('circle').data(pts).join('circle').attr('cx', (w) => x(w.clv)).attr('cy', (w) => y(w.roi))
+    .attr('r', (w) => (w.role === S.role ? 4.5 : 3)).style('fill', (w) => COLOR[w.role]).style('opacity', (w) => (w.role === S.role ? 0.85 : 0.3));
+  const ring = svg.append('circle').attr('r', 7).style('fill', 'none').style('stroke', 'var(--color-fg)').style('stroke-width', 2).style('display', 'none');
+  const tip = document.createElement('div'); tip.className = 'wb-tip'; tip.hidden = true;
+  const front = pts.filter((w) => w.role === S.role), use = front.length ? front : pts;
+  const near = d3.Delaunay.from(use, (w) => x(w.clv), (w) => y(w.roi));
+  const at = (e) => { const [px, py] = d3.pointer(e, svg.node()), w = use[near.find(px, py)]; return w && Math.hypot(x(w.clv) - px, y(w.roi) - py) < 28 ? w : null; };
+  const off = () => { tip.hidden = true; ring.style('display', 'none'); };
+  const show = (e) => {
+    const w = at(e); if (!w) return off();
+    const cx = x(w.clv), cy = y(w.roi); ring.style('display', null).attr('cx', cx).attr('cy', cy);
+    const h = document.createElement('b'); h.textContent = title(w); tip.replaceChildren(h);
+    [LABEL[w.role] + ' #' + w.rank + ', ' + int(w.settled) + ' bets', 'CLV ' + sg(w.clv, 2) + '¢', 'ROI ' + sg(w.roi, 1) + '%, ' + usd(w.pnl)].forEach((t) => { const d = document.createElement('div'); d.textContent = t; tip.append(d); });
+    tip.hidden = false; tip.style.left = Math.max(0, Math.min(W - 212, cx > W / 2 ? cx - 224 : cx + 14)) + 'px'; tip.style.top = Math.max(0, Math.min(H - 110, cy - 40)) + 'px';
+  };
+  svg.style('cursor', 'pointer').on('pointermove', show).on('pointerdown', show).on('pointerleave', off)
+    .on('click', (e) => { const w = at(e); if (!w) return; setQ(w.wallet); S.sport = ''; S.fresh = S.active = false; S.n = 50;
+      all('#sport').forEach((s) => { s.value = ''; }); all('#fresh,#active').forEach((c) => { c.checked = false; }); redraw();
+      all('#list').forEach((s) => s.scrollIntoView({block: 'start'})); });
+  el.replaceChildren(svg.node(), tip);
+});
+
+let said = '', timer;
+dash.draw('copied', (el) => { el.textContent = said; });
+const say = (t) => { said = t; dash.draw('copied'); clearTimeout(timer); timer = setTimeout(() => { said = ''; dash.draw('copied'); }, 4000); };
+all('#copy').forEach((b) => b.addEventListener('click', () => { const l = list();
+  navigator.clipboard.writeText(l.map((w) => w.wallet).join('\n')).then(() => say('Copied ' + int(l.length)), () => say("Couldn't copy here")); }));
+all('.wb-tab').forEach((b) => b.addEventListener('click', () => { pick(b.dataset.role); setQ(''); dash.setLink(b.id); redraw(true); }));
+all('.wb th[data-sort]').forEach((t) => t.addEventListener('click', () => { const k = t.dataset.sort;
+  if (S.sort === k) S.dir = -S.dir; else { S.sort = k; S.dir = k === 'rank' ? 1 : -1; } S.n = 50; redraw(); }));
+all('#q').forEach((i) => i.addEventListener('input', () => { S.q = i.value; S.n = 50; redraw(); }));
+all('#fresh').forEach((c) => c.addEventListener('change', () => { S.fresh = c.checked; S.n = 50; redraw(); }));
+all('#active').forEach((c) => c.addEventListener('change', () => { S.active = c.checked; S.n = 50; redraw(); }));
+all('#more').forEach((b) => b.addEventListener('click', () => { S.n += 50; redraw(); }));
+all('.wb-tab').forEach((b) => { if (location.hash === '#' + b.id) pick(b.dataset.role); });
+dash.onData(chrome);
+</script>
