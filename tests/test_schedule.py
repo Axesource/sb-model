@@ -97,6 +97,24 @@ def test_only_a_bet_scan_places_bets(conn, monkeypatch):
     assert not {"discover.from_big_games", "scoring.score_all"} & set(done)
 
 
+def test_a_scan_decides_and_sends_its_bets_before_it_reads_the_cards_prices(conn, monkeypatch):
+    from sbmodel import dashboard, discord, grading, notify, rules
+    order = []
+
+    def note(name):
+        return lambda *a, **k: order.append(name) or {}
+
+    for module, name in ((rules, "run"), (discord, "send_new_bets"), (dashboard, "current_prices"), (dashboard, "books"),
+                         (dashboard, "fill_check"), (grading, "log_picks"), (grading, "log_shadow"),
+                         (notify, "push_new_bets")):
+        monkeypatch.setattr(module, name, note(name))
+    out = dashboard.refresh(conn, client=object(), log_signals=True)
+    assert order[:3] == ["run", "send_new_bets", "current_prices"] and {"rules", "discord", "paper_log"} <= set(out)
+    order.clear()
+    dashboard.refresh(conn, client=object())        # a wallet run
+    assert order[0] == "current_prices" and "run" not in order
+
+
 def test_githubs_timer_only_ever_asks_for_a_wallet_run():
     text = (Path(__file__).parents[1] / ".github/workflows/nightly.yml").read_text()
     assert "CMD: ${{ github.event.inputs.command || 'wallets' }}" in text

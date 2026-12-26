@@ -123,13 +123,16 @@ def log_extras(conn, decisions: list[dict], written: set[str], expire_s: int = 0
     try:
         first = {(r["wallet"], r["token_id"]): r["at"] for r in conn.execute(
             FIRST_SQL, (sorted({b["wallet"] for _, _, _, b in todo}), sorted(d["token_id"] for d, *_ in todo)))}
+        rows = []
         for d, base, good, b in todo:
             s, bid, ask = b["strict"], d["book"]["bid"], d["book"]["ask"]
-            conn.execute(INSERT_SQL, (
+            rows.append((
                 d["token_id"], base, good, s["check"], s["copy_z"], s["per_day"], s["both_pct"], s["hours"], s["net"],
                 (bid + ask) / 2 if bid is not None and ask is not None else None,
                 first.get((b["wallet"], d["token_id"])), d["decided_at"],
                 expire_s if d["verdict"] == "BET" else 0))
+        with conn.cursor() as cur:
+            cur.executemany(INSERT_SQL, rows)
         conn.commit()
         return len(todo)
     except Exception:
