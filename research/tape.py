@@ -20,7 +20,9 @@ Files go to the repository's `tape` release, never to the database: `catalogue.c
 to find gaps) and `state.json` (the next block to read). `research/tape_board.py` scores wallets from them.
 
 Before 28 Apr 2026 Polymarket ran the V1 exchanges, whose events are laid out differently; they aren't read. The
-Protocol V2 exchange (0xe3333…, positions rather than tokens) isn't read either.
+Protocol V2 exchange (0xe3333…), where new markets have traded since 2 Nov, was added on Dec 25: research/tape_positions.py
+read it up to block POSITIONS_READ_TO, into `pfills-*` files, and from there on this reader has all three. The catalogue
+leaves out Polymarket's "- More Markets" events (their slugs don't end in a date), which hold soccer's totals and spreads.
 """
 from __future__ import annotations
 
@@ -43,6 +45,7 @@ from .common import GAMMA_API, Http, emit
 EXCHANGES = {
     "c": "0xe111180000d2663c0091e4f400237545b87b996b",   # CTF Exchange V2
     "n": "0xe2222d279d744050d28e00520010520000310f59",   # Neg Risk CTF Exchange V2
+    "p": "0xe3333700ca9d93003f00f0f71f8515005f6c00aa",   # Protocol V2, where new markets have traded since Nov 2
 }
 BY_ADDRESS = {v: k for k, v in EXCHANGES.items()}
 # keccak("OrderFilled(bytes32,address,address,uint8,uint256,uint256,uint256,uint256,bytes32,bytes32)")
@@ -50,6 +53,7 @@ ORDER_FILLED = "0xd543adfd945773f1a62f74f0ee55a5e3b9b1a28262980ba90b1a89f2ea84d8
 START_BLOCK = 84_902_353       # the V2 exchanges' deployment (31 Mar 2026); trading moved to them on 28 Apr
 CATALOGUE_FROM = "2026-04-20"
 CATALOGUE_V = 2                # a state.json from an older catalogue build reads the whole catalogue again
+POSITIONS_READ_TO = 99_683_499  # research/tape_positions.py read every exchange up to here
 CONFIRMATIONS = 64             # blocks behind the head, clear of reorgs
 PART_BLOCKS = 25_000           # one fills file per ~14 hours of blocks (a release holds at most 1,000 files)
 HYPERSYNC_URL = os.environ.get("HYPERSYNC_URL", "https://polygon.hypersync.xyz")
@@ -217,13 +221,17 @@ def plan_ranges(state: dict, head: int) -> list[list]:
     tier reads about 900 blocks a minute (~10 days for the whole tape), so the last RECENT_DAYS go first, once: the
     rest of the history is read after them, and the head range is kept up to date before older gaps on each run."""
     todo = [list(r) for r in state.get("todo") or [[int(state.get("next_block", START_BLOCK)), None]]]
+    if state.get("recent_first") and not state.get("positions") and head > POSITIONS_READ_TO:
+        # A tape from before the third exchange was added: its head range carries on where the pfills end.
+        todo = [[max(a, POSITIONS_READ_TO), z] if z is None else [a, z] for a, z in todo]
+        state["positions"] = True
     if RECENT_DAYS and not state.get("recent_first"):
         p = head - RECENT_DAYS * BLOCKS_PER_DAY
         p -= p % PART_BLOCKS
         a, z = todo[0]
         if z is None and a < p:
             todo = [[p, None], [a, p]] + todo[1:]
-        state["recent_first"] = True
+        state["recent_first"] = state["positions"] = True
     return todo
 
 

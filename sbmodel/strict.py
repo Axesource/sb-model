@@ -6,7 +6,8 @@ five tests keep the bets where the edge survives it. They were chosen on the gam
 on the games after:
 
   copyable    the bettor's CLV in this sport and bet type, measured from the price 10 minutes after they bought, is
-              above zero by more than luck explains (strict_min_z standard errors).
+              above zero by strict_min_z standard errors: 2.5, from 1.96 since the 90-day hourly backtest
+              (research/hourly). The study's figures are for 1.96.
   busy        at most strict_max_per_day bets a day over the 90 days.
   both_often  both sides held in at most strict_max_both_pct of their markets.
   late        at least strict_min_hours hours left before the start. Off (0) since the day the rule went on: "Remove

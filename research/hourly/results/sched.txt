@@ -1,0 +1,40 @@
+trac 90d 15 live                  n1097 pnl 575 roi 0.4 clv 1.08 d +0.00±0.00 thru d +0.00±0.00
+trac 90d old 13                   n1215 pnl 4867 roi 2.8 clv 1.55 d +0.47±0.33 thru d +0.36±0.44
+trac 90d 15 + 2:41,6:41,10:41     n1286 pnl 4299 roi 2.4 clv 1.33 d +0.25±0.23 thru d +0.26±0.32
+trac 90d 15 + 2:41                n1221 pnl 2284 roi 1.3 clv 1.25 d +0.17±0.21 thru d +0.17±0.29
+trac 90d 15 + 6:41                n1167 pnl 2570 roi 1.6 clv 1.14 d +0.06±0.10 thru d +0.14±0.15
+trac 90d 15 + 10:41               n1137 pnl 1935 roi 1.2 clv 1.16 d +0.08±0.13 thru d +0.05±0.17
+trac first60 15 live                  n786 pnl -696 roi -0.6 clv 1.12 d +0.00±0.00 thru d +0.00±0.00
+trac first60 old 13                   n881 pnl 2881 roi 2.1 clv 1.36 d +0.24±0.39 thru d +0.14±0.53
+trac first60 15 + 2:41,6:41,10:41     n941 pnl 2800 roi 2.0 clv 1.19 d +0.07±0.28 thru d +0.06±0.38
+trac first60 15 + 2:41                n879 pnl 418 roi 0.3 clv 1.14 d +0.02±0.26 thru d +0.06±0.36
+trac first60 15 + 6:41                n841 pnl 948 roi 0.7 clv 1.11 d -0.01±0.10 thru d +0.03±0.13
+trac first60 15 + 10:41               n823 pnl 772 roi 0.6 clv 1.16 d +0.04±0.15 thru d -0.02±0.17
+trac last30 15 live                  n311 pnl 1271 roi 3.7 clv 0.99 d +0.00±0.00 thru d +0.00±0.00
+trac last30 old 13                   n334 pnl 1986 roi 5.5 clv 2.04 d +1.05±0.65 thru d +1.01±0.78
+trac last30 15 + 2:41,6:41,10:41     n345 pnl 1499 roi 3.9 clv 1.7 d +0.71±0.42 thru d +0.85±0.62
+trac last30 15 + 2:41                n342 pnl 1866 roi 5.0 clv 1.51 d +0.53±0.36 thru d +0.49±0.44
+trac last30 15 + 6:41                n326 pnl 1622 roi 4.5 clv 1.22 d +0.23±0.25 thru d +0.46±0.45
+trac last30 15 + 10:41               n314 pnl 1163 roi 3.4 clv 1.15 d +0.16±0.24 thru d +0.23±0.44
+all 90d 15 live                  n1857 pnl 9670 roi 3.5 clv 1.03 d +0.00±0.00 thru d +0.00±0.00
+all 90d old 13                   n1994 pnl 11886 roi 4.0 clv 1.22 d +0.19±0.24 thru d +0.38±0.31
+all 90d 15 + 2:41,6:41,10:41     n2117 pnl 14371 roi 4.6 clv 1.18 d +0.15±0.16 thru d +0.23±0.22
+all 90d 15 + 2:41                n2043 pnl 12101 roi 4.0 clv 1.18 d +0.15±0.15 thru d +0.17±0.19
+all 90d 15 + 6:41                n1933 pnl 11468 roi 4.0 clv 1.08 d +0.05±0.08 thru d +0.15±0.11
+all 90d 15 + 10:41               n1907 pnl 11605 roi 4.1 clv 1.04 d +0.02±0.08 thru d -0.02±0.13
+all first60 15 live                  n1248 pnl 6684 roi 3.4 clv 1.29 d +0.00±0.00 thru d +0.00±0.00
+all first60 old 13                   n1354 pnl 7625 roi 3.6 clv 1.36 d +0.07±0.29 thru d +0.22±0.40
+all first60 15 + 2:41,6:41,10:41     n1442 pnl 11773 roi 5.2 clv 1.32 d +0.03±0.20 thru d +0.09±0.29
+all first60 15 + 2:41                n1378 pnl 9018 roi 4.2 clv 1.34 d +0.05±0.19 thru d +0.08±0.26
+all first60 15 + 6:41                n1305 pnl 7907 roi 3.9 clv 1.3 d +0.02±0.09 thru d +0.06±0.11
+all first60 15 + 10:41               n1289 pnl 8858 roi 4.4 clv 1.29 d -0.00±0.10 thru d -0.07±0.15
+all last30 15 live                  n609 pnl 2986 roi 3.8 clv 0.5 d +0.00±0.00 thru d +0.00±0.00
+all last30 old 13                   n640 pnl 4261 roi 5.2 clv 0.94 d +0.43±0.41 thru d +0.65±0.47
+all last30 15 + 2:41,6:41,10:41     n675 pnl 2598 roi 2.9 clv 0.89 d +0.38±0.28 thru d +0.47±0.34
+all last30 15 + 2:41                n665 pnl 3083 roi 3.6 clv 0.85 d +0.35±0.23 thru d +0.31±0.25
+all last30 15 + 6:41                n628 pnl 3561 roi 4.3 clv 0.62 d +0.12±0.15 thru d +0.33±0.25
+all last30 15 + 10:41               n618 pnl 2747 roi 3.4 clv 0.55 d +0.05±0.14 thru d +0.08±0.23
+hour      2        6       8        11       12       13      14      15     16       17      18      19       22
+n     195.00   175.00   94.00   165.00    52.00    61.00   45.00   44.00  66.00    59.00   63.00   63.00   133.00
+clv     2.05     0.68    2.88     0.89     1.02     0.93    3.19   -0.03   0.24     1.28    2.15    2.36     0.82
+pnl   614.67  3679.22 -437.41  1096.72 -1321.29 -1521.43 -109.59  629.94 -32.45  1198.83  395.87 -438.82  1112.53

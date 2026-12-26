@@ -40,7 +40,8 @@ SQL = """
 CREATE OR REPLACE TABLE cat AS SELECT * FROM read_csv_auto('{cat}', header=true, quote='"', escape='"', sample_size=-1);
 CREATE OR REPLACE TABLE fills AS SELECT ts, wallet, role, side, tid, usdc, shares FROM read_csv('{fills}', header=true,
   columns={{'ts': 'BIGINT', 'block': 'BIGINT', 'log_index': 'INTEGER', 'ex': 'VARCHAR', 'wallet': 'VARCHAR', 'role': 'VARCHAR',
-           'side': 'VARCHAR', 'tid': 'BIGINT', 'usdc': 'DOUBLE', 'shares': 'DOUBLE', 'fee': 'DOUBLE'}});
+           'side': 'VARCHAR', 'tid': 'BIGINT', 'usdc': 'DOUBLE', 'shares': 'DOUBLE', 'fee': 'DOUBLE'}}, filename=true)
+  WHERE NOT (filename LIKE '%/fills-%' AND block BETWEEN 99469992 AND 99683498);    -- the pfills have every exchange there
 CREATE OR REPLACE TABLE f AS
   SELECT f.ts, f.wallet, f.role, f.side, f.usdc, f.shares, c.tid, c.condition_id, c.outcome_index, c.sport, c.gs,
          c.payout, c.closed,
@@ -164,9 +165,9 @@ def main():
         from .release import Release
         rel = Release("tape", "Sports tape", "")
         for name, asset in rel.assets().items():
-            if (name.startswith("fills-") or name == "catalogue.csv.gz") and not (WORK / name).exists():
+            if (name.startswith(("fills-", "pfills-")) or name == "catalogue.csv.gz") and not (WORK / name).exists():
                 rel.download(asset, WORK / name)
-    df = board(WORK / "catalogue.csv.gz", str(WORK / "fills-*.csv.gz"))
+    df = board(WORK / "catalogue.csv.gz", str(WORK / "*fills-*.csv.gz"))
     out, df = summarize(df, tracked_wallets())
     OUT.mkdir(parents=True, exist_ok=True)
     df.to_csv(OUT / "tape_board.csv.gz", index=False)

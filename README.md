@@ -105,7 +105,8 @@ and their skips are compared on bets, average stake, CLV, ROI and the biggest dr
 `dash.paper_test` counts the filled BETs in `rule_picks` against the filled SKIPs, and the weekly check reports it.
 
 **The strict rule** (`sbmodel/strict.py`; on since Dec 25, with quarter Kelly in place of full, both Hasan's choice) adds four tests to a bettor who passes the ones above: CLV a copier
-could get in that sport and bet type clear of luck, 20 bets a day at most, both sides in at most 5% of their markets,
+could get in that sport and bet type at least 2.5 standard errors above zero (1.96 until the 90-day hourly backtest,
+`research/hourly/RESULTS.md`), 20 bets a day at most, both sides in at most 5% of their markets,
 and more tails for the side than against. A fifth, 6 hours or more before the start, was on for four hours that morning:
 "Remove the 6 hour rule but leave the extra scans" (Hasan; `strict_min_hours` is 0, and 6 brings it back). In the study's
 replay that means about half as many bets again, at 0.1 to 0.2 cents less CLV a share, which is within its error. The

@@ -8,12 +8,12 @@ from sbmodel import rulerecord, rules
 from sbmodel import strict as S
 
 CELL = ("nba", "spreads")
-GOOD = {"copy_z": {CELL: 2.5}, "per_day": 4, "both_pct": 1.0}
+GOOD = {"copy_z": {CELL: 2.6}, "per_day": 4, "both_pct": 1.0}
 
 
 @pytest.mark.parametrize("st, hours, net, check", [
     (GOOD, 8, 1, None),
-    (dict(GOOD, copy_z={CELL: 1.9}), 8, 1, "copyable"),
+    (dict(GOOD, copy_z={CELL: 2.4}), 8, 1, "copyable"),   # 2.5 standard errors
     (dict(GOOD, copy_z={("nfl", "spreads"): 9}), 8, 1, "copyable"),   # another sport's record doesn't count
     (dict(GOOD, per_day=21), 8, 1, "busy"),
     (dict(GOOD, both_pct=6), 8, 1, "both_often"),
