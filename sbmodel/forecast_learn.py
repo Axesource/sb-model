@@ -403,6 +403,7 @@ def main(argv=None):
     ap.add_argument("--force", action="store_true", help="refit even if the model is less than 6 days old")
     a = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)            # it logs every request, thousands of them
     store = Path(a.store)
     if a.local:
         learn(store)

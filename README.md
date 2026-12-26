@@ -119,6 +119,22 @@ made after it was chosen. It decides the bets while `model_params` has
 `sbmodel/rulerecord.py`) prints the filled bets beside the ones that never filled, the strict rule's beside the ones it would
 drop, with errors by game and a go-live test.
 
+**Our own price forecast** (`sbmodel/forecast.py`; Dec 26, off until Hasan turns it on) says how many cents the price of every side,
+total and esports map of the next 48 hours will move by the start ("the call"). It reads what every bettor on Polymarket did there,
+not only the tails, what each of them has been worth, and what the game's other markets imply, from the public feeds, in about 9
+seconds beside the scan. If it fails, the scan goes on and the rules decide without it. Every side the rules decide keeps its call (`rule_extras.call_cents`).
+With `rule_forecast` at 1 a side that passes everything else is a BET only if the call is `rule_forecast_min` (0) cents or more, and
+one without a call is a SKIP: under $300 bet on the market, or no trade in the game for `rule_forecast_quiet` (50) minutes. In the
+study those did no better than the ones the call was against. Stopped sides are followed like the bets, so the record shows what
+stopping them saved or cost. The forecast also makes paper bets of its own (`forecast_bets`; `model_params` `forecast_bets` 0 stops
+them): a resting buy at the best bid on every side with a call of 1 cent or more, 3+ hours before the start, no tennis, a quarter
+Kelly, $500 a game. They are apart from the rules' bets, and no alert is sent for them. Each is followed as if first in line, behind
+the shares that were there, and last in line. `python -m sbmodel forecastrecord` (read-only) prints all of it, and `forecast` works out
+one scan's calls and prints only their numbers. Once a week the forecast learns again (`sbmodel/forecast_learn.py`,
+`.github/workflows/learn.yml`) from the trade history on the repository's `forecast` release, to which it first adds the games played
+(`sbmodel/forecast_store.py`); a new model is published only if last week's calls came out without its having seen them, and one over
+30 days old is not used. What was tested and what it found: `research/calls/RESULTS.md`.
+
 **The paper results restarted on Dec 25, 2:54 AM Toronto**, when the strict rule and quarter Kelly went on ("Reset the
 paper bet stats to when the new rules were implemented with quarter kelly"; they had restarted once before, on Dec 22).
 They count the BETs in `rule_picks` placed from `paper_start` on (`decided_at`; `model_params`, seconds since 1970:
@@ -312,5 +328,6 @@ Settings live in `sbmodel/config.py` and can be overridden with environment vari
 ## Tests
 
 ```
+pip install -r requirements.txt -r requirements-learn.txt pytest
 TEST_DATABASE_URL=postgresql://... pytest -q
 ```
