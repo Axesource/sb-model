@@ -58,6 +58,13 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
+      # Sportsbook odds from OddsPortal, whose terms don't permit scraping: the repository variable ODDSPORTAL_OK has
+      # to be set to 1 first (research/oddsportal.py). Only the study's summary leaves the job, not the odds.
+      - if: matrix.mod == 'oddsportal'
+        run: |
+          pip install -r research/requirements-odds.txt
+          playwright install --with-deps chromium
+          echo "ODDSPORTAL_OK=${{ vars.ODDSPORTAL_OK }}" >> "$GITHUB_ENV"
       - run: pip install -r requirements.txt pandas pyarrow
       # Studies that read outside game data (research/sportsdata.py) need nflreadpy and sportsdataverse.
       - if: matrix.mod == 'book_check'
