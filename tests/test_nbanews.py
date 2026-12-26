@@ -42,8 +42,8 @@ class League:
 
 
 def ask(reports, bought=DAY.replace(hour=9, minute=5), now=DAY.replace(hour=15, minute=41), title="Jazz vs. Knicks",
-        **kw):
-    return Reports(League(reports), **kw).news(title, epoch(START), epoch(bought) if bought else None, epoch(now))
+        side=None, **kw):
+    return Reports(League(reports), **kw).news(title, epoch(START), epoch(bought) if bought else None, epoch(now), side)
 
 
 def at(hour, minute=0, day=23):
@@ -68,6 +68,34 @@ def at(hour, minute=0, day=23):
 ])
 def test_the_latest_report_against_the_one_when_they_bought(latest, news, what):
     assert ask({at(9): OLD, at(15, 30): latest}) == {"news": news, "what": what}
+
+
+BACK = "Jalen Brunson questionable to available (Knicks)"
+GONE = "Jalen Brunson questionable to out (Knicks)"
+
+
+@pytest.mark.parametrize("status, side, hurts", [
+    ("Available", "Knicks", False), ("Available", "Jazz", True), ("Available", "Over", False), ("Available", "Under", True),
+    ("Out", "Knicks", True), ("Out", "Jazz", False), ("Out", "Over", True), ("Out", "Under", False),
+    ("Available", "Nets", True), ("Out", None, True),       # a side that isn't in the game: any change counts
+])
+def test_only_news_against_the_side_we_bet_counts(status, side, hurts):
+    """Hasan, Dec 26: "don't cancel bets for injury news that is in our favour like curry being available"."""
+    what = BACK if status == "Available" else GONE
+    assert ask({at(9): OLD, at(15, 30): [OLD[0], row(KNICKS, "Brunson, Jalen", status)]}, side=side) == (
+        {"news": True, "what": what} if hurts else {"news": False, "what": what, "helps": True})
+
+
+def test_news_both_ways_is_news_and_only_what_hurts_is_named():
+    both = [row(JAZZ, "Green, Josh", "Out"), row(JAZZ, "Markkanen, Lauri", "Out"), row(KNICKS, "Brunson, Jalen", "Out")]
+    reports = {at(9): OLD, at(15, 30): both}
+    assert ask(reports, side="Knicks") == {"news": True, "what": GONE}
+    assert ask(reports, side="Jazz")["what"] == "Lauri Markkanen available to out (Jazz)"
+    assert ask(reports, side="Under")["helps"] and ask(reports, side="Over")["news"]
+    # Questionable to doubtful is worse; doubtful to questionable is better.
+    worse = [OLD[0], row(KNICKS, "Brunson, Jalen", "Doubtful")]
+    assert ask({at(9): OLD, at(15, 30): worse}, side="Knicks")["news"] is True
+    assert ask({at(9): worse, at(15, 30): OLD}, side="Knicks").get("helps") is True
 
 
 def test_a_long_list_of_changes_is_cut_short():

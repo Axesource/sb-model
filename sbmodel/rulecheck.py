@@ -335,7 +335,7 @@ def drops_by_news(conn, reports) -> dict[str, list[tuple[dict, dict]]]:
             out["bet"].append((s, d["pick"]))
         elif d["check"] == "price":
             n = reports.news(s["event_title"], s["game_start"].timestamp(),
-                             since.get((d["pick"]["wallet"], s["token_id"])), s["logged_at"].timestamp())
+                             since.get((d["pick"]["wallet"], s["token_id"])), s["logged_at"].timestamp(), s["outcome"])
             out[{True: "news", False: "no news", None: "not read"}[n["news"]]].append(({**s, "what": n["what"]}, d["pick"]))
     return out
 

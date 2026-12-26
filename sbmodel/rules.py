@@ -33,9 +33,9 @@ A side is a BET only if a tail on it passes every check, in this order; the firs
   size         this bet is at least their usual (median) stake.
   edge         2% or more.
   price        my price isn't more than 3% below their entry: a drop that big usually means news. In the NBA it is
-               looked up (Hasan, Dec 23): if the league's injury report shows no change for either team since the
-               bettor first bought (sbmodel/nbanews.py), the drop alone doesn't stop the bet; if it does, or can't be
-               read, the side is a SKIP.
+               looked up (Hasan, Dec 23): if the league's injury report shows no news against the side since the bettor
+               first bought (sbmodel/nbanews.py), the drop alone doesn't stop the bet; if it does, or can't be read, the
+               side is a SKIP.
   minimum      the stake is 0.5 units or more. It is never rounded up.
   game cap     5 units ($500) a game, BETs on it from earlier runs included (not the cancelled ones, below).
 Those are his rules as he wrote them, which DEFAULTS keep. The backtest (sbmodel/rulecheck.py) was inconclusive on
@@ -47,9 +47,10 @@ spec), rounded down to the dollar, with no other multiplier.
 
 A resting buy waits for its price until the start. Every run first looks at the ones still waiting (check_open): one
 the price has come down to is filled, and stays in the record. An NBA one that hasn't filled is cancelled once the
-injury report shows a player's status changed on either team since it went in (Hasan, Dec 23: "yes apply that same rule
-to buys that haven't filled yet"), as news is what brings a price down to a buy that is no longer worth it. News from
-before it went in was in the price it was decided at. A cancelled buy has no P&L or CLV in the record, frees its stake
+injury report shows news against it since it went in (Hasan, Dec 23: "yes apply that same rule to buys that haven't
+filled yet"; Dec 26: "don't cancel bets for injury news that is in our favour like curry being available"), as news is
+what brings a price down to a buy that is no longer worth it. News from before it went in was in the price it was
+decided at. A cancelled buy has no P&L or CLV in the record, frees its stake
 for the game's other bets and isn't bet again; its row keeps verdict BET, with check_code 'cancelled' and the news in
 decided_by.
 
@@ -210,6 +211,8 @@ def _num(v) -> float | None:
 
 def _said(news: dict) -> str:
     """The injury report's answer since the bettor bought (nbanews.Reports.news), in words."""
+    if news.get("helps"):
+        return f"the injury news since they bought helps the bet: {news['what']}"
     if news["news"] is False:
         return "no injury news on either team since they bought"
     return ("injury news since they bought: " if news["news"] else "") + news["what"]
@@ -424,11 +427,12 @@ def news_on_drops(conn, reports, got: list[tuple], by_token: dict) -> dict[str, 
         FIRST_BUYS_SQL, (sorted({w for ws in fell.values() for w in ws}), sorted(fell)))}
     conn.commit()
     return {t: {w: reports.news(by_token[t][0]["event_title"], by_token[t][0]["game_start_ts"].timestamp(),
-                                since.get((w, t)), time.time()) for w in ws} for t, ws in fell.items()}
+                                since.get((w, t)), time.time(), by_token[t][0]["outcome"]) for w in ws}
+            for t, ws in fell.items()}
 
 
 OPEN_SQL = """
-SELECT token_id, condition_id, sport, event_title, game_start, decided_at, my_price FROM rule_picks
+SELECT token_id, condition_id, sport, event_title, outcome, game_start, decided_at, my_price FROM rule_picks
 WHERE verdict = 'BET' AND filled IS NULL AND graded_at IS NULL AND game_start > now()
 ORDER BY game_start, token_id
 """
@@ -455,17 +459,17 @@ def filled_yet(conn, client, r: dict, expire_s: int = 0) -> bool | None:
 
 def check_open(conn, client, reports: Reports) -> dict:
     """The resting buys that wait for a fill. One that has filled is marked and stays in the record whatever comes
-    next. An NBA one that hasn't is cancelled once a player's status has changed on either team since it went in
-    (Hasan, Dec 23; see the module doc). The report is read first and the fill last, so a buy that filled while the
-    report was read isn't cancelled. A buy whose fill or news can't be read stays, until the next run."""
+    next. An NBA one that hasn't is cancelled once there is injury news against it since it went in (Hasan, Dec 23; see
+    the module doc); news in its favour leaves it alone. The report is read first and the fill last, so a buy that filled
+    while the report was read isn't cancelled. A buy whose fill or news can't be read stays, until the next run."""
     out = Counter()
     rows = conn.execute(OPEN_SQL).fetchall()
     conn.commit()
     expire = S.expiries(conn, [r["token_id"] for r in rows])
     for r in rows:
         conn.commit()
-        news = (reports.news(r["event_title"], r["game_start"].timestamp(), r["decided_at"].timestamp(), time.time())
-                if r["sport"] == "nba" else None)
+        news = (reports.news(r["event_title"], r["game_start"].timestamp(), r["decided_at"].timestamp(), time.time(),
+                             r["outcome"]) if r["sport"] == "nba" else None)
         filled = filled_yet(conn, client, r, expire.get(r["token_id"], 0))
         if filled is None:
             out["not read"] += 1
@@ -484,6 +488,9 @@ def check_open(conn, client, reports: Reports) -> dict:
             out["resting"] += 1
             if news and news["news"] is None:
                 out["news not read"] += 1
+            elif news and news.get("helps"):
+                out["news helps"] += 1
+                log.info("kept, the injury news helps it: %s, %s: %s", r["event_title"], r["outcome"], news["what"])
         conn.commit()
     return dict(out)
 

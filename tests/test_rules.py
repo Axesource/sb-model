@@ -283,7 +283,7 @@ class News:
     def __init__(self, says):
         self.says, self.asked = says, []
 
-    def news(self, event_title, game_start, since, now):
+    def news(self, event_title, game_start, since, now, side):
         self.asked.append((event_title, since))
         return {"news": self.says, "what": {False: "no change on either team",
                                             True: "Ja Morant doubtful to out (Trail Blazers)"}.get(self.says, "not read")}
@@ -339,7 +339,7 @@ def _decision(conn, token, verdict="SKIP", hours=5, check="edge", edge=0.01, con
 
 def test_an_unfilled_nba_buy_is_cancelled_on_injury_news(conn):
     """Hasan, Dec 23: "yes apply that same rule to buys that haven't filled yet". One that has filled stays."""
-    for t in ("news", "touched", "asked", "quiet", "unread"):
+    for t in ("news", "touched", "asked", "quiet", "good", "unread"):
         _decision(conn, t, "BET", check="passed")
         conn.execute("UPDATE rule_picks SET event_title = %s, game_key = 'g' WHERE token_id = %s", (t, t))
     _decision(conn, "puck", "BET", check="passed")
@@ -347,35 +347,37 @@ def test_an_unfilled_nba_buy_is_cancelled_on_injury_news(conn):
     conn.commit()
     now = int(time.time())
     # Every buy rests at 50c, from 3 hours ago; the price has come down to one, and another is offered at 49c now.
-    books = Books({t: 0.51 for t in ("news", "touched", "quiet", "unread", "puck")} | {"asked": 0.47},
-                  {t: [(now - 4 * 3600, 0.49), (now - 3600, 0.52)] for t in ("news", "asked", "quiet", "unread")}
+    books = Books({t: 0.51 for t in ("news", "touched", "quiet", "good", "unread", "puck")} | {"asked": 0.47},
+                  {t: [(now - 4 * 3600, 0.49), (now - 3600, 0.52)] for t in ("news", "asked", "quiet", "good", "unread")}
                   | {t: [(now - 7200, 0.50), (now - 3600, 0.55)] for t in ("touched", "puck")})
 
     class Report:
         asked = {}
 
-        def news(self, event_title, game_start, since, at):
+        def news(self, event_title, game_start, since, at, side):
+            assert side == "Heat"
             self.asked[event_title] = now - since
             return {"quiet": {"news": False, "what": "no change on either team"},
+                    "good": {"news": False, "what": "Bam Adebayo questionable to available (Heat)", "helps": True},
                     "unread": {"news": None, "what": "Heat haven't filed their NBA injury report yet"},
                     }.get(event_title, {"news": True, "what": "Bam Adebayo questionable to out (Heat)"})
 
     report = Report()
     assert rules.run(conn, books, report)["open"] == {
-        "cancelled": 1, "filled": 3, "resting": 2, "news not read": 1}
-    assert set(report.asked) == {"news", "touched", "asked", "quiet", "unread"}      # no hockey
+        "cancelled": 1, "filled": 3, "resting": 3, "news not read": 1, "news helps": 1}
+    assert set(report.asked) == {"news", "touched", "asked", "quiet", "good", "unread"}      # no hockey
     assert report.asked["news"] == pytest.approx(3 * 3600, abs=5)                    # since the buy went in
     log = {r["token_id"]: r for r in conn.execute("SELECT * FROM rule_picks")}
     assert {t: r["filled"] for t, r in log.items()} == {"news": False, "touched": True, "asked": True, "quiet": None,
-                                                         "unread": None, "puck": True}
+                                                         "good": None, "unread": None, "puck": True}
     r = log["news"]
     assert r["verdict"] == "BET" and r["check_code"] == "cancelled" and r["pnl"] == 0 and r["graded_at"] is None
     assert r["decided_by"].startswith("why; buy cancelled ") and r["decided_by"].endswith(
         "M, not filled, injury news since it went in: Bam Adebayo questionable to out (Heat)")
-    # Only the two still resting are looked at again.
+    # Only the three still resting are looked at again.
     books.reads.clear()
-    assert rules.run(conn, books, report)["open"] == {"resting": 2, "news not read": 1}
-    assert books.reads == ["quiet", "unread"]
+    assert rules.run(conn, books, report)["open"] == {"resting": 3, "news not read": 1, "news helps": 1}
+    assert books.reads == ["quiet", "good", "unread"]
 
     # The price comes down to the cancelled buy later and the side wins: still no fill and no P&L, but the close and
     # the CLV are kept, to see what cancelling saved. The buy that filled keeps its fill and its P&L.
