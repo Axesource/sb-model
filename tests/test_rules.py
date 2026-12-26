@@ -186,8 +186,9 @@ def _setup(conn):
     soon = conn.execute("SELECT now() + interval '10 hours' AS t").fetchone()["t"]
     gs = soon.strftime("%Y-%m-%dT%H:%M:%SZ")
     for cid, q in (("up", "Spread: Nets (-4.5)"), ("up2", "Spread: Nets (-6.5)")):
-        conn.execute("""INSERT INTO markets (condition_id, question, event_title, sport, market_type, line, game_start)
-                        VALUES (%s, %s, 'Trail Blazers vs. Nets', 'nba', 'spreads', -4.5, %s)""", (cid, q, soon))
+        conn.execute("""INSERT INTO markets (condition_id, question, event_slug, event_title, sport, market_type, line, game_start)
+                        VALUES (%s, %s, 'nba-por-bkn-2026-12-27', 'Trail Blazers vs. Nets', 'nba', 'spreads', -4.5, %s)""",
+                     (cid, q, soon))
         conn.execute("INSERT INTO tokens (token_id, condition_id, outcome_index, outcome) VALUES (%s, %s, 0, 'Nets'),"
                      " (%s, %s, 1, 'Trail Blazers')", (cid + "A", cid, cid + "B", cid))
     cols = ["game_start_ts", "game_start", "sport", "event_title", "question", "market_type", "line", "outcome",
@@ -427,6 +428,37 @@ def test_a_moved_game_is_read_again_at_its_new_start(conn):
     assert rules.grade(conn, None)["moved"] == 1
     r = conn.execute("SELECT * FROM rule_picks").fetchone()
     assert r["filled"] is None and r["close_price"] is None and r["clv"] is None
+
+
+def test_a_game_that_began_early_is_graded_at_its_real_start(conn):
+    """The rules had the game for an hour ago, and check_open marked the buy filled; Polymarket now says it began an hour before
+    that. The price came down to the buy only in play, so it never filled, and the close is the last price before the real
+    start. A side decided once the game was on is no bet at all."""
+    now = int(time.time())
+    for token, cond, ago in (("a", "ca", 5), ("b", "ca", 1.5), ("off", "ca", 5)):
+        _decision(conn, token, "BET", hours=-1, check="cancelled" if token == "off" else "passed", condition=cond)
+        conn.execute("UPDATE rule_picks SET decided_at = now() - %s * interval '1 hour', filled = %s, pnl = %s WHERE token_id = %s",
+                     (ago, token != "off", 0 if token == "off" else None, token))
+    conn.execute("INSERT INTO markets (condition_id, game_start, closed) VALUES ('ca', to_timestamp(%s), true)", (now - 2 * 3600,))
+    conn.commit()
+    prices = [(now - 4 * 3600, 0.52), (now - 2 * 3600 - 300, 0.55), (now - 5400, 0.40), (now - 3700, 0.97)]
+    out = rules.grade(conn, Books({}, {"a": prices, "b": prices, "off": prices}))
+    assert out["in_play"] == 1 and out["missed"] == 2 and out["filled"] == 0
+    got = {r["token_id"]: r for r in conn.execute("SELECT * FROM rule_picks")}
+    a, b, off = got["a"], got["b"], got["off"]
+    assert int(a["game_start"].timestamp()) == now - 2 * 3600 and a["filled"] is False and a["close_price"] == 0.55 and a["pnl"] == 0
+    assert b["filled"] is False and b["pnl"] == 0 and b["close_price"] is None and b["graded_at"] is not None
+    assert off["filled"] is False and off["pnl"] == 0
+
+
+def test_a_buy_that_filled_before_an_early_start_counts(conn):
+    now = int(time.time())
+    _decision(conn, "a", "BET", hours=-1, check="passed", condition="ca")
+    conn.execute("UPDATE rule_picks SET decided_at = now() - interval '5 hours', filled = true")
+    conn.execute("INSERT INTO markets (condition_id, game_start, closed) VALUES ('ca', to_timestamp(%s), true)", (now - 2 * 3600,))
+    conn.commit()
+    out = rules.grade(conn, Books({}, {"a": [(now - 3 * 3600, 0.49), (now - 2 * 3600 - 300, 0.55)]}))
+    assert out["filled"] == 1 and conn.execute("SELECT filled FROM rule_picks").fetchone()["filled"] is True
 
 
 def test_a_skip_that_becomes_a_bet_drops_the_close_and_fill_read_for_the_skip(conn):

@@ -24,7 +24,7 @@ MAX_FILL_GAP = 0.02      # a side is scored only if its best ask is within this 
 GAMMA_IDS_PER_CALL = 40  # condition ids go in the URL
 
 
-def refresh(conn, client=None, log_signals: bool = False, sources=None) -> dict:
+def refresh(conn, client=None, log_signals: bool = False, sources=None, forecast=None) -> dict:
     conn.commit()
     try:
         conn.execute("DELETE FROM dash.leaderboard_snap")
@@ -36,7 +36,7 @@ def refresh(conn, client=None, log_signals: bool = False, sources=None) -> dict:
     except Exception:
         conn.rollback()
         raise
-    bets = _bets(conn, client) if log_signals else {}
+    bets = _bets(conn, client, forecast) if log_signals else {}
     sides = conn.execute(
         """SELECT t.token_id, t.condition_id, t.outcome FROM tokens t
            WHERE t.condition_id IN (SELECT DISTINCT condition_id FROM dash.positions_snap)
@@ -89,21 +89,30 @@ def refresh(conn, client=None, log_signals: bool = False, sources=None) -> dict:
     return out
 
 
-def _bets(conn, client) -> dict:
+def _bets(conn, client, forecast=None) -> dict:
     """Hasan's rules decide the bets (sbmodel/rules.py), and each new one goes to his Discord (sbmodel/discord.py). They
     need only the positions, so they go before the card's prices, which take a minute or two to read: a bet decided 10
-    minutes before a start has little time to fill as it is."""
+    minutes before a start has little time to fill as it is. forecast: this scan's price forecast (forecast.Scan), which the
+    rules log, and use when they are told to; its own paper bets go in after theirs are sent."""
     from . import rules
     from .discord import send_new_bets
-    out = {}
+    out, calls = {}, forecast.get() if forecast else None
     if client is not None:
         try:
-            out["rules"] = rules.run(conn, client)
+            out["rules"] = rules.run(conn, client, calls=calls)
         except Exception as e:
             conn.rollback()
             log.exception("rules")
             out["rules"] = {"error": str(e)[:200]}
     out["discord"] = send_new_bets(conn)
+    if client is not None and forecast is not None:
+        from .forecast import paper
+        try:
+            out["forecast"] = paper(conn, client, calls)
+        except Exception as e:  # its bets are on paper: they never stop the scan
+            conn.rollback()
+            log.exception("the forecast's paper bets")
+            out["forecast"] = {"error": str(e)[:200]}
     return out
 
 

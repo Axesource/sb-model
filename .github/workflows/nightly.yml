@@ -35,7 +35,7 @@ concurrency:
   # Every run that writes (scheduled or dispatched: nightly, wallets, pregame, sync, picks, score, grade ...) waits for the
   # one before it, so two never fight over the same rows. Read-only commands can run beside a long one. queue: max keeps
   # every waiting run in line; by default a new one takes the waiting one's place, and a bet scan could be dropped.
-  group: sbmodel-${{ contains(fromJSON('["report","inspect","dbstats","validate","export","probe","sheetrows","apispec","closecheck","simbids","notifytest","discordtest","rulecheck","rulerecord","newscheck"]'), github.event.inputs.command) && github.event.inputs.command || 'pipeline' }}
+  group: sbmodel-${{ contains(fromJSON('["report","inspect","dbstats","validate","export","probe","sheetrows","apispec","closecheck","simbids","notifytest","discordtest","rulecheck","rulerecord","newscheck","forecast","forecastrecord"]'), github.event.inputs.command) && github.event.inputs.command || 'pipeline' }}
   cancel-in-progress: false
   queue: max
 
@@ -81,7 +81,7 @@ jobs:
   test:
     # A run started by hand also runs the tests; the timed scans and wallet runs, wallet reviews and trims don't, to save
     # Actions minutes (free while the repository is public; a private one gets about 2,000 a month).
-    if: github.event_name == 'workflow_dispatch' && !contains(fromJSON('["pregame","wallets","auto","review","trim","closecheck","notifytest","discordtest","fills","rulecheck","rulerecord","newscheck"]'), github.event.inputs.command)
+    if: github.event_name == 'workflow_dispatch' && !contains(fromJSON('["pregame","wallets","auto","review","trim","closecheck","notifytest","discordtest","fills","rulecheck","rulerecord","newscheck","forecast","forecastrecord"]'), github.event.inputs.command)
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -95,7 +95,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -r requirements.txt pytest
+      - run: pip install -r requirements.txt -r requirements-learn.txt pytest
       - run: python -m pytest -q
         env:
           TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres

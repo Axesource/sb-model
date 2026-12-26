@@ -486,6 +486,53 @@ CREATE TABLE IF NOT EXISTS rule_extras (
     filled_below    boolean                               -- the price traded below my price, not only down to it
 );
 ALTER TABLE rule_extras ENABLE ROW LEVEL SECURITY;        -- the server's own role only
+-- What our own price forecast said of the side when it was decided (sbmodel/forecast.py), whether it has a say or not.
+ALTER TABLE rule_extras ADD COLUMN IF NOT EXISTS call_at timestamptz;          -- when it was worked out (null: it wasn't)
+ALTER TABLE rule_extras ADD COLUMN IF NOT EXISTS call_cents double precision;  -- how far this side's price should move by the start (null: no call)
+ALTER TABLE rule_extras ADD COLUMN IF NOT EXISTS call_mid double precision;    -- from this midpoint
+ALTER TABLE rule_extras ADD COLUMN IF NOT EXISTS call_volume double precision; -- dollars bet on the market by then
+ALTER TABLE rule_extras ADD COLUMN IF NOT EXISTS call_quiet double precision;  -- minutes since the game last traded
+
+-- The forecast's own paper bets, one row a side: its resting buy as it stands, when it would have filled for each of three
+-- places in line (at that time's price and stake), and how it came out.
+CREATE TABLE IF NOT EXISTS forecast_bets (
+    token_id        text PRIMARY KEY,
+    condition_id    text NOT NULL,
+    event_slug      text NOT NULL,                        -- the game
+    event_title     text,
+    question        text,
+    sport           text,
+    market_type     text,
+    line            double precision,
+    outcome         text,
+    game_start      timestamptz NOT NULL,
+    first_at        timestamptz NOT NULL DEFAULT now(),   -- when its first buy went in
+    scans           integer NOT NULL DEFAULT 1,           -- how many scans wanted it
+    order_at        timestamptz,                          -- when the standing buy went in (null: taken off)
+    order_price     double precision NOT NULL,            -- the best bid then
+    order_ask       double precision,
+    order_ahead     double precision NOT NULL,            -- shares resting at that price before it
+    order_stake     double precision NOT NULL,            -- dollars
+    call_cents      double precision NOT NULL,            -- the latest call: how far the price should move by the start
+    call_mid        double precision NOT NULL,            -- from this midpoint
+    model           text,                                 -- when the model behind it was made
+    touch_at        timestamptz,                          -- filled if first in line: someone sold at our price
+    touch_price     double precision,
+    touch_stake     double precision,
+    queue_at        timestamptz,                          -- filled behind the shares that were there
+    queue_price     double precision,
+    queue_stake     double precision,
+    below_at        timestamptz,                          -- filled if last in line: the price traded below ours
+    below_price     double precision,
+    below_stake     double precision,
+    close_price     double precision,                     -- the last midpoint before the start
+    payout          real,
+    graded_at       timestamptz,
+    updated_at      timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS forecast_bets_game_start ON forecast_bets (game_start);
+ALTER TABLE forecast_bets ENABLE ROW LEVEL SECURITY;      -- the server's own role only
+
 INSERT INTO model_params (key, value, note) VALUES
     ('unit', 100, 'dollars'),
     ('rule_kelly_fraction', 1, 'Hasan''s rules (sbmodel/rules.py): share of Kelly staked; full Kelly since Dec 22 (Hasan)'),
@@ -500,6 +547,10 @@ INSERT INTO model_params (key, value, note) VALUES
     ('rule_conf_min', 50, 'Hasan''s rules: the side''s confidence needed to bet, the chance it beats the no-vig close at my price (50 since Dec 22; his rules first said 65)'),
     ('rule_conf_prior_hits', 25, 'Hasan''s rules: confidence = 100 x (hits + this) / (past bets + rule_conf_prior_bets)'),
     ('rule_conf_prior_bets', 50, 'Hasan''s rules: see rule_conf_prior_hits'),
+    ('rule_forecast', 0, 'at 1, a bet on a kind of market our own price forecast reads (sbmodel/forecast.py) also needs it not to be against it; at 0 the forecast is only logged'),
+    ('rule_forecast_min', 0, 'with rule_forecast on: the least the forecast must have the price move by the start, in cents'),
+    ('rule_forecast_quiet', 50, 'with rule_forecast on: no bet if the game last traded longer ago than this, in minutes'),
+    ('forecast_bets', 1, 'at 1, the forecast makes paper bets of its own (forecast_bets), apart from the rules'' bets'),
     ('rule_habit_max_pct', 10, 'Hasan''s rules: betting both sides of a market, or selling a quarter of a position or more before the start, more often than this (percent of markets or bets) is a habit')
 ON CONFLICT (key) DO NOTHING;
 
