@@ -120,6 +120,17 @@ good sign and no more.
 - Soccer's totals and spreads (Polymarket's "- More Markets" events) weren't in the study's trades, so the forecast doesn't read them. The
   rules decide them without it. None has been a bet since Dec 22.
 
+## Tried afterwards, on the older games only, and dropped there
+
+None of these showed anything on Sep 7 to Oct 31, so the newer games weren't looked at for them.
+
+- **Taking back an unfilled bet of the rule** at the first scan whose call is against it: the fills it avoids were 0.34 ±0.55 cents below
+  the others first in line, 0.24 ±0.86 last in line. Over half of the bets would be taken back at some point, most of them filled by then or
+  never filling.
+- **Taking buys off 15 to 120 minutes before the start**: +0.15 to +0.21 first in line, against +0.16 left until the start.
+- **Staking by the call** instead of the bettor's fair price: +0.9% ±0.5 on the money first in line against +0.9% ±0.6, and flat stakes
+  got +1.0% ±0.6. The rule's own edge says nothing about how far a bet beats the close (slope 0.11 ±0.35).
+
 ## What was built
 
 - `sbmodel/forecast.py`, at every bet scan: the call on every market of the next 48 hours, in about 9 seconds beside the scan. It is
