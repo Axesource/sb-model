@@ -125,8 +125,8 @@ not only the tails, what each of them has been worth, and what the game's other 
 seconds beside the scan. If it fails, the scan goes on and the rules decide without it. Every side the rules decide keeps its call (`rule_extras.call_cents`).
 With `rule_forecast` at 1 a side that passes everything else is a BET only if the call is `rule_forecast_min` (0) cents or more, and
 one without a call is a SKIP: under $300 bet on the market, or no trade in the game for `rule_forecast_quiet` (50) minutes. In the
-study those did no better than the ones the call was against. Stopped sides are followed like the bets, so the record shows what
-stopping them saved or cost. The forecast also makes paper bets of its own (`forecast_bets`; `model_params` `forecast_bets` 0 stops
+study those did no better than the ones the call was against. The kinds of market it doesn't read, soccer's totals and spreads above
+all, are decided without it. Stopped sides are followed like the bets, so the record shows what stopping them saved or cost. The forecast also makes paper bets of its own (`forecast_bets`; `model_params` `forecast_bets` 0 stops
 them): a resting buy at the best bid on every side with a call of 1 cent or more, 3+ hours before the start, no tennis, a quarter
 Kelly, $500 a game. They are apart from the rules' bets, and no alert is sent for them. Each is followed as if first in line, behind
 the shares that were there, and last in line. `python -m sbmodel forecastrecord` (read-only) prints all of it, and `forecast` works out
@@ -177,6 +177,11 @@ the new date), so its pick moves to the new start and is graded at that start's 
 at 50/50 (cancelled, or not played in time) is void: what the refund paid stays in P&L (a few dollars either way,
 from buying under or over 50¢), but it is no pick for the record, CLV, calibration, the 100-pick reviews or the
 go-live gate (`dash.golive.void_picks`, `dash.grading.void`; the paper log shows it as void).
+
+**Games that begin early**: some esports matches and small leagues start hours before the time Polymarket first gave (4 of 352
+games from Dec 22 to 26, by three to six hours). Every scan reads the coming games' starts again and takes off the ones that
+have begun (`catalogue.refresh_started`), so that a game in play isn't bet. Bets are graded at the real start: a buy the price
+reached only after it never filled, and a side decided after it is no bet.
 
 **Paper switches** (each 0, off, until live data backs it): `skip_spreads` leaves spread markets out of the bet
 rule, `fade_veto` skips a side the fades hold, and `max_tail_rank` (20) counts only the best-rated tails. Every

@@ -327,7 +327,7 @@ def grade(conn, client, sources: Sources | None = None) -> dict:
     for r in rows:
         payout = payouts.get(r["token_id"])
         moved = starts.get(r["token_id"])
-        if moved is not None and r["game_start"] - STARTED_EARLY_MAX <= moved < r["game_start"] - STARTED_EARLY:
+        if began_early(r["game_start"], moved):
             r = _postpone(conn, r, moved, why="started earlier")
             out["started_early"] = out.get("started_early", 0) + 1
         if payout is None and moved is not None and moved > r["game_start"] + POSTPONED:
@@ -376,6 +376,13 @@ POSTPONED = timedelta(hours=3)
 # the earlier start, even when it was graded already, within 3 days; a move of more than 12 hours is left alone.
 STARTED_EARLY = timedelta(minutes=1)
 STARTED_EARLY_MAX = timedelta(hours=12)
+
+
+def began_early(ours: datetime, theirs: datetime | None) -> bool:
+    """Whether a game Polymarket gives this start began before the one we have for it (see STARTED_EARLY)."""
+    return theirs is not None and ours - STARTED_EARLY_MAX <= theirs < ours - STARTED_EARLY
+
+
 # A resting buy whose close reads as a result (2c or less, 98c or more) from a price between 10c and 90c when it was
 # logged was read in play: the game began before any start we know of. Its fill can't be told either, so it counts
 # as never filled: no bet, out of the record.

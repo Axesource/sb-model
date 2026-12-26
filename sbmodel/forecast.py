@@ -12,7 +12,9 @@ costs the scan next to nothing, and an error in it never stops the scan. It is u
    `rule_forecast` at 1, a side that passes every other check is a BET only if there is a call and it is `rule_forecast_min`
    cents or more (0: not against the bet). There is no call where the game hasn't traded in the last `rule_forecast_quiet`
    minutes, or where the market has had under $300 bet on it; in the study those bets did no better than the ones the call was
-   against. If the whole forecast fails, the rules decide without it, and the bet says so.
+   against. Nor is there one for a game that has begun, whatever start we have for it. Markets of a kind the forecast doesn't
+   read (forecast_feed.reads: soccer's totals and spreads, mostly) are decided without it, and so is everything if the whole
+   forecast fails; the bet then says so.
 2. Its own paper bets (forecast_bets). A side with a call of `forecast_min_cents` (1) or more gets a paper buy resting at the
    best bid, `forecast_min_hours` (3) or more before the start, in every sport but tennis: the study's calls lost there, and
    close to the start. The buy stands until the next scan, which leaves it, moves it to the best bid then, or takes it off. The
@@ -42,6 +44,7 @@ import numpy as np
 from . import catalogue, forecast_feed
 from . import forecast_inputs as F
 from .client import PolymarketClient
+from .grading import began_early
 from .release import Release
 
 log = logging.getLogger(__name__)
@@ -229,7 +232,7 @@ class Scan:
 def check(call: dict | None, prm: dict) -> tuple[str | None, str | None]:
     """What the call says of a side the rules would bet: (check, why) if it stops the bet, else (None, None)."""
     if call is None:
-        return "no_call", "our forecast doesn't cover this market"
+        return "no_call", f"no forecast: under ${forecast_feed.MIN_VOLUME} bet on this market so far, or its game has begun"
     if call["cents"] is None:
         if call["volume"] < MIN_VOLUME:
             return "no_call", f"no forecast: ${call['volume']:,.0f} bet on this market so far, needs ${MIN_VOLUME}"
@@ -239,6 +242,13 @@ def check(call: dict | None, prm: dict) -> tuple[str | None, str | None]:
     if call["cents"] < prm["rule_forecast_min"]:
         return "call", f"our forecast has the price at {call['cents']:+.1f}c by the start, needs {prm['rule_forecast_min']:g} or more"
     return None, None
+
+
+def unread(conn, conds: list[str]) -> set[str]:
+    """Those of these markets that are of a kind the forecast doesn't read, so its silence says nothing about them."""
+    rows = conn.execute("SELECT condition_id, sport, market_type, event_slug FROM markets WHERE condition_id = ANY(%s)", (conds,)).fetchall()
+    conn.commit()
+    return {r["condition_id"] for r in rows if not forecast_feed.reads(r["sport"], r["market_type"], r["event_slug"])}
 
 
 LOG_SQL = """UPDATE rule_extras SET call_at = to_timestamp(%s), call_cents = %s, call_mid = %s, call_volume = %s, call_quiet = %s
@@ -284,6 +294,10 @@ ON CONFLICT (token_id) DO UPDATE SET
 """
 KEEP_SQL = """UPDATE forecast_bets SET call_cents = %(cents)s, call_mid = %(mid)s, scans = scans + 1, game_start = to_timestamp(%(gs)s),
               updated_at = now() WHERE token_id = %(token_id)s"""
+# A game that began before the start we had: nothing that filled in play counts, and the close is read again.
+EARLY_SQL = f"""UPDATE forecast_bets SET game_start = %(start)s, close_price = NULL, updated_at = now(),
+              {", ".join(f"{w}_{c} = CASE WHEN {w}_at < %(start)s THEN {w}_{c} END" for w in WAYS for c in ("at", "price", "stake"))}
+              WHERE token_id = %(token)s RETURNING *"""
 
 
 def settings(conn) -> dict:
@@ -343,6 +357,13 @@ def orders(want: list[dict], books: dict[str, dict], standing: dict[str, dict], 
     return put, keep
 
 
+def on_gamma(client: PolymarketClient, rows: list[dict]) -> dict[str, dict]:
+    """What Polymarket says now of these bets' markets, by condition: the start, whether it is settled, what it paid."""
+    codes, conds = catalogue.sport_codes(client), sorted({r["condition_id"] for r in rows})
+    return {p["condition_id"]: p for i in range(0, len(conds), 40)
+            for p in (catalogue.parse_market(m, codes) for m in client.gamma_markets(conds[i:i + 40]))}
+
+
 def mark_fills(conn, tape: Tape, rows: list[dict], until: int) -> Counter:
     """What the trades since each standing buy went in did to it."""
     out = Counter()
@@ -367,6 +388,13 @@ def paper(conn, client: PolymarketClient, calls: Calls | None) -> dict:
     out, put, keep = {"forecast": "none"}, [], []
     if calls is not None:
         out = {"calls": int(np.isfinite(calls.cents).sum()), "filled": dict(mark_fills(conn, calls.tape, list(rows.values()), calls.at))}
+        # A buy in a game that turns out to have begun is left as it is: grade reads what it got before the real start.
+        gone = [r for r in rows.values() if r["token_id"] not in calls.tape.place]
+        now = on_gamma(client, gone) if gone else {}
+        for r in gone:
+            if r["condition_id"] in now and began_early(r["game_start"], now[r["condition_id"]]["game_start"]):
+                conn.execute(EARLY_SQL, {"start": now[r["condition_id"]]["game_start"], "token": r["token_id"]})
+        conn.commit()
     if calls is not None and prm["forecast_bets"]:
         want = wanted(calls, prm)
         # A buy the price has traded below has filled however it was in line: there is nothing left to follow. What has filled
@@ -401,19 +429,20 @@ ORDER BY close_price IS NOT NULL, game_start, token_id LIMIT %s
 
 def grade(conn, client: PolymarketClient, limit: int = 400) -> dict:
     """After the start: what the last standing buy got, and the last midpoint before the start; then the result, once Polymarket
-    has settled the market. A game moved to a later start isn't over: it waits for that one."""
+    has settled the market. A game moved to a later start isn't over: it waits for that one. One that began before the start we
+    had is read at its real start."""
     rows = conn.execute(GRADE_SQL, (limit,)).fetchall()
     conn.commit()
     if not rows:
         return {"open": 0}
-    codes, conds = catalogue.sport_codes(client), sorted({r["condition_id"] for r in rows})
-    now = {p["condition_id"]: p for i in range(0, len(conds), 40)
-           for p in (catalogue.parse_market(m, codes) for m in client.gamma_markets(conds[i:i + 40]))}
-    out, due = Counter(open=len(rows)), []
+    now, out, due = on_gamma(client, rows), Counter(open=len(rows)), []
     for r in rows:
         p = now.get(r["condition_id"])
         if p is None or r["token_id"] not in p["token_ids"]:
             continue
+        if began_early(r["game_start"], p["game_start"]):
+            r = conn.execute(EARLY_SQL, {"start": p["game_start"], "token": r["token_id"]}).fetchone()
+            out["began early"] += 1
         if p["game_start"] and p["game_start"] > r["game_start"] + timedelta(minutes=30):
             conn.execute("UPDATE forecast_bets SET game_start = %s, close_price = NULL, updated_at = now() WHERE token_id = %s",
                          (p["game_start"], r["token_id"]))
@@ -457,21 +486,27 @@ def line(rows: list[dict]) -> dict:
 
 def record(conn) -> dict[str, dict]:
     """The forecast's own paper bets, counted as filled each of the three ways, and the sides that pass all of Hasan's rules, by
-    what the call said of them (the ones it stopped are followed as if they had been bet)."""
+    what the call said of them (check, whether it had a say yet or not; the ones it stopped are followed as if they had been
+    bet)."""
     out = {}
     for w, name in zip(WAYS, ("first in line", "behind the line there", "last in line")):
         out[f"its own bets, {name}"] = line(conn.execute(
             f"""SELECT close_price AS close, payout, {w}_price AS price, {w}_stake AS stake, event_slug AS game FROM forecast_bets
                 WHERE {w}_at IS NOT NULL""").fetchall())
-    rows = conn.execute(
-        """SELECT r.close_price AS close, r.payout, r.my_price AS price, CASE WHEN r.verdict = 'BET' THEN r.stake ELSE r.kelly_stake END AS stake,
-                  r.game_key AS game, x.call_cents, r.check_code FROM rule_picks r JOIN rule_extras x USING (token_id)
-           WHERE (r.verdict = 'BET' OR r.check_code IN ('call', 'no_call')) AND r.filled AND x.call_at IS NOT NULL""").fetchall()
+    from .rules import settings as rule_settings
+    prm, groups = rule_settings(conn), defaultdict(list)
+    for r in conn.execute(
+            """SELECT r.close_price AS close, r.payout, r.my_price AS price, CASE WHEN r.verdict = 'BET' THEN r.stake ELSE least(r.kelly_stake, %s) END AS stake,
+                      r.game_key AS game, x.call_cents, x.call_volume, x.call_quiet, m.sport, m.market_type, m.event_slug
+               FROM rule_picks r JOIN rule_extras x USING (token_id) JOIN markets m ON m.condition_id = r.condition_id
+               WHERE (r.verdict = 'BET' OR r.check_code IN ('call', 'no_call')) AND r.filled AND x.call_at IS NOT NULL""",
+            (prm["rule_max_game_units"] * prm["unit"],)).fetchall():
+        call = None if r["call_volume"] is None else {
+            "cents": r["call_cents"], "volume": r["call_volume"], "quiet": math.inf if r["call_quiet"] is None else r["call_quiet"]}
+        groups[check(call, prm)[0] if forecast_feed.reads(r["sport"], r["market_type"], r["event_slug"]) else "unread"].append(r)
     conn.commit()
-    known = [r for r in rows if r["call_cents"] is not None and r["check_code"] != "no_call"]
-    out["the rules' bets, call for"] = line([r for r in known if r["call_cents"] >= 0])
-    out["the rules' bets, call against"] = line([r for r in known if r["call_cents"] < 0])
-    out["the rules' bets, no call"] = line([r for r in rows if r not in known])
+    for name, code in (("call for", None), ("call against", "call"), ("no call", "no_call"), ("a kind it doesn't read", "unread")):
+        out[f"the rules' bets, {name}"] = line(groups[code])
     return out
 
 

@@ -547,7 +547,7 @@ INSERT INTO model_params (key, value, note) VALUES
     ('rule_conf_min', 50, 'Hasan''s rules: the side''s confidence needed to bet, the chance it beats the no-vig close at my price (50 since Dec 22; his rules first said 65)'),
     ('rule_conf_prior_hits', 25, 'Hasan''s rules: confidence = 100 x (hits + this) / (past bets + rule_conf_prior_bets)'),
     ('rule_conf_prior_bets', 50, 'Hasan''s rules: see rule_conf_prior_hits'),
-    ('rule_forecast', 0, 'at 1, a bet also needs our own price forecast (sbmodel/forecast.py) not to be against it; at 0 the forecast is only logged'),
+    ('rule_forecast', 0, 'at 1, a bet on a kind of market our own price forecast reads (sbmodel/forecast.py) also needs it not to be against it; at 0 the forecast is only logged'),
     ('rule_forecast_min', 0, 'with rule_forecast on: the least the forecast must have the price move by the start, in cents'),
     ('rule_forecast_quiet', 50, 'with rule_forecast on: no bet if the game last traded longer ago than this, in minutes'),
     ('forecast_bets', 1, 'at 1, the forecast makes paper bets of its own (forecast_bets), apart from the rules'' bets'),

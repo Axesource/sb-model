@@ -16,6 +16,13 @@ MIN_VOLUME = 50               # what Gamma must show as bet on a market for its 
 BATCH = 20                    # markets in one request, the most the feed takes
 
 
+def reads(sport: str | None, market_type: str | None, event_slug: str | None) -> bool:
+    """Whether the forecast reads this kind of market. As in the study it leaves out Polymarket's "- More Markets" events (soccer's
+    totals and spreads, and both teams to score), the few games whose slug has something after the date (the second match of
+    two teams in one day), and table tennis."""
+    return market_type in F.TYPES and bool(GAME_SLUG.search(event_slug or "")) and not (sport or "").startswith("setka")
+
+
 def _leg(m: dict, r: dict) -> int | None:
     """0 home, 1 draw, 2 away: which of a game's three Yes/No prices this is (Gamma's groupItemThreshold)."""
     if r["market_type"] != "moneyline" or r["outcomes"][0] != "Yes":
@@ -30,8 +37,8 @@ def _leg(m: dict, r: dict) -> int | None:
 def markets(client: PolymarketClient, after: int, until: int, closed: tuple = (False,)) -> list[dict]:
     """The scored markets of the games that start after `after` and up to `until` (epoch seconds), as
     forecast_inputs.describe wants them, with their tokens and, once settled, what they paid. closed: open markets, settled
-    ones, or both. Polymarket's "- More Markets" events (soccer's totals and spreads) and table tennis are left out, as in the
-    study. A market's end date is its game's start or up to a week after it, so the dates asked for are wider than the games."""
+    ones, or both. A market's end date is its game's start or up to a week after it, so the dates asked for are wider than the
+    games."""
     codes = catalogue.sport_codes(client)
     since, to = (datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
                  for t in (after - 86400, until + 10 * 86400))
@@ -41,8 +48,8 @@ def markets(client: PolymarketClient, after: int, until: int, closed: tuple = (F
     out = {}
     for m in (m for ms in got for m in ms):
         r = catalogue.parse_market(m, codes)
-        if (not catalogue.is_stored_kind(r) or r["market_type"] not in F.TYPES or len(r["token_ids"]) != 2 or len(r["outcomes"]) != 2
-                or not GAME_SLUG.search(r["event_slug"] or "") or r["sport"].startswith("setka")):
+        if (not catalogue.is_stored_kind(r) or not reads(r["sport"], r["market_type"], r["event_slug"]) or len(r["token_ids"]) != 2
+                or len(r["outcomes"]) != 2):
             continue
         gs = int(r["game_start"].timestamp())
         if after < gs <= until:

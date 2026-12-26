@@ -8,7 +8,7 @@ import time
 
 import pytest
 
-from sbmodel import config, dashboard, db, picks, scoring, sync, validate
+from sbmodel import catalogue, config, dashboard, db, picks, scoring, sync, validate
 from sbmodel.catalogue import parse_market, parse_ts
 
 NOW = int(time.time())
@@ -122,6 +122,23 @@ def test_parse_market_real_shapes():
     assert not parse_market(MARKETS["0xm3"], {"nba"})["is_game"]
     unresolved = dict(MARKETS["0xm2"], outcomePrices='["0.62","0.38"]')
     assert not parse_market(unresolved, set())["closed"]
+
+
+def test_a_game_in_play_is_not_kept_as_coming(conn):
+    """Polymarket says one of tomorrow's games began two hours ago: we get its real start. The other was put back an hour: ours
+    stays until it has passed."""
+    late = gm("0xm5", "Kings vs. Flames", "nhl-la-cgy-x", iso(T4), ["t5a", "t5b"], ["Kings", "Flames"])
+    catalogue.store_markets(conn, [parse_market(m, {"nhl"}) for m in (MARKETS["0xm4"], late)])
+    conn.commit()
+    now = {"0xm4": dict(MARKETS["0xm4"], gameStartTime=iso(NOW - 7200)), "0xm5": dict(late, gameStartTime=iso(T4 + 3600))}
+
+    class Client(FakeClient):
+        def gamma_markets(self, ids):
+            return [now[c] for c in ids if c in now]
+    assert catalogue.refresh_started(conn, Client()) == 1
+    starts = {r["condition_id"]: int(r["game_start"].timestamp()) for r in conn.execute("SELECT condition_id, game_start FROM markets")}
+    assert starts == {"0xm4": NOW - 7200, "0xm5": T4}
+    assert catalogue.refresh_started(conn, Client()) == 0
 
 
 def test_price_at():

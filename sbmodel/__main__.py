@@ -217,6 +217,12 @@ def main(argv=None):
             forecast = Scan(client)
         except Exception:
             log.exception("no forecast this scan")
+    if cmds & {"pregame", *WALLET_RUNS}:
+        try:  # nobody bets a game in play because we have a later start for it
+            log.info("games begun before the start we had: %d markets", catalogue.refresh_started(conn, client))
+        except Exception:
+            conn.rollback()
+            log.exception("early starts not read this run")
     if "review" in cmds:
         from .review import print_verdicts, review
         print_verdicts(review(conn, client, args.wallet, deadline=time.time() + 40 * 60, via=args.via))

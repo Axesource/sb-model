@@ -187,6 +187,15 @@ def test_which_markets_are_read():
     assert [m["pay0"] for m in forecast_feed.markets(w, NOW, NOW + 48 * 3600, closed=(True,))] == [0.0]
 
 
+@pytest.mark.parametrize("sport, kind, slug, read", [
+    ("nba", "spreads", "nba-bkn-por-2026-12-27", True), ("epl", "moneyline", "epl-che-ars-2026-12-27", True),
+    ("epl", "totals", "epl-che-ars-2026-12-27-more-markets", False), ("epl", "both_teams_to_score", "epl-che-ars-2026-12-27-more-markets", False),
+    ("dota2", "moneyline", "dota2-a-b-2026-12-27-dh2", False), ("setkameua", "moneyline", "setkameua-a-b-2026-12-27", False),
+    ("nba", "points", "nba-bkn-por-2026-12-27", False), ("nba", None, None, False)])
+def test_the_kinds_of_market_it_reads(sport, kind, slug, read):
+    assert forecast_feed.reads(sport, kind, slug) is read
+
+
 def test_trades_are_read_in_order_with_who_took_the_price():
     w = World().market("m1").market("m2", hours=-1)
     w.trade(30, "m1", .50, 100, who=SHARP).trade(20, "m1", .47, 10, buy=False, side="B").trade(0, "m1", .9999, 5)
@@ -304,6 +313,25 @@ def test_without_a_forecast_the_rules_decide_alone(conn):
     assert out["new_bets"] == 2
     assert all(r["decided_by"].endswith("; our forecast couldn't be read this scan") for r in conn.execute("SELECT decided_by FROM rule_picks"))
     assert all(r["call_at"] is None for r in conn.execute("SELECT call_at FROM rule_extras"))
+
+
+def test_a_kind_of_market_it_does_not_read_is_decided_without_it(conn, tmp_path):
+    """Neither line is in the forecast's feed. The first should be, so it has begun or hardly anything is bet on it: a SKIP. The
+    second is in one of the events it never reads, where its silence says nothing: a BET, as without it."""
+    _setup(conn)
+    conn.execute("UPDATE model_params SET value = 1 WHERE key = 'rule_forecast'")
+    conn.execute("UPDATE markets SET event_slug = event_slug || '-more-markets' WHERE condition_id = 'up2'")
+    conn.commit()
+    rules.run(conn, Books({"upA": 0.49, "up2A": 0.493}), News(False), forecast.work_out(World(), model(tmp_path)))
+    got = {r["token_id"]: r for r in conn.execute("SELECT * FROM rule_picks JOIN rule_extras USING (token_id)")}
+    assert (got["upA"]["verdict"], got["upA"]["check_code"]) == ("SKIP", "no_call")
+    assert got["upA"]["decided_by"] == "no forecast: under $50 bet on this market so far, or its game has begun"
+    assert got["up2A"]["verdict"] == "BET" and got["up2A"]["decided_by"] == "every check passed; our forecast doesn't read this kind of market"
+    assert got["up2A"]["call_at"] is not None and got["up2A"]["call_cents"] is None
+    conn.execute("UPDATE rule_picks SET filled = true, close_price = my_price")
+    conn.commit()
+    bets = {k: v["bets"] for k, v in forecast.record(conn).items()}
+    assert bets["the rules' bets, no call"] == 1 and bets["the rules' bets, a kind it doesn't read"] == 1
 
 
 # ---- its paper bets ----------------------------------------------------------------------------------------------------------------------------
@@ -449,6 +477,42 @@ def test_a_game_moved_later_is_not_over(conn, tmp_path):
     assert conn.execute("SELECT game_start > now() AS ahead, close_price FROM forecast_bets").fetchone() == {"ahead": True, "close_price": None}
 
 
+def _bet_then_early(conn, tmp_path, began):
+    """A paper buy put in five hours ago at 49c for a game ten hours away, which Polymarket now says began `began` hours ago. 10 shares
+    were sold at 49c before that; the price fell through the buy after it."""
+    m, w = model(tmp_path), quoted(World().market("m1"), "m1", minutes_ago=70).trade(5, "m1", .51, 400, who=SHARP)
+    w.bids = {"m1A": (.49, 500, .51)}
+    assert forecast.paper(conn, w, forecast.work_out(w, m))["new"] == 1
+    conn.execute("UPDATE forecast_bets SET order_at = order_at - interval '5 hours', first_at = first_at - interval '5 hours'")
+    conn.commit()
+    w = World().market("m1", hours=-began).trade(began * 60 + 90, "m1", .49, 10, buy=False).trade(began * 60 + 60, "m1", .53, 10)
+    w.trade(began * 60 + 50, "m1", .51, 10, buy=False).trade(began * 60 - 30, "m1", .30, 900, buy=False)
+    return m, w
+
+
+def test_a_buy_in_a_game_that_has_begun_stands_until_its_real_start(conn, tmp_path):
+    m, w = _bet_then_early(conn, tmp_path, 2)
+    out = forecast.paper(conn, w, forecast.work_out(w, m))
+    assert out["taken_off"] == 0
+    r = conn.execute("SELECT * FROM forecast_bets").fetchone()
+    assert int(r["game_start"].timestamp()) == NOW - 7200 and r["order_at"] is not None and r["touch_at"] is None
+    assert forecast.grade(conn, w) == {"open": 1, "filled touch": 1, "closed": 1}
+    r = conn.execute("SELECT * FROM forecast_bets").fetchone()
+    assert int(r["touch_at"].timestamp()) == NOW - 7200 - 5400 and r["below_at"] is None and r["close_price"] == pytest.approx(.52)
+
+
+def test_what_was_read_in_play_is_read_again_at_the_real_start(conn, tmp_path):
+    """The start we had passed before Polymarket corrected it: the buy was filled three ways and closed on prices in play."""
+    m, w = _bet_then_early(conn, tmp_path, 2)
+    conn.execute("""UPDATE forecast_bets SET game_start = now() - interval '10 minutes', close_price = .05, touch_at = now() - interval '1 hour',
+                    touch_price = .49, touch_stake = 147, below_at = now() - interval '1 hour', below_price = .49, below_stake = 147""")
+    conn.commit()
+    assert forecast.grade(conn, w) == {"open": 1, "began early": 1, "filled touch": 1, "closed": 1}
+    r = conn.execute("SELECT * FROM forecast_bets").fetchone()
+    assert int(r["touch_at"].timestamp()) == NOW - 7200 - 5400 and r["close_price"] == pytest.approx(.52)
+    assert (r["below_at"], r["below_price"], r["below_stake"]) == (None, None, None)
+
+
 def test_the_record_follows_the_bets_it_stopped(conn, tmp_path):
     _setup(conn)
     conn.execute("UPDATE model_params SET value = 1 WHERE key = 'rule_forecast'")
@@ -458,7 +522,7 @@ def test_the_record_follows_the_bets_it_stopped(conn, tmp_path):
     conn.commit()
     got = forecast.record(conn)
     assert {k: v["bets"] for k, v in got.items() if k.startswith("the rules'")} == {
-        "the rules' bets, call for": 1, "the rules' bets, call against": 1, "the rules' bets, no call": 0}
+        "the rules' bets, call for": 1, "the rules' bets, call against": 1, "the rules' bets, no call": 0, "the rules' bets, a kind it doesn't read": 0}
     assert got["the rules' bets, call against"]["clv"] == pytest.approx(1) and got["the rules' bets, call against"]["pnl"] < 0
 
 

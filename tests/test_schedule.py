@@ -61,7 +61,7 @@ def test_only_a_bet_scan_places_bets(conn, monkeypatch):
 
     monkeypatch.setattr(cli.db, "connect", lambda: conn)
     for module, names in ((cli.discover, ("from_lists", "from_leaderboards", "from_big_games")),
-                          (cli.sync, ("sync_all",)), (cli.catalogue, ("refresh_unsettled",)),
+                          (cli.sync, ("sync_all",)), (cli.catalogue, ("refresh_unsettled", "refresh_started")),
                           (cli.picks, ("settle_picks", "fetch_prices")), (cli.scoring, ("score_all",)),
                           (dashboard, ("refresh",)), (discord, ("send_new_bets",)), (prune, ("vacuum",)),
                           (grading, ("snapshot", "grade", "grade_shadow", "check_open_fills")),
@@ -93,6 +93,8 @@ def test_only_a_bet_scan_places_bets(conn, monkeypatch):
     cli.main(["pregame"])
     done = dict(calls)
     assert done["dashboard.refresh"]["log_signals"] is True
+    order = [name for name, _ in calls]                      # games that have begun leave the card before it is made
+    assert order.index("sync.sync_all") < order.index("catalogue.refresh_started") < order.index("dashboard.refresh")
     assert "rules.check_open" not in done                    # refresh's rules.run does it
     assert not {"discover.from_big_games", "scoring.score_all"} & set(done)
 
