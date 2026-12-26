@@ -940,9 +940,8 @@ def test_cleanup_removes_bots_hedgers_and_idle_wallets(conn):
     assert "0xmm" not in left and "0xthin" in left
 
 
-def test_cleanup_removes_settled_neutral_wallets(conn):
-    from sbmodel import cleanup, discover
-
+def _adds_wallets(conn):
+    """A function that adds a tracked wallet with its latest score."""
     def wallet(w, role, n_clv, lag, se, lb_pnl=None, via="trades:big-games"):
         conn.execute("INSERT INTO sources (wallet, discovered_via, last_synced_ts, lb_pnl) VALUES (%s, ARRAY[%s], 5, %s)",
                      (w, via, lb_pnl))
@@ -950,7 +949,36 @@ def test_cleanup_removes_settled_neutral_wallets(conn):
                                             pnl, flags, eligible, role, lag_clv, lag_clv_se)
                         VALUES (%s, current_date, 1, 1, %s, 0, 0, 0, 0, 0, '{}', false, %s, %s, %s)""",
                      (w, n_clv, role, lag, se))
+    return wallet
 
+
+def test_a_weak_cleanup_takes_only_the_neutral_wallets_that_lose_to_the_close(conn):
+    """Hasan, Dec 26: "Remove 67 weak wallets once". The nightly leaves them alone."""
+    from sbmodel import cleanup
+    wallet = _adds_wallets(conn)
+    wallet("0xweak", "neutral", 200, -0.8, 0.5, 100_000, "lb:all:pnl")
+    wallet("0xflat", "neutral", 200, -0.2, 0.5)                 # near zero, but below it
+    wallet("0xabove", "neutral", 200, 0.8, 0.5)
+    wallet("0xyoung", "neutral", 120, -0.8, 0.5)
+    wallet("0xproven", "neutral", 200, -0.8, 0.5, 2_000_000)
+    wallet("0xhold", "neutral", 200, -0.8, 0.5, via="hold")
+    wallet("0xsent", "neutral", 200, -0.8, 0.5, via="manual")
+    wallet("0xfade", "fade", 200, -2.0, 0.5)
+    wallet("0xthin", "thin", 3, 0.0, 0.5)                       # the ordinary cleanup would take it
+    conn.commit()
+    out = cleanup.remove_wallets(conn, compact=False, weak=True)
+    assert out["by_reason"] == {"neutral": 2} and out["removed"] == 2
+    gone = {r["wallet"]: r["reason"] for r in conn.execute("SELECT * FROM removed_wallets")}
+    assert gone == {"0xweak": "neutral: loses to the close over 200 bets",
+                    "0xflat": "neutral: loses to the close over 200 bets"}
+    wallet("0xweak2", "neutral", 200, -0.8, 0.5)
+    conn.commit()
+    assert cleanup.remove_wallets(conn, compact=False)["by_reason"] == {"low activity": 1}
+
+
+def test_cleanup_removes_settled_neutral_wallets(conn):
+    from sbmodel import cleanup, discover
+    wallet = _adds_wallets(conn)
     wallet("0xsettled", "neutral", 200, 0.3, 0.5)
     wallet("0xboard", "neutral", 200, -0.2, 0.5, 100_000, "lb:all:pnl")    # a profit board doesn't keep it
     wallet("0xproven", "neutral", 200, 0.1, 0.5, 2_000_000, "lb:all:pnl")  # our proven winners stay

@@ -56,7 +56,8 @@ price we could still get 10 minutes after their entry, and scores each wallet ab
 6. **cleanup**: wallets that add nothing leave, archived first (`sbmodel/cleanup.py`): bots and hedgers,
    settled neutral wallets (150+ bets with CLV and lagged CLV within one standard error of zero, unless they
    made $500k+ lifetime), and, off the profit boards, quiet wallets. A night that would remove more than 5% of
-   the wallets removes nothing and leaves it for a manual `cleanup` run. Discovery leaves bots out for good,
+   the wallets removes nothing and leaves it for a manual `cleanup` run. `cleanup --weak` takes out neutral wallets that lose
+   to the close over 150+ bets, once and by hand (Hasan, Dec 26), to make room for new ones. Discovery leaves bots out for good,
    settled neutral wallets for 60 days and quiet ones for 30. Wallets sent by hand for review stay whatever
    their record, unless their trades are too many to read (a bot).
 7. Pushes the source leaderboard to the Google Sheet if `GOOGLE_SERVICE_ACCOUNT_JSON` and `SHEET_ID`
