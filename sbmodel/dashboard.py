@@ -36,6 +36,7 @@ def refresh(conn, client=None, log_signals: bool = False, sources=None) -> dict:
     except Exception:
         conn.rollback()
         raise
+    bets = _bets(conn, client) if log_signals else {}
     sides = conn.execute(
         """SELECT t.token_id, t.condition_id, t.outcome FROM tokens t
            WHERE t.condition_id IN (SELECT DISTINCT condition_id FROM dash.positions_snap)
@@ -76,17 +77,8 @@ def refresh(conn, client=None, log_signals: bool = False, sources=None) -> dict:
             out["fills"] = {"error": str(e)[:200]}
     if log_signals:
         from .grading import log_picks, log_shadow
-        out["paper_log"] = log_picks(conn, sources)
-        if client is not None:
-            from . import rules
-            try:  # Hasan's rules decide the bets (sbmodel/rules.py); the old card's log only goes on to compare
-                out["rules"] = rules.run(conn, client)
-            except Exception as e:
-                conn.rollback()
-                log.exception("rules")
-                out["rules"] = {"error": str(e)[:200]}
-        from .discord import send_new_bets
-        out["discord"] = send_new_bets(conn)  # each new bet of the rules to Hasan's Discord, now (sbmodel/discord.py)
+        out["paper_log"] = log_picks(conn, sources)  # the old card's log only goes on to compare
+        out.update(bets)
         from .notify import push_new_bets
         out["phone_alerts"] = push_new_bets(conn)  # each new staked bet to Hasan's phone, now (sbmodel/notify.py)
         try:  # the shadow log is research: its failure doesn't stop the card
@@ -94,6 +86,24 @@ def refresh(conn, client=None, log_signals: bool = False, sources=None) -> dict:
         except Exception as e:
             log.warning("shadow log: %s", e)
             out["shadow_log"] = {"error": str(e)[:200]}
+    return out
+
+
+def _bets(conn, client) -> dict:
+    """Hasan's rules decide the bets (sbmodel/rules.py), and each new one goes to his Discord (sbmodel/discord.py). They
+    need only the positions, so they go before the card's prices, which take a minute or two to read: a bet decided 10
+    minutes before a start has little time to fill as it is."""
+    from . import rules
+    from .discord import send_new_bets
+    out = {}
+    if client is not None:
+        try:
+            out["rules"] = rules.run(conn, client)
+        except Exception as e:
+            conn.rollback()
+            log.exception("rules")
+            out["rules"] = {"error": str(e)[:200]}
+    out["discord"] = send_new_bets(conn)
     return out
 
 

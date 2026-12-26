@@ -596,11 +596,14 @@ def decide(conn, client, reports: Reports) -> dict:
             "conf_bets": d["conf_by"]["bets"] if d["conf_by"] else None,
             "gap": d["conf_by"]["gap"] if d["conf_by"] else p["gap"]})
     try:
-        with conn.cursor() as cur:
-            written = []
-            for prm_row in params:
-                cur.execute(INSERT_SQL, prm_row)
-                written.extend(cur.fetchall())
+        written = []
+        with conn.cursor() as cur:       # all in one go: a round trip for each took a minute on a busy day
+            if params:
+                cur.executemany(INSERT_SQL, params, returning=True)
+                while True:
+                    written.extend(cur.fetchall())
+                    if not cur.nextset():
+                        break
         conn.commit()
     except Exception:
         conn.rollback()
