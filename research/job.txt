@@ -1,2 +1,3 @@
-# Modules the backtest workflow runs, one per line as "module [shards]". Dec 26: Polymarket's live flags (research/calls/live_flags.py).
-calls.live_flags
+# Modules the backtest workflow runs, one per line as "module [shards]". Dec 15: the sports tape (research/tape.py).
+# For a fresh backtest extract: "extract" then "prices 6".
+tape
