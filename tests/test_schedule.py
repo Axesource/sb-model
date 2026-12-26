@@ -86,6 +86,9 @@ def test_only_a_bet_scan_places_bets(conn, monkeypatch):
     calls.clear()
     cli.main(["wallets", "--if-stale"])                      # one has just run
     assert calls == []
+    cli.main(["wallets"])                                    # by hand it runs anyway, and still makes way for the scan
+    assert dict(calls)["sync.sync_all"]["deadline"] == pytest.approx((now + timedelta(minutes=40)).timestamp(), abs=5)
+    calls.clear()
 
     cli.main(["pregame"])
     done = dict(calls)

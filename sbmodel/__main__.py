@@ -123,20 +123,21 @@ def main(argv=None):
         due = db.nightly_due(conn, time.gmtime().tm_hour, AUTO_NIGHTLY_HOURS)
         cmds = (cmds - {"auto"}) | ({"nightly"} if due else {"pregame"})
         log.info("auto: %s", "nightly" if due else "pre-game run")
+    now = datetime.now(timezone.utc)
+    scan = schedule.next_scan(now)
     sync_until, prices_until = deadline, deadline + 1800
+    if cmds & WALLET_RUNS:
+        # A long one stops reading before the next bet scan, which would have to wait for it; the next one reads the rest.
+        sync_until = min(sync_until, (scan - schedule.STOP_SYNC).timestamp())
+        prices_until = min(prices_until, (scan - schedule.STOP_PRICES).timestamp())
     if args.if_stale and "wallets" in cmds:
-        now = datetime.now(timezone.utc)
         last, last_nightly = db.last_start(conn, WALLET_RUNS), db.last_start(conn, {"nightly"})
-        scan = schedule.next_scan(now)
         due = schedule.wallets_due(last, last_nightly, now)
         log.info("wallet run: %s (the last one started %s, the next bet scan is at %s)", due or "none due",
                  last and last.astimezone(schedule.TORONTO).strftime("%b %d, %H:%M"), scan.strftime("%H:%M"))
         if due is None:
             return
         cmds = (cmds - {"wallets"}) | {due}
-        # A long one stops reading before the next bet scan, which would have to wait for it; the next one reads the rest.
-        sync_until = min(sync_until, (scan - schedule.STOP_SYNC).timestamp())
-        prices_until = min(prices_until, (scan - schedule.STOP_PRICES).timestamp())
 
     if cmds & {"init-db", "nightly"}:
         try:
