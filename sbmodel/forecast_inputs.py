@@ -34,6 +34,7 @@ TOTAL_SD = {"nba": 18.0, "nfl": 13.4, "cfb": 14.8, "cbb": 17.0, "mlb": 4.12, "nh
 MONEYLINE_SHIFT = {"mlb": -0.076}
 MIN_SIBLING_USD = 100     # what a market must have traded for its price to say something about the others
 USUAL_BET = 50.0          # a bettor we know nothing about
+SPORTS_AT_MOST = 1024     # a model numbers a bettor's record in a sport: the bettor's row x this + the sport's number
 
 WINDOWS = {"10m": 600, "1h": 3600, "3h": 10800, "6h": 21600}
 INPUTS = (
@@ -63,6 +64,11 @@ _CURVES = np.clip(np.array([
     -.035 + 1 - _G ** 3 - _Q ** 3,                # 10            over 3.5 maps
     -.017 + 6 * _G * _G * _Q * _Q]), .01, .99)    # 11            over 4.5 maps
 _CURVE_VAR = {"moneyline": .005 ** 2, "map_handicap": .04 ** 2, "totals": .04 ** 2, "child_moneyline": .045 ** 2}
+
+
+def wallet_key(address: str) -> int:
+    """A wallet in a model: the first 8 bytes of its address."""
+    return int(address[2:18], 16)
 
 
 # ---- the normal distribution (numpy has none) --------------------------------------------------------------------------
@@ -159,9 +165,15 @@ def describe(ms: list[dict]) -> dict[str, np.ndarray]:
 
 # ---- the trades ----------------------------------------------------------------------------------------------------------
 
-def running_net(mk, w, signed):
-    """Each trade's bettor's net bet on outcome 0 in that market, in dollars, before and after the trade."""
-    o = np.lexsort((np.arange(len(mk)), w, mk))
+def by_bettor(mk, w):
+    """The order that puts each bettor's trades in each market together, in the order they happened. w: whole numbers from 0."""
+    return np.argsort(mk * (int(w.max()) + 1 if len(w) else 1) + w, kind="stable")
+
+
+def running_net(mk, w, signed, o=None):
+    """Each trade's bettor's net bet on outcome 0 in that market, in dollars, before and after the trade. o: by_bettor's order,
+    if it is there already."""
+    o = by_bettor(mk, w) if o is None else o
     total = np.cumsum(signed[o])
     new = np.r_[True, (np.diff(mk[o]) != 0) | (np.diff(w[o]) != 0)] if len(o) else np.zeros(0, bool)
     before_group = np.where(new, total - signed[o], 0.0)
@@ -176,26 +188,32 @@ class Trades:
     they happened, with each one's part in the flows added up from the market's first trade on.
 
     taker: the row of the order that took a price (its maker's row is in too); d: +1 or -1; usd; p0: the price of outcome 0;
-    w: a bettor's id (any number). skill, usual, b1, b2: that bettor's row of the wallet table, for every trade."""
+    w: a bettor's number, from 0. skill, usual, b1, b2: that bettor's row of the wallet table, for every trade. Without them
+    only the quotes and the dollars bet are worked out."""
 
-    def __init__(self, n_markets, mk, ts, taker, d, usd, p0, w, skill, usual, b1, b2):
+    def __init__(self, n_markets, mk, ts, taker, d, usd, p0, w=None, skill=None, usual=None, b1=None, b2=None):
         self.mk, self.ts, self.p0 = np.asarray(mk, np.int64), np.asarray(ts, np.int64), np.asarray(p0, float)
         self.key = self.mk * _KEY + self.ts
         self.lo = np.searchsorted(self.mk, np.arange(n_markets))
-        taker, d, usd = np.asarray(taker, bool), np.asarray(d, float), np.asarray(usd, float)
-        before, after = running_net(self.mk, np.asarray(w), d * usd)
-        size = np.maximum(usual, 5.0)
-        du = np.clip(after / size, -2, 2) - np.clip(before / size, -2, 2)
-        size = np.maximum(usual, 10.0)
-        dx = after / (np.abs(after) + size) - before / (np.abs(before) + size)
-        good, bad, took = np.maximum(skill, 0.0), np.minimum(skill, 0.0), usd * taker
-        self.sums = {k: np.concatenate([[0.0], np.cumsum(v)]) for k, v in (
-            ("pos", du * good), ("neg", du * bad), ("w", np.nan_to_num(b1) * dx), ("wn", np.nan_to_num(b2) * dx),
-            ("good", np.abs(du) * good), ("good_p", np.abs(du) * good * self.p0), ("v", took), ("vp", took * self.p0))}
+        taker, d, took = np.asarray(taker, bool), np.asarray(d), np.asarray(usd, float) * np.asarray(taker, bool)
+        self.sums = {}
+        self._add(v=took)
+        if w is not None:
+            before, after = running_net(self.mk, np.asarray(w, np.int64), d * np.asarray(usd, float))
+            size = np.maximum(usual, 5.0)
+            du = np.clip(after / size, -2, 2) - np.clip(before / size, -2, 2)
+            size = np.maximum(usual, 10.0)
+            dx = after / (np.abs(after) + size) - before / (np.abs(before) + size)
+            good = np.abs(du) * np.maximum(skill, 0.0)
+            self._add(pos=du * np.maximum(skill, 0.0), neg=du * np.minimum(skill, 0.0), w=np.nan_to_num(b1) * dx,
+                      wn=np.nan_to_num(b2) * dx, good=good, good_p=good * self.p0, vp=took * self.p0)
         # A resting order that traded shows the bid (it was buying outcome 0) or the ask at that moment.
         ix = np.arange(len(self.mk))
         self.last_bid = np.maximum.accumulate(np.where(~taker & (d > 0), ix, -1)) if len(ix) else ix
         self.last_ask = np.maximum.accumulate(np.where(~taker & (d < 0), ix, -1)) if len(ix) else ix
+
+    def _add(self, **columns):
+        self.sums.update({k: np.concatenate([[0.0], np.cumsum(v)]) for k, v in columns.items()})
 
     def upto(self, mi, t):
         """How many rows come up to time t in market mi (an index into the running sums)."""

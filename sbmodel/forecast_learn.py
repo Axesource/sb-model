@@ -3,8 +3,8 @@
     python -m sbmodel.forecast_learn [--store DIR] [--force]
 
 Needs requirements-learn.txt (the live scan needs only numpy). It runs once a week (.github/workflows/learn.yml), or when
-asked. The trades are on the repository's `forecast` release: trades-*.parquet, markets.parquet and wallets.parquet, to which
-each refit first adds the games played since the last one (sbmodel/forecast_store.py). The result, model.npz, goes there too:
+asked. The trades are on the repository's `forecast` release, to which each refit first adds the games played since the last
+one (sbmodel/forecast_store.py). The result, model-<made>.npz, goes there too:
 
   wallets   for each bettor whose record or weight says something: their usual bet; their skill, the closing-line value in
             cents a copier of them would have got, 10 minutes after their first buy, over the last 90 days, shrunk toward
@@ -16,16 +16,19 @@ each refit first adds the games played since the last one (sbmodel/forecast_stor
 
 Nothing a snapshot uses comes from its future: the skill table is made anew each week and the joint weights every two weeks,
 from games that had started by then, and each trade counts at what its bettor was worth the week it was made.
-The study behind it, and what it found, is in research/calls.
+
+Before a model is published, the same trees learned without the last week's games are tried on them (check). If their calls of
+a cent or more didn't come out, something is wrong with the new trades or the method: nothing is published, the run fails, and
+the live scan stays with the model it has. The study behind all this, and what it found, is in research/calls.
 """
 from __future__ import annotations
 
 import argparse
 import json
 import logging
-import multiprocessing
 import os
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -42,11 +45,11 @@ JOINT_DAYS, JOINT_RIDGE = 14, 1000.0
 JOINT_HOURS = (36, 24, 12, 6, 3, 1.5, .5)
 LEARN_DAYS = 160                   # games this far back teach the trees (and 90 days before them, the bettors)
 MIN_VOLUME = 300                   # dollars bet on a market before it gets a forecast
-SPORTS_AT_MOST = 1024
+CHECK_MARKETS = 200                # markets with a call last week, before the check on them counts
 TREES = dict(objective="regression", learning_rate=.04, num_leaves=40, min_child_samples=1500, feature_fraction=.4,
              bagging_fraction=.5, bagging_freq=1, lambda_l2=100, verbosity=-1, max_bin=127, seed=1)
 ROUNDS, SHARE = 300, .35
-WALLET_KEY_BYTES = 8
+PART_ROWS = 100_000                # snapshots worked out at a time
 
 
 # ---- the trades ------------------------------------------------------------------------------------------------------------
@@ -67,7 +70,7 @@ class History:
 
     def __init__(self, store: Path, since: int = 0, until: int = 2 ** 40):
         c = self.con = connect(str(store))
-        c.execute(f"""CREATE TABLE m AS SELECT *, (row_number() OVER (ORDER BY ev, mid) - 1)::int r FROM '{store}/markets.parquet'
+        c.execute(f"""CREATE TABLE m AS SELECT *, (row_number() OVER (ORDER BY ev, mid) - 1)::int r FROM read_parquet('{store}/markets-*.parquet')
                       WHERE gs >= {since} AND gs < {until} AND sport NOT LIKE 'setka%'""")
         c.execute(f"""CREATE TABLE f AS SELECT m.r, t.seq, t.ts, t.w, t.tk, t.buy, t.oi, t.px, t.usd, m.gs, m.sport,
                              (CASE WHEN t.oi = 0 THEN t.px ELSE 1 - t.px END)::float p0,
@@ -81,13 +84,12 @@ class History:
         self.gs = self.m.gs.to_numpy(np.int64)
         self.sport = self.m.sport.astype("category").cat
         self.sports = list(self.sport.categories)
-        assert len(self.sports) <= SPORTS_AT_MOST
+        assert len(self.sports) <= F.SPORTS_AT_MOST
         self.sport = self.sport.codes.to_numpy(np.int64)
         cols = self.m[["ev", "sport", "mt", "line", "o0", "o1", "leg", "gs"]].astype(object)
         self.M = F.describe(cols.where(cols.notna(), None).to_dict("records"))
         # The last midpoint before the start, the price every forecast is measured against.
-        zero = np.zeros(len(self.r))
-        self.quotes = F.Trades(self.n, self.r, self.ts, self.tk, self.d, self.usd, self.p0, zero, zero, zero + 50, zero, zero)
+        self.quotes = F.Trades(self.n, self.r, self.ts, self.tk, self.d, self.usd, self.p0)
         b, a_, *_ = self.quotes.quotes(np.arange(self.n), self.gs - 1)
         self.close = (a_ + b) / 2
 
@@ -112,6 +114,7 @@ def positions(h: History) -> None:
                  SELECT b.w, b.gs, b.sport, b.bu, 100 * ((CASE WHEN oi = 0 THEN cl.c ELSE 1 - cl.c END) - lag) lc
                  FROM b JOIN cl USING (r) JOIN m USING (r)
                  WHERE ss <= .5 * bs AND abs(bu / bs - lag) < .25 AND bu / bs < .97 AND m.pay0 IS DISTINCT FROM .5""")
+    c.execute("DROP TABLE f; DROP TABLE px; DROP TABLE cl")        # only p is read from here on
 
 
 class Skill:
@@ -126,13 +129,13 @@ class Skill:
         self.all[self.known], self.usual[self.known] = d["s"], d["usual"]
         d = h.con.execute(f"SELECT w, sport, count(*) n, sum(lc) t FROM p WHERE {past} GROUP BY w, sport HAVING count(*) >= 5").df()
         w, code = d.w.to_numpy(np.int64), d.sport.map({s: i for i, s in enumerate(h.sports)}).to_numpy(np.int64)
-        key = w * SPORTS_AT_MOST + code
+        key = w * F.SPORTS_AT_MOST + code
         o = np.argsort(key)
         self.key = key[o]
         self.sport = ((d.t.to_numpy() + SPORT_K * self.all[w]) / (d.n.to_numpy() + SPORT_K)).astype(np.float32)[o]
 
     def of(self, w, sport):
-        k = np.asarray(w, np.int64) * SPORTS_AT_MOST + sport
+        k = np.asarray(w, np.int64) * F.SPORTS_AT_MOST + sport
         j = np.minimum(np.searchsorted(self.key, k), max(len(self.key) - 1, 0))
         return np.where(self.key[j] == k, self.sport[j], self.all[w]) if len(self.key) else self.all[w]
 
@@ -143,10 +146,9 @@ def joint_rows(h: History, usual):
     """The regression's rows: each market at seven times before its start, if both sides had traded in the last 4 hours. usual:
     each trade's bettor's usual bet, as known then. Returns (rows, matrix)."""
     import scipy.sparse as sp
-    o = np.lexsort((np.arange(len(h.r)), h.w, h.r))
+    o = F.by_bettor(h.r, h.w)
     r, w, ts = h.r[o], h.w[o], h.ts[o]
-    _, after = F.running_net(h.r, h.w, h.d * h.usd.astype(float))
-    after, usual = after[o], np.maximum(usual[o], 10)
+    after, usual = F.running_net(h.r, h.w, h.d * h.usd.astype(float), o)[1][o], np.maximum(usual[o], 10)
     new = np.r_[True, (np.diff(r) != 0) | (np.diff(w) != 0)]
     group = np.cumsum(new) - 1                                      # one bettor in one market
     first = np.flatnonzero(new)
@@ -159,10 +161,10 @@ def joint_rows(h: History, usual):
         """Each group's squashed position at time `at` (by market)."""
         t = at[r]
         i = np.flatnonzero((ts <= t) & (last | (following > t)))
-        x = np.zeros(len(first))
+        x = np.zeros(len(first), np.float32)
         x[group[i]] = after[i] / (np.abs(after[i]) + usual[i])
         return x
-    rows, parts, n = [], [], 0
+    rows, parts = [], []
     for hours in JOINT_HOURS:
         t = (h.gs - hours * 3600).astype(np.int64)
         b, a, tb, ta, _ = h.quotes.quotes(markets, t)
@@ -172,15 +174,15 @@ def joint_rows(h: History, usual):
         x = held(t)
         dx = x - held(t - 10800)
         i = np.flatnonzero(ok[r[first]] & ((np.abs(x) > .02) | (np.abs(dx) > .02)))
-        place = np.full(h.n, -1)
         k = np.flatnonzero(ok)
-        place[k] = n + np.arange(len(k))
+        place = np.full(h.n, -1)
+        place[k] = np.arange(len(k))
+        market, bettor = r[first[i]], w[first[i]]
         rows.append((k, t[k], np.clip(100 * (h.close[k] - mid[k]), -12, 12)))
-        parts.append((place[r[first][i]], w[first][i], x[i], dx[i]))
-        n += len(k)
+        parts.append(sp.csr_matrix((np.r_[x[i], dx[i]], (np.tile(place[market], 2), np.r_[bettor, bettor + h.n_wallets])),
+                                   shape=(len(k), 2 * h.n_wallets)))
     m, t, y = (np.concatenate([q[j] for q in rows]) for j in range(3))
-    ri, wi, x, dx = (np.concatenate([q[j] for q in parts]) for j in range(4))
-    A = sp.csr_matrix((np.concatenate([x, dx]).astype(np.float32), (np.r_[ri, ri], np.r_[wi, wi + h.n_wallets])), shape=(n, 2 * h.n_wallets))
+    A = sp.vstack(parts, "csr")
     return {"m": m, "t": t, "y": y, "gs": h.gs[m], "w": 1 / np.sqrt(np.bincount(m, minlength=h.n)[m]),
             "g": h.sport[m] * len(F.TYPES) + h.M["mt"][m]}, A
 
@@ -239,42 +241,24 @@ def snapshots(h: History, since: int) -> tuple[np.ndarray, np.ndarray]:
     return mi[ok], t[ok]
 
 
-_shared: dict = {}
-
-
-def _part(k: int):
-    """The inputs of one share of the games, in a process of its own (the arrays come over by fork)."""
-    h, mi, t, worth = (_shared[x] for x in ("h", "mi", "t", "worth"))
-    a, b = _shared["cuts"][k], _shared["cuts"][k + 1]             # rows of the snapshots
-    if a == b:
-        return None
-    m0, m1 = mi[a:b].min(), mi[a:b].max() + 1                     # the markets, and their trades
-    i, j = np.searchsorted(h.r, m0), np.searchsorted(h.r, m1)
-    M = {q: v[m0:m1] for q, v in h.M.items()}
-    T = F.Trades(m1 - m0, h.r[i:j] - m0, h.ts[i:j], h.tk[i:j], h.d[i:j], h.usd[i:j], h.p0[i:j], h.w[i:j], *(v[i:j] for v in worth))
-    X = F.inputs(M, T, mi[a:b] - m0, t[a:b])
-    ok = F.usable(X) & (X["volume"] >= MIN_VOLUME)
-    return (np.column_stack([X[q][ok] for q in F.INPUTS]), mi[a:b][ok], t[a:b][ok], X["bid"][ok].astype(np.float32),
-            X["ask"][ok].astype(np.float32))
-
-
 def table(h: History, mi, t, worth, workers: int | None = None) -> dict:
     """The inputs of every snapshot that gets a forecast: x (rows by INPUTS), mi, t, bid, ask."""
     o = np.lexsort((t, h.M["ev"][mi]))
     mi, t = mi[o], t[o]
-    ev = h.M["ev"][mi]
-    at = np.linspace(0, len(mi), 4 * (workers or os.cpu_count() or 4) + 1).astype(int)[1:-1]
-    cuts = np.unique(np.r_[0, np.searchsorted(ev, ev[at]), len(mi)]) if len(mi) else np.array([0, 0])   # whole games
-    _shared.update(h=h, mi=mi, t=t, worth=worth, cuts=cuts)
-    try:
-        if len(cuts) > 2 and (workers or 2) > 1:
-            with multiprocessing.get_context("fork").Pool(workers or os.cpu_count()) as pool:
-                parts = pool.map(_part, range(len(cuts) - 1), chunksize=1)
-        else:
-            parts = [_part(k) for k in range(len(cuts) - 1)]
-    finally:
-        _shared.clear()
-    parts = [p for p in parts if p]
+    ev, workers = h.M["ev"][mi], workers or os.cpu_count() or 4
+
+    def part(a: int, b: int):
+        """The snapshots a to b, which are of whole games: their markets, those markets' trades, their inputs."""
+        m0, m1 = mi[a:b].min(), mi[a:b].max() + 1
+        i, j = np.searchsorted(h.r, [m0, m1])
+        T = F.Trades(m1 - m0, h.r[i:j] - m0, h.ts[i:j], h.tk[i:j], h.d[i:j], h.usd[i:j], h.p0[i:j], h.w[i:j], *(v[i:j] for v in worth))
+        X = F.inputs({k: v[m0:m1] for k, v in h.M.items()}, T, mi[a:b] - m0, t[a:b])
+        ok = F.usable(X) & (X["volume"] >= MIN_VOLUME)
+        return (np.column_stack([X[k][ok] for k in F.INPUTS]), mi[a:b][ok], t[a:b][ok], X["bid"][ok].astype(np.float32),
+                X["ask"][ok].astype(np.float32))
+    cuts = np.unique(np.searchsorted(ev, ev[np.arange(0, len(mi), PART_ROWS)]))        # about this many at a time
+    with ThreadPoolExecutor(workers) as pool:                      # numpy lets go of the interpreter in its long loops
+        parts = list(pool.map(part, cuts, np.r_[cuts[1:], len(mi)]))
     return {k: np.concatenate([p[j] for p in parts]) for j, k in enumerate(("x", "mi", "t", "bid", "ask"))}
 
 
@@ -340,20 +324,21 @@ def worth_of_trades(h: History, start: int, until: int) -> tuple:
     return (skill, usual, b1, b2), (rows, A)
 
 
-def save(path: Path, h: History, skill: Skill, joint: np.ndarray, trees: dict, wallets: list[str], meta: dict) -> dict:
-    """model.npz: the wallets that say something (by the first 8 bytes of their address), the trees and `meta`."""
+def save(path: Path, h: History, skill: Skill, joint: np.ndarray, trees: dict, wallets: dict[int, str], meta: dict) -> dict:
+    """model.npz: the wallets that say something (by the first 8 bytes of their address), the trees and `meta`. wallets: the
+    address of each id."""
     b1, b2 = joint[:h.n_wallets], joint[h.n_wallets:]
     known = np.zeros(h.n_wallets, bool)
     known[skill.known] = True
     keep = np.flatnonzero(known | (np.abs(b1) > 1e-3) | (np.abs(b2) > 1e-3))
-    key = np.array([int(wallets[i][2:2 + 2 * WALLET_KEY_BYTES], 16) for i in keep], np.uint64)
+    key = np.array([F.wallet_key(wallets[i]) for i in keep], np.uint64)
     o = np.argsort(key)
     keep, key = keep[o], key[o]
     place = np.full(h.n_wallets, -1)
     place[keep] = np.arange(len(keep))
-    sw, sc = skill.key // SPORTS_AT_MOST, skill.key % SPORTS_AT_MOST
+    sw, sc = skill.key // F.SPORTS_AT_MOST, skill.key % F.SPORTS_AT_MOST
     ok = place[sw] >= 0
-    k = place[sw[ok]] * SPORTS_AT_MOST + sc[ok]
+    k = place[sw[ok]] * F.SPORTS_AT_MOST + sc[ok]
     q = np.argsort(k)
     meta = {**meta, "inputs": list(F.INPUTS), "sports": h.sports, "wallets": len(keep)}
     np.savez_compressed(path, meta=json.dumps(meta), wallet=key, usual=skill.usual[keep], skill=skill.all[keep], b1=b1[keep], b2=b2[keep],
@@ -361,8 +346,32 @@ def save(path: Path, h: History, skill: Skill, joint: np.ndarray, trees: dict, w
     return meta
 
 
+def check(h: History, D: dict, y, ok, now: int) -> dict:
+    """The trees learned without the last week's games and tried on them, each market counting once: of the markets with calls of
+    a cent or more, how far the calls said the price would move and how far it did."""
+    late = h.gs[D["mi"][ok]] >= now - WEEK
+    old, new = ok[~late], ok[late]
+    if not len(old) or not len(new):
+        return {"markets": 0}
+    p = fit_trees(D["x"], y, D["mi"], old).predict(D["x"][new])
+    big = np.abs(p) >= 1
+    m = np.unique(D["mi"][new][big], return_inverse=True)[1]
+    if not len(m):
+        return {"markets": 0}
+    n = np.bincount(m)
+    said, moved = np.bincount(m, np.abs(p[big])) / n, np.bincount(m, np.sign(p[big]) * y[new][big]) / n
+    return {"markets": len(n), "said": round(float(said.mean()), 2), "moved": round(float(moved.mean()), 2),
+            "corr": round(float(np.corrcoef(p, y[new])[0, 1]), 3)}
+
+
+def came_out(c: dict) -> bool:
+    """Whether last week's calls came out: the prices moved at least half as far as they said (in the study's 16 weeks, from
+    0.7 to 1.1 times as far). Under CHECK_MARKETS markets there is too little to say."""
+    return c["markets"] < CHECK_MARKETS or c["moved"] >= c["said"] / 2
+
+
 def learn(store: Path, now: int | None = None) -> tuple[Path, dict]:
-    """The model from everything in the store, written beside it."""
+    """The model from everything in the store, written beside it as model-<made>.npz."""
     t0, now = time.time(), int(now or time.time())
     start = now // DAY * DAY - LEARN_DAYS * DAY
     h = History(store, since=start - SKILL_DAYS * DAY, until=now)
@@ -374,11 +383,14 @@ def learn(store: Path, now: int | None = None) -> tuple[Path, dict]:
     y = target(h, D)
     ok = np.flatnonzero(np.isfinite(y))
     log.info("snapshots: %d of %d with a forecast (%.0f s)", len(ok), len(mi), time.time() - t0)
+    week = check(h, D, y, ok, now)
+    log.info("last week's games, called without them: %s", week)
     trees = flatten(fit_trees(D["x"], y, D["mi"], ok))
-    wallets = h.con.execute(f"SELECT wallet FROM '{store}/wallets.parquet' ORDER BY w").fetchnumpy()["wallet"].tolist()
-    path = store / "model.npz"
+    wallets = dict(h.con.execute(f"SELECT w, wallet FROM read_parquet('{store}/wallets-*.parquet')").fetchall())
+    made = datetime.now(timezone.utc)
+    path = store / f"model-{made:%Y%m%dT%H%M%SZ}.npz"
     meta = save(path, h, Skill(h, now), joint_fit(rows, A, now), trees, wallets, {
-        "made": datetime.now(timezone.utc).isoformat(timespec="seconds"), "trades_to": int(h.ts.max()), "snapshots": len(ok),
+        "made": made.isoformat(timespec="seconds"), "trades_to": int(h.ts.max()), "snapshots": len(ok), "week": week,
         "seconds": round(time.time() - t0)})
     log.info("model: %s", {k: v for k, v in meta.items() if k not in ("inputs", "sports")})
     return path, meta
@@ -395,10 +407,15 @@ def main(argv=None):
     if a.local:
         learn(store)
         return
-    from . import forecast_store as S
-    if S.refresh(store, force=a.force):
-        path, _ = learn(store)
-        S.publish(path)
+    from .forecast_store import refresh
+    release = refresh(store, force=a.force)
+    if release is None:
+        return
+    path, meta = learn(store)
+    if not came_out(meta["week"]):
+        raise SystemExit(f"refit not published: last week's calls of a cent or more didn't come out ({meta['week']})")
+    release.upload(path, replace=False)
+    log.info("published %s", path.name)
 
 
 if __name__ == "__main__":

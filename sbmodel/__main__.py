@@ -41,6 +41,9 @@
   rulerecord  how the rules' bets are doing and whether that is more than luck: filled beside never filled, the strict
               rule's bets beside the ones it would drop, errors by game, and the go-live test (read-only;
               sbmodel/rulerecord.py)
+  forecast    try our own price forecast on the coming games: reads the newest model and the feeds, and says how many calls
+              it makes and how long it takes (no database; sbmodel/forecast.py)
+  forecastrecord  how the forecast's own paper bets are doing, and the rules' bets by what it said of them (read-only)
   newscheck   what the NBA's injury report says for the coming NBA sides that are bets or that a price drop stopped:
               any news since the bettor bought and, for a buy that hasn't filled, since it went in; and how past price
               drops did with news and without (read-only; sbmodel/nbanews.py)
@@ -79,7 +82,7 @@ def main(argv=None):
                                         "validate", "dbstats", "inspect", "apispec", "sheetrows", "prune", "dash",
                                         "cleanup", "export", "probe", "grade", "pregame", "auto", "review", "trim",
                                         "closecheck", "alerts", "simbids", "notifytest", "fills", "rulecheck",
-                                        "rulerecord", "newscheck", "discordtest"])
+                                        "rulerecord", "newscheck", "discordtest", "forecast", "forecastrecord"])
     ap.add_argument("--limit", type=int, default=None, help="max wallets / tokens this run")
     ap.add_argument("--skip-discover", action="store_true")
     ap.add_argument("--no-compact", action="store_true",
@@ -104,6 +107,11 @@ def main(argv=None):
     if set(args.commands) == {"probe"}:  # outside sources only; no database
         from .probe import run
         run()
+        return
+    if set(args.commands) == {"forecast"}:
+        from .forecast import Scan
+        if Scan(PolymarketClient()).get(600) is None:
+            raise SystemExit("the forecast failed")
         return
     if set(args.commands) == {"discordtest"}:
         from .discord import send_last, send_test
@@ -192,7 +200,7 @@ def main(argv=None):
         except Exception:  # the archive upload failed, so nothing was deleted; tomorrow's run tries again
             conn.rollback()
             log.exception("wallet cleanup skipped this run")
-    sources = None
+    sources = forecast = None
     if cmds & {"score", "pregame", "grade", *WALLET_RUNS}:
         from .grading import Sources
         sources = Sources()
@@ -204,13 +212,18 @@ def main(argv=None):
         conn.commit()
         log.info("pre-game sync of %d tails and fades: %s", len(roles),
                  sync.sync_all(conn, client, deadline=time.time() + 25 * 60, only=roles))
+        try:  # our own price forecast, worked out beside what comes next (sbmodel/forecast.py)
+            from .forecast import Scan
+            forecast = Scan(client)
+        except Exception:
+            log.exception("no forecast this scan")
     if "review" in cmds:
         from .review import print_verdicts, review
         print_verdicts(review(conn, client, args.wallet, deadline=time.time() + 40 * 60, via=args.via))
     if cmds & {"sync", "picks", "score", "dash", "cleanup", "pregame", "review", *WALLET_RUNS}:
         from .dashboard import refresh
         # Only a bet scan logs what it finds: the rules' bets, and every side the card shows with an edge.
-        log.info("dashboard snapshot: %s", refresh(conn, client, log_signals="pregame" in cmds, sources=sources))
+        log.info("dashboard snapshot: %s", refresh(conn, client, log_signals="pregame" in cmds, sources=sources, forecast=forecast))
     if cmds & WALLET_RUNS and "pregame" not in cmds:
         # The bets already in: has an open buy filled, or is it off because of injury news? A scan does this itself. One
         # that is off goes to Discord now, not with the next scan, which can be hours away at night.
@@ -240,6 +253,12 @@ def main(argv=None):
             log.exception("rules' record not graded this run")
         from .discord_record import send_record
         log.info("Discord record: %s", send_record(conn))  # what has settled, to Hasan's record channel
+        try:  # the forecast's own paper bets (sbmodel/forecast.py)
+            from .forecast import grade as grade_forecast
+            log.info("forecast's bets graded: %s", grade_forecast(conn, client))
+        except Exception:
+            conn.rollback()
+            log.exception("forecast's bets not graded this run")
     if cmds & {"pregame", "fills", *WALLET_RUNS}:
         from .grading import check_open_fills
         try:
@@ -317,6 +336,9 @@ def main(argv=None):
     if "rulerecord" in cmds:
         from .rulerecord import print_record
         print_record(conn)
+    if "forecastrecord" in cmds:
+        from .forecast import print_record as print_forecast_record
+        print_forecast_record(conn)
     if "newscheck" in cmds:
         from .nbanews import newscheck
         newscheck(conn, client)

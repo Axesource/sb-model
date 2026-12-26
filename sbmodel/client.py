@@ -138,11 +138,11 @@ class PolymarketClient:
         return self.paged("/v2/trades", max_rows=max_rows, event_id=event_id, filter_type="CASH",
                           filter_amount=min_usdc, limit=1000)
 
-    def market_trades(self, condition_ids: list[str], taker_only: bool) -> list[dict]:
+    def market_trades(self, condition_ids: list[str], taker_only: bool) -> Iterator[dict]:
         """Every trade in up to 20 markets, newest first: one row for each order that took a price, and unless taker_only one
         for each resting order it hit too. A URL's answer is cached for 5 minutes, so each read adds its own time."""
-        return list(self.paged("/v2/trades", condition=",".join(condition_ids), taker_only=str(taker_only).lower(), limit=1000,
-                               _=time.time_ns()))
+        return self.paged("/v2/trades", condition=",".join(condition_ids), taker_only=str(taker_only).lower(), limit=1000,
+                          _=time.time_ns())
 
     def price_history(self, token_id: str, start: int, end: int, bucket_seconds: int) -> list[dict]:
         return list(self.paged("/v2/prices-history", token_id=token_id, start=start, end=end,
@@ -177,11 +177,12 @@ class PolymarketClient:
             todo = [c for c in todo if c not in out]
         return list(out.values())
 
-    def gamma_sports_markets(self, kind: str, since_iso: str, until_iso: str, min_volume: float) -> list[dict]:
-        """The open markets of one sports bet type that end between two times and have traded this much, each with its event."""
+    def gamma_sports_markets(self, kind: str, since_iso: str, until_iso: str, min_volume: float, closed: bool = False) -> list[dict]:
+        """The open (or closed) markets of one sports bet type that end between two times and have traded this much, each with
+        its event."""
         out, cursor = [], None
         while True:
-            body = self.gamma("/markets/keyset", {"closed": "false", "sports_market_types": kind, "volume_num_min": min_volume,
+            body = self.gamma("/markets/keyset", {"closed": str(closed).lower(), "sports_market_types": kind, "volume_num_min": min_volume,
                                                   "end_date_min": since_iso, "end_date_max": until_iso, "limit": 100,
                                                   **({"after_cursor": cursor} if cursor else {})}) or {}
             rows, cursor = body.get("markets") or [], body.get("next_cursor")

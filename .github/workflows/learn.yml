@@ -1,0 +1,39 @@
+name: learn
+
+# The weekly refit of our own price forecast (sbmodel/forecast_learn.py): add the games played since the last one to the trade
+# history on the repository's "forecast" release, learn from all of it, and put the new model there. It never touches the
+# database. It asks every day and does nothing until the newest model is 6 days old, so a day GitHub skips or a run that fails is
+# made up for the next day. By hand, it can be told to refit now.
+on:
+  schedule:
+    - cron: "23 10 * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "refit even if the newest model is less than 6 days old"
+        type: boolean
+        default: false
+
+concurrency:
+  group: sbmodel-learn
+  cancel-in-progress: false
+
+permissions:
+  contents: write    # the release
+
+jobs:
+  learn:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: pip install -r requirements.txt -r requirements-learn.txt
+      - run: python -m sbmodel.forecast_learn ${{ inputs.force && '--force' || '' }}

@@ -1,0 +1,8 @@
+# The weekly refit of the price forecast (sbmodel/forecast_learn.py, .github/workflows/learn.yml) and its tests. The scans don't
+# need any of it: they read the finished model with numpy.
+duckdb>=2.0,<3
+lightgbm>=4.6,<5
+numpy>=2.2
+pandas>=3.0
+pyarrow>=20
+scipy>=1.15

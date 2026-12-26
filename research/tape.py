@@ -355,7 +355,7 @@ def main():
     WORK.mkdir(parents=True, exist_ok=True)
     rel = None
     if not a.local:
-        from .release import Release
+        from sbmodel.release import Release
         rel = Release("tape", "Sports tape", "Every fill on a Polymarket sports game since 28 Apr 2026, from the "
                       "chain (research/tape.py). Gzipped CSVs: catalogue, fills per block span, state.")
     assets = rel.assets() if rel else {}
