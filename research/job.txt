@@ -1,3 +1,4 @@
-# Modules the backtest workflow runs, one per line as "module [shards]". Dec 26: the first part of the forecast's trade history,
-# from the tape (research/calls/seed.py). For a fresh backtest extract: "extract" then "prices 6". For the sports tape: "tape".
-calls.seed
+# Modules the backtest workflow runs, one per line as "module [shards]". Dec 26: the live forecast on games nobody had looked
+# at, then the first refit (research/calls/live_check.py). For a fresh backtest extract: "extract" then "prices 6". For the
+# sports tape: "tape".
+calls.live_check
