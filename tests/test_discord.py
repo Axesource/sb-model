@@ -154,3 +154,14 @@ def test_httpx_does_not_log_the_address(caplog):
         discord.post(URL, {"content": "x"}, http)
         http.get("https://example.com/other")
     assert "secret" not in caplog.text and "example.com/other" in caplog.text
+
+
+def test_the_last_bet_can_be_sent_again(conn):
+    _bet(conn, "older", decided="4 hours", outcome="Over")
+    _bet(conn, "last", check="cancelled")
+    http = FakeHttp()
+    discord.send_last(conn, URL, http)
+    (body,) = http.posts
+    assert body["content"] == "Last bet placed, since CANCELLED: Under 223.5 at 49¢, $186"
+    assert body["embeds"][0]["fields"][0]["value"].startswith("Cancelled before it filled")
+    assert conn.execute("SELECT count(*) AS n FROM discord_alerts").fetchone()["n"] == 0

@@ -6,7 +6,9 @@ try, not ten. Three things are kept apart that one average hides:
                             against; only the filled ones are money.
   the fill                  "touched" counts a buy as filled when the price traded down to it, "below" only when it
                             traded lower (rule_extras.filled_below). A real order lands between the two.
-  the strict rule           the bets sbmodel/strict.py would keep, beside the ones it would drop.
+  the strict rule           the bets sbmodel/strict.py would keep, beside the ones it would drop: every side logged.
+
+Everything but the strict rule's lines counts from the paper record's start (model_params.paper_start), like the pages.
 
 The go-live test: at least GO_LIVE_GAMES games with a filled bet, and the filled bets' CLV above zero even at the bottom
 of its 95% range. CLV is judged and not profit because it settles far sooner: the last line says how many filled bets it
@@ -21,7 +23,8 @@ GO_LIVE_GAMES = 100
 
 ROWS_SQL = """
 SELECT r.token_id, r.verdict, r.check_code, r.game_key, r.my_price, r.close_price, r.clv, r.filled, r.payout, r.roi,
-       r.stake, r.pnl, r.decided_at{extras}
+       r.stake, r.pnl, r.decided_at,
+       r.decided_at >= to_timestamp(coalesce((SELECT value FROM model_params WHERE key = 'paper_start'), 0)) AS counts{extras}
 FROM rule_picks r{join}
 WHERE r.graded_at IS NOT NULL AND coalesce(r.payout, 0) <> 0.5 AND r.clv IS NOT NULL
 ORDER BY r.decided_at, r.token_id
@@ -66,12 +69,13 @@ def go_live(filled: dict) -> tuple[bool, str]:
 
 def summary(rows: list[dict]) -> dict:
     """The groups of the report, by name, from graded rows of rule_picks (with rule_extras where there is any)."""
-    bets = [r for r in rows if r["verdict"] == "BET" and r["check_code"] != "cancelled"]
+    since = [r for r in rows if r.get("counts", True)]
+    bets = [r for r in since if r["verdict"] == "BET" and r["check_code"] != "cancelled"]
     known = [r for r in rows if r.get("strict_ok") is not None and r["base_ok"] and r["check_code"] != "cancelled"]
     filled = [r for r in bets if r["filled"]]
     out = {"bets, filled": line(filled), "bets, never filled": line([r for r in bets if r["filled"] is False]),
            "bets, traded below my price": line([r for r in bets if r.get("filled_below")]),
-           "skips that would have filled": line([r for r in rows if r["verdict"] == "SKIP" and r["filled"]])}
+           "skips that would have filled": line([r for r in since if r["verdict"] == "SKIP" and r["filled"]])}
     for name, ok in (("strict keeps", True), ("strict drops", False)):
         side = [r for r in known if r["strict_ok"] is ok]
         out[f"{name}, filled"] = line([r for r in side if r["filled"]])
@@ -87,6 +91,7 @@ def print_record(conn) -> dict:
     )).fetchall()
     conn.commit()
     out = summary(rows)
+    rows = [r for r in rows if r["counts"]]
 
     def num(x, se):
         return "-" if x is None else f"{x:+.2f}" + (f" ±{1.96 * se:.2f}" if se is not None else "")

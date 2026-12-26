@@ -143,10 +143,10 @@ def cancelled(r: dict) -> dict:
                                        f"{_plain(news)[:1500] or 'see the bets sheet'}"}]}
 
 
-def post(url: str, body: dict, http=None, sleep=time.sleep) -> None:
+def post(url: str, body: dict, http=None, sleep=time.sleep, name: str = "DISCORD_WEBHOOK_URL") -> None:
     """Send one message. An error says what went wrong without the address."""
     if not URL_SHAPE.fullmatch(url):
-        raise RuntimeError("DISCORD_WEBHOOK_URL isn't a Discord webhook address")
+        raise RuntimeError(f"{name} isn't a Discord webhook address")
     body = {"username": "SB Model", "allowed_mentions": {"parse": []}, **body}
     for last in (False, True):
         try:
@@ -213,3 +213,25 @@ def send_test(url: str | None = None, http=None) -> str:
     post(url, {"content": "SB Model alerts are on. Each new bet will show up here when the scan that finds it logs it."},
          http)
     return "test message sent"
+
+
+def send_last(conn, url: str | None = None, http=None) -> str:
+    """The latest bet again, saying what has become of it (python -m sbmodel discordtest --last). Changes no record."""
+    url = _url(url)
+    if not url:
+        return "no DISCORD_WEBHOOK_URL secret: nothing sent"
+    r = conn.execute("""SELECT *, game_start <= now() AS started FROM rule_picks WHERE verdict = 'BET' AND stake > 0
+                        ORDER BY decided_at DESC LIMIT 1""").fetchone()
+    conn.commit()
+    if r is None:
+        return "no bets yet: nothing sent"
+    e, off = embed(r), r["check_code"] == "cancelled"
+    news = (r["decided_by"] or "").partition("it went in: ")[2]
+    status = (f"Cancelled before it filled. Injury news: {_plain(news)[:800] or 'see the bets sheet'}" if off
+              else "Filled" if r["filled"] else "Never filled" if r["started"] else "Waiting for its price")
+    e["title"] = f"Last bet{' (CANCELLED)' if off else ''}: {bet_name(r)}"[:256]
+    e["color"] = RED if off else GREEN
+    e["fields"].insert(0, {"name": "Status", "value": status, "inline": False})
+    post(url, {"content": f"Last bet placed{', since CANCELLED' if off else ''}: {_plain(bet_name(r))} at "
+                          f"{_cents(r['my_price'])}, {_money(r['stake'])}", "embeds": [e]}, http)
+    return f"last bet sent: {bet_name(r)}, {r['event_title']}, decided {r['decided_at']:%Y-%m-%d %H:%M} UTC ({status})"
