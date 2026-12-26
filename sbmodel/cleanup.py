@@ -11,6 +11,10 @@ of zero, so it is far from being a tail (1.96 above) or a fade (1.96 below), and
 whatever their record. Over a month, about one such wallet in 50 would cross into a role; it can come back through
 discovery after NEUTRAL_BLOCK_DAYS. This makes room for new wallets on the free plan's 500 MB.
 
+Weak neutral (Dec 26), only when asked for (`cleanup --weak`): as many bets and lagged CLV below zero, without being a fade,
+so the wallet never starts a bet either. Hasan had them removed once, to make room for the wallets waiting to be read, and
+not every day, so the nightly leaves them. `--weak` takes nothing else, and spares our proven winners and the holds.
+
 A removed wallet's picks, scores and source row are deleted, then the markets nobody holds a pick in any more;
 all of it goes to the archive first (sbmodel/archive.py).
 The wallet goes on removed_wallets with its reason and its last record (bets settled, P&L, ROI, lagged CLV).
@@ -55,6 +59,9 @@ SELECT wallet, id, name, lb_pnl, n_settled, pnl, roi, lag_clv,
             WHEN manual THEN NULL  -- sent by hand for review (sbmodel/review.py): kept whatever its record
             WHEN role = 'excluded' THEN 'bot or hedger: ' || array_to_string(
                 ARRAY(SELECT f FROM unnest(flags) f WHERE f = ANY(%(exclude)s::text[]) ORDER BY f), ', ')
+            WHEN %(weak)s AND role = 'neutral' AND n_clv >= %(settled)s AND lag_clv < 0
+                 AND coalesce(lb_pnl, 0) < %(proven)s AND NOT hold
+                 THEN 'neutral: loses to the close over ' || n_clv || ' bets'
             WHEN role = 'neutral' AND n_clv >= %(settled)s AND lag_clv_se > 0 AND abs(lag_clv) < lag_clv_se
                  AND coalesce(lb_pnl, 0) < %(proven)s
                  THEN 'neutral: no edge either way over ' || n_clv || ' bets'
@@ -67,16 +74,19 @@ FROM w
 """
 
 
-def remove_wallets(conn, compact: bool = True, max_share: float | None = None, tidy: bool = True) -> dict:
+def remove_wallets(conn, compact: bool = True, max_share: float | None = None, tidy: bool = True,
+                   weak: bool = False) -> dict:
     """Returns how many wallets were removed for each reason, how many are left, and the database size. With
     max_share (the nightly), nothing is removed if the plan takes more than that share of the wallets: a jump
-    like that needs a look first (a manual cleanup run has no cap). tidy=False leaves the vacuum to the caller."""
+    like that needs a look first (a manual cleanup run has no cap). tidy=False leaves the vacuum to the caller.
+    weak=True removes the weak neutral wallets and no others."""
     params = {"boards": PROFIT_BOARDS, "exclude": sorted(EXCLUDE_FLAGS), "low": LOW_ACTIVITY_BETS,
-              "settled": SETTLED_BETS, "proven": PROVEN_LIFETIME_USD}
+              "settled": SETTLED_BETS, "proven": PROVEN_LIFETIME_USD, "weak": weak}
     before = conn.execute("SELECT count(*) AS n FROM sources").fetchone()["n"]
     with conn.cursor() as cur:
         cur.execute(PLAN, params)
-        cur.execute("DELETE FROM cleanup WHERE reason IS NULL")
+        cur.execute("DELETE FROM cleanup WHERE reason IS NULL"
+                    + (" OR reason NOT LIKE 'neutral: loses to the close%'" if weak else ""))
         cur.execute("""SELECT split_part(reason, ':', 1) AS why, count(*) AS n FROM cleanup GROUP BY 1""")
         by_reason = {r["why"]: r["n"] for r in cur.fetchall()}
     planned = sum(by_reason.values())

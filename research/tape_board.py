@@ -162,7 +162,7 @@ def main():
     a = ap.parse_args()
     WORK.mkdir(parents=True, exist_ok=True)
     if not a.local:
-        from .release import Release
+        from sbmodel.release import Release
         rel = Release("tape", "Sports tape", "")
         for name, asset in rel.assets().items():
             if (name.startswith(("fills-", "pfills-")) or name == "catalogue.csv.gz") and not (WORK / name).exists():

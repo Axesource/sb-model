@@ -18,9 +18,10 @@ import json
 import os
 import time
 
+from sbmodel.release import Release
+
 from . import tape as T
 from .common import emit
-from .release import Release
 
 POSITIONS = T.EXCHANGES["p"]
 FIRST_BLOCK = 97_750_000       # November 23, 2026: nothing in the catalogue traded there before (read on Dec 25)

@@ -1,4 +1,4 @@
-"""The bet scans' hours, the wallet runs between them, and that nothing but a scan places a bet (Hasan, Dec 25)."""
+"""The bet scans' times, the wallet runs between them, and that nothing but a scan places a bet (Hasan, Dec 25 and 26)."""
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -13,12 +13,12 @@ def at(day, hour, minute=0):
     return datetime(2026, 12, day, hour, minute, tzinfo=TORONTO)
 
 
-def test_the_scans_run_ten_minutes_before_the_hour_from_7_50_am_to_9_50_pm():
+def test_the_scans_run_hourly_from_7_50_am_to_9_50_pm_and_three_times_at_night():
     times, t = [], at(26, 0)
     while (t := next_scan(t)) < at(27, 0):
         times.append(f"{t:%H:%M}")
-    assert times == [f"{h:02d}:50" for h in range(7, 22)] and len(times) == 15
-    assert next_scan(at(26, 21, 50)) == at(27, 7, 50)
+    assert times == ["02:41", "06:41", *(f"{h:02d}:50" for h in range(7, 22)), "22:41"] and len(times) == 18
+    assert next_scan(at(26, 22, 41)) == at(27, 2, 41)
     assert next_scan(at(26, 21, 49).astimezone(schedule.ZoneInfo("UTC"))) == at(26, 21, 50)
 
 
@@ -27,8 +27,11 @@ def test_the_scans_run_ten_minutes_before_the_hour_from_7_50_am_to_9_50_pm():
     (at(26, 9, 56), at(26, 7, 56), at(26, 7, 56), None),         # two hours on
     (at(26, 10, 37), at(26, 7, 56), at(26, 7, 56), None),        # late enough, but it would hold up the 10:50 scan
     (at(26, 7, 56), at(26, 3, 0), at(25, 8, 56), "nightly"),     # the day's first from 5 AM on
-    (at(26, 6, 30), at(26, 3, 0), at(25, 8, 56), "nightly"),
-    (at(26, 7, 15), at(26, 3, 0), at(25, 8, 56), None),          # the 7:50 scan comes first
+    (at(26, 6, 47), at(26, 3, 0), at(25, 8, 56), "nightly"),
+    (at(26, 6, 15), at(26, 3, 0), at(25, 8, 56), None),          # the 6:41 scan comes first
+    (at(26, 7, 15), at(26, 3, 0), at(25, 8, 56), None),          # and here the 7:50 one
+    (at(26, 1, 50), at(25, 21, 56), at(25, 6, 47), "wallets"),   # between the night's scans
+    (at(26, 2, 10), at(25, 21, 56), at(25, 6, 47), None),
     (at(26, 4, 30), at(26, 1, 0), at(25, 5, 30), "wallets"),     # before 5 AM it is still yesterday's day
     (at(26, 4, 30), at(26, 1, 0), at(24, 8, 56), "nightly"),     # yesterday had none
     (at(26, 1, 0), None, None, "nightly"),
@@ -37,15 +40,15 @@ def test_when_a_wallet_run_is_due(now, last, nightly, due):
     assert wallets_due(last, nightly, now) == due
 
 
-def test_a_day_of_asking_after_every_scan_brings_one_every_three_hours():
-    last = nightly = at(26, 7, 56)
-    starts = []
-    for hour in range(8, 22):
-        now = at(26, hour, 56)
-        if wallets_due(last, nightly, now) == "wallets":
-            last = now
-            starts.append(hour)
-    assert starts == [10, 13, 16, 19]
+def test_a_day_of_asking_after_every_scan_brings_one_every_three_or_four_hours():
+    last, nightly, scan, starts = at(25, 21, 56), at(25, 6, 47), at(26, 0), []
+    while (scan := next_scan(scan)) < at(27, 0):
+        now = scan + timedelta(minutes=6)       # it waits for the scan it was asked for with
+        if due := wallets_due(last, nightly, now):
+            last, nightly = now, now if due == "nightly" else nightly
+            starts.append(f"{now:%H:%M} {due}")
+    assert starts == ["02:47 wallets", "06:47 nightly", "09:56 wallets", "12:56 wallets", "15:56 wallets",
+                      "18:56 wallets", "21:56 wallets"]
 
 
 def test_only_a_bet_scan_places_bets(conn, monkeypatch):
@@ -58,7 +61,7 @@ def test_only_a_bet_scan_places_bets(conn, monkeypatch):
 
     monkeypatch.setattr(cli.db, "connect", lambda: conn)
     for module, names in ((cli.discover, ("from_lists", "from_leaderboards", "from_big_games")),
-                          (cli.sync, ("sync_all",)), (cli.catalogue, ("refresh_unsettled",)),
+                          (cli.sync, ("sync_all",)), (cli.catalogue, ("refresh_unsettled", "refresh_started")),
                           (cli.picks, ("settle_picks", "fetch_prices")), (cli.scoring, ("score_all",)),
                           (dashboard, ("refresh",)), (discord, ("send_new_bets",)), (prune, ("vacuum",)),
                           (grading, ("snapshot", "grade", "grade_shadow", "check_open_fills")),
@@ -83,12 +86,35 @@ def test_only_a_bet_scan_places_bets(conn, monkeypatch):
     calls.clear()
     cli.main(["wallets", "--if-stale"])                      # one has just run
     assert calls == []
+    cli.main(["wallets"])                                    # by hand it runs anyway, and still makes way for the scan
+    assert dict(calls)["sync.sync_all"]["deadline"] == pytest.approx((now + timedelta(minutes=40)).timestamp(), abs=5)
+    calls.clear()
 
     cli.main(["pregame"])
     done = dict(calls)
     assert done["dashboard.refresh"]["log_signals"] is True
+    order = [name for name, _ in calls]                      # games that have begun leave the card before it is made
+    assert order.index("sync.sync_all") < order.index("catalogue.refresh_started") < order.index("dashboard.refresh")
     assert "rules.check_open" not in done                    # refresh's rules.run does it
     assert not {"discover.from_big_games", "scoring.score_all"} & set(done)
+
+
+def test_a_scan_decides_and_sends_its_bets_before_it_reads_the_cards_prices(conn, monkeypatch):
+    from sbmodel import dashboard, discord, grading, notify, rules
+    order = []
+
+    def note(name):
+        return lambda *a, **k: order.append(name) or {}
+
+    for module, name in ((rules, "run"), (discord, "send_new_bets"), (dashboard, "current_prices"), (dashboard, "books"),
+                         (dashboard, "fill_check"), (grading, "log_picks"), (grading, "log_shadow"),
+                         (notify, "push_new_bets")):
+        monkeypatch.setattr(module, name, note(name))
+    out = dashboard.refresh(conn, client=object(), log_signals=True)
+    assert order[:3] == ["run", "send_new_bets", "current_prices"] and {"rules", "discord", "paper_log"} <= set(out)
+    order.clear()
+    dashboard.refresh(conn, client=object())        # a wallet run
+    assert order[0] == "current_prices" and "run" not in order
 
 
 def test_githubs_timer_only_ever_asks_for_a_wallet_run():

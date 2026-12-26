@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
 from psycopg.types.json import Jsonb
@@ -152,3 +153,21 @@ def refresh_unsettled(conn, client: PolymarketClient) -> int:
            AND game_start > now() - interval '30 days'""")}
     return ensure_markets(conn, client, ids, refresh_unsettled=True)
 
+
+def refresh_started(conn, client: PolymarketClient, hours: float = 36) -> int:
+    """Games of the next `hours` that Polymarket says have begun: some esports matches and small leagues start hours before the
+    time they were listed with (a Dota match on Dec 26 by six). Their real start is stored, so that a scan doesn't take a game in
+    play for one still to come. A game moved to another time in the future keeps the one we have until that has passed
+    (refresh_unsettled), as the rules cap a game's stakes by its start."""
+    ids = [r["condition_id"] for r in conn.execute(
+        """SELECT condition_id FROM markets WHERE is_game AND NOT closed AND game_start > now()
+           AND game_start < now() + make_interval(hours => %s)""", (hours,))]
+    conn.commit()
+    codes = sport_codes(client)
+    with ThreadPoolExecutor(max_workers=config.WORKERS) as pool:
+        got = list(pool.map(client.gamma_markets, (ids[i:i + 40] for i in range(0, len(ids), 40))))
+    now = datetime.now(timezone.utc)
+    begun = [r for r in (parse_market(m, codes) for ms in got for m in ms) if r["game_start"] and r["game_start"] <= now]
+    store_markets(conn, begun)
+    conn.commit()
+    return len(begun)

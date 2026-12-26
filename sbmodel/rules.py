@@ -33,9 +33,9 @@ A side is a BET only if a tail on it passes every check, in this order; the firs
   size         this bet is at least their usual (median) stake.
   edge         2% or more.
   price        my price isn't more than 3% below their entry: a drop that big usually means news. In the NBA it is
-               looked up (Hasan, Dec 23): if the league's injury report shows no change for either team since the
-               bettor first bought (sbmodel/nbanews.py), the drop alone doesn't stop the bet; if it does, or can't be
-               read, the side is a SKIP.
+               looked up (Hasan, Dec 23): if the league's injury report shows no news against the side since the bettor
+               first bought (sbmodel/nbanews.py), the drop alone doesn't stop the bet; if it does, or can't be read, the
+               side is a SKIP.
   minimum      the stake is 0.5 units or more. It is never rounded up.
   game cap     5 units ($500) a game, BETs on it from earlier runs included (not the cancelled ones, below).
 Those are his rules as he wrote them, which DEFAULTS keep. The backtest (sbmodel/rulecheck.py) was inconclusive on
@@ -47,15 +47,20 @@ spec), rounded down to the dollar, with no other multiplier.
 
 A resting buy waits for its price until the start. Every run first looks at the ones still waiting (check_open): one
 the price has come down to is filled, and stays in the record. An NBA one that hasn't filled is cancelled once the
-injury report shows a player's status changed on either team since it went in (Hasan, Dec 23: "yes apply that same rule
-to buys that haven't filled yet"), as news is what brings a price down to a buy that is no longer worth it. News from
-before it went in was in the price it was decided at. A cancelled buy has no P&L or CLV in the record, frees its stake
+injury report shows news against it since it went in (Hasan, Dec 23: "yes apply that same rule to buys that haven't
+filled yet"; Dec 26: "don't cancel bets for injury news that is in our favour like curry being available"), as news is
+what brings a price down to a buy that is no longer worth it. News from before it went in was in the price it was
+decided at. A cancelled buy has no P&L or CLV in the record, frees its stake
 for the game's other bets and isn't bet again; its row keeps verdict BET, with check_code 'cancelled' and the news in
 decided_by.
 
 The strict rule (sbmodel/strict.py; on in the live settings since Dec 25, Hasan) adds five tests on the bettor after these. Every
 side's answer to them is logged in rule_extras whether it is on or off, so the bets it would keep are set beside the ones
 it would drop.
+
+Our own price forecast (sbmodel/forecast.py) can have a say after all of these: with rule_forecast at 1 (0, off, until Hasan
+turns it on), a side it is against, or has no call on, is a SKIP; the kinds of market it doesn't read (soccer's totals and spreads)
+are decided without it. What it said is logged in rule_extras either way.
 
 Several tails on one side count as one bet: each is checked (all but confidence, which is the side's), and when
 more than one passes, the side takes the lowest fair price among them, the way the spec takes the lower of the
@@ -117,6 +122,9 @@ DEFAULTS = {
     "strict_min_hours": 0.0,       # hours left before the start; 0 is off (Hasan, Dec 25; the study's cutoff is 6)
     "strict_min_net_tails": 1,     # tails on this side less tails on the other
     "strict_expire_min": 0,        # with rule_strict on, an unfilled buy expires this many minutes before the start
+    "rule_forecast": 0,            # 1: a BET also needs our own price forecast (sbmodel/forecast.py) not to be against it
+    "rule_forecast_min": 0.0,      # cents the forecast must have the price move by the start, at least
+    "rule_forecast_quiet": 50.0,   # minutes since the game last traded; longer, and the forecast says nothing
 }
 SOLD_EARLY = 0.25                  # a bet that sold this share of its shares or more before the start
 WINDOW_HOURS = 36                  # sides decided: games starting in the next 36 hours, as on the card
@@ -125,7 +133,7 @@ TYPE_NAMES = {"moneyline": "moneyline", "spreads": "spread", "totals": "total", 
               "map_handicap": "map handicap", "both_teams_to_score": "both teams to score"}
 # The checks in order; a SKIP's check is the first one its best tail failed (rule_picks.check_code).
 CHECKS = ("numbers", "fresh", "record", "clv", "past_bets", "confidence", "both_sides", "sells", "both_here", "size",
-          "edge", "price", "minimum", *S.CHECKS, "game_cap")
+          "edge", "price", "minimum", *S.CHECKS, "no_call", "call", "game_cap")
 
 
 def settings(conn) -> dict:
@@ -210,6 +218,8 @@ def _num(v) -> float | None:
 
 def _said(news: dict) -> str:
     """The injury report's answer since the bettor bought (nbanews.Reports.news), in words."""
+    if news.get("helps"):
+        return f"the injury news since they bought helps the bet: {news['what']}"
     if news["news"] is False:
         return "no injury news on either team since they bought"
     return ("injury news since they bought: " if news["news"] else "") + news["what"]
@@ -318,6 +328,27 @@ def decide_side(results: list[dict], prm: dict) -> dict:
     return {**side, "verdict": "SKIP", "check": pick["check"], "decided_by": pick["fails"], "pick": pick, "stake": 0}
 
 
+def apply_forecast(conn, decisions: list[dict], calls, prm: dict) -> None:
+    """With rule_forecast on, a BET our own price forecast is against, or has no call on, becomes a SKIP (sbmodel/forecast.py).
+    calls: this scan's forecast, None if it failed; the rules then decide without it, as they do for the kinds of market it
+    doesn't read, and the bet says so."""
+    bets = [d for d in decisions if d["verdict"] == "BET"]
+    if not prm["rule_forecast"] or not bets:
+        return
+    from .forecast import check, unread
+    left_out = unread(conn, [d["first"]["condition_id"] for d in bets])
+    for d in bets:
+        if calls is None:
+            d["decided_by"] += "; our forecast couldn't be read this scan"
+            continue
+        if d["first"]["condition_id"] in left_out:
+            d["decided_by"] += "; our forecast doesn't read this kind of market"
+            continue
+        code, why = check(calls.side(d["token_id"]), prm)
+        if code:
+            d.update(verdict="SKIP", check=code, decided_by=why, stake=0)
+
+
 def apply_game_cap(decisions: list[dict], placed: dict[str, float], prm: dict) -> None:
     """A game's BETs share its cap (5 units, less what earlier runs bet on it) in order of edge. One the cap cuts
     below the minimum stake is a SKIP."""
@@ -424,11 +455,12 @@ def news_on_drops(conn, reports, got: list[tuple], by_token: dict) -> dict[str, 
         FIRST_BUYS_SQL, (sorted({w for ws in fell.values() for w in ws}), sorted(fell)))}
     conn.commit()
     return {t: {w: reports.news(by_token[t][0]["event_title"], by_token[t][0]["game_start_ts"].timestamp(),
-                                since.get((w, t)), time.time()) for w in ws} for t, ws in fell.items()}
+                                since.get((w, t)), time.time(), by_token[t][0]["outcome"]) for w in ws}
+            for t, ws in fell.items()}
 
 
 OPEN_SQL = """
-SELECT token_id, condition_id, sport, event_title, game_start, decided_at, my_price FROM rule_picks
+SELECT token_id, condition_id, sport, event_title, outcome, game_start, decided_at, my_price FROM rule_picks
 WHERE verdict = 'BET' AND filled IS NULL AND graded_at IS NULL AND game_start > now()
 ORDER BY game_start, token_id
 """
@@ -455,17 +487,17 @@ def filled_yet(conn, client, r: dict, expire_s: int = 0) -> bool | None:
 
 def check_open(conn, client, reports: Reports) -> dict:
     """The resting buys that wait for a fill. One that has filled is marked and stays in the record whatever comes
-    next. An NBA one that hasn't is cancelled once a player's status has changed on either team since it went in
-    (Hasan, Dec 23; see the module doc). The report is read first and the fill last, so a buy that filled while the
-    report was read isn't cancelled. A buy whose fill or news can't be read stays, until the next run."""
+    next. An NBA one that hasn't is cancelled once there is injury news against it since it went in (Hasan, Dec 23; see
+    the module doc); news in its favour leaves it alone. The report is read first and the fill last, so a buy that filled
+    while the report was read isn't cancelled. A buy whose fill or news can't be read stays, until the next run."""
     out = Counter()
     rows = conn.execute(OPEN_SQL).fetchall()
     conn.commit()
     expire = S.expiries(conn, [r["token_id"] for r in rows])
     for r in rows:
         conn.commit()
-        news = (reports.news(r["event_title"], r["game_start"].timestamp(), r["decided_at"].timestamp(), time.time())
-                if r["sport"] == "nba" else None)
+        news = (reports.news(r["event_title"], r["game_start"].timestamp(), r["decided_at"].timestamp(), time.time(),
+                             r["outcome"]) if r["sport"] == "nba" else None)
         filled = filled_yet(conn, client, r, expire.get(r["token_id"], 0))
         if filled is None:
             out["not read"] += 1
@@ -484,13 +516,16 @@ def check_open(conn, client, reports: Reports) -> dict:
             out["resting"] += 1
             if news and news["news"] is None:
                 out["news not read"] += 1
+            elif news and news.get("helps"):
+                out["news helps"] += 1
+                log.info("kept, the injury news helps it: %s, %s: %s", r["event_title"], r["outcome"], news["what"])
         conn.commit()
     return dict(out)
 
 
-def run(conn, client, reports: Reports | None = None) -> dict:
+def run(conn, client, reports: Reports | None = None, calls=None) -> dict:
     """Look at the open buys (check_open), then decide every side a tail holds in the next 36 hours (see the module
-    doc) and log the decisions."""
+    doc) and log the decisions. calls: this scan's price forecast (forecast.Calls), None if there is none."""
     reports = reports or Reports()
     try:
         still_open = check_open(conn, client, reports)
@@ -499,10 +534,10 @@ def run(conn, client, reports: Reports | None = None) -> dict:
         log.exception("open buys not checked this run")
         still_open = {"error": True}
     log.info("open buys: %s", still_open)
-    return {**decide(conn, client, reports), "open": still_open}
+    return {**decide(conn, client, reports, calls), "open": still_open}
 
 
-def decide(conn, client, reports: Reports) -> dict:
+def decide(conn, client, reports: Reports, calls=None) -> dict:
     """Decide every side a tail holds in the next 36 hours (see the module doc) and log the decisions."""
     prm = settings(conn)
     rows = conn.execute(CANDIDATES_SQL, (WINDOW_HOURS,)).fetchall()
@@ -558,6 +593,7 @@ def decide(conn, client, reports: Reports) -> dict:
         d.update(token_id=token, game_key=game_key(first["event_title"], first["game_start"]), book=book,
                  decided_at=now, results=results, first=first)
         decisions.append(d)
+    apply_forecast(conn, decisions, calls, prm)
     apply_game_cap(decisions, placed, prm)
     if S.expiry_s(prm):
         for d in decisions:
@@ -589,16 +625,22 @@ def decide(conn, client, reports: Reports) -> dict:
             "conf_bets": d["conf_by"]["bets"] if d["conf_by"] else None,
             "gap": d["conf_by"]["gap"] if d["conf_by"] else p["gap"]})
     try:
-        with conn.cursor() as cur:
-            written = []
-            for prm_row in params:
-                cur.execute(INSERT_SQL, prm_row)
-                written.extend(cur.fetchall())
+        written = []
+        with conn.cursor() as cur:       # all in one go: a round trip for each took a minute on a busy day
+            if params:
+                cur.executemany(INSERT_SQL, params, returning=True)
+                while True:
+                    written.extend(cur.fetchall())
+                    if not cur.nextset():
+                        break
         conn.commit()
     except Exception:
         conn.rollback()
         raise
     S.log_extras(conn, decisions, {w["token_id"] for w in written}, S.expiry_s(prm))
+    if calls is not None:
+        from .forecast import log_calls
+        log_calls(conn, calls, {w["token_id"] for w in written})
     out = {"sides": len(tokens), "decided": len(decisions), "already_bet": len(already),
            "bets": sum(1 for d in decisions if d["verdict"] == "BET"),
            "new_bets": sum(1 for w in written if w["verdict"] == "BET"),
@@ -619,7 +661,7 @@ def grade(conn, client) -> dict:
     SKIP, whether it would have); after the result, ROI at my price for every side and the P&L of the BETs that
     filled. A cancelled buy never filled, whatever the price did after. A SKIP with no close or result after
     SHADOW_DAYS is left ungraded; a BET is a bet until it has one. A game Polymarket moved later is graded at its new
-    start; one it says started earlier, at that start."""
+    start; one it says started earlier, at that start, and a side decided after that start never filled."""
     rows = conn.execute(
         """SELECT r.*, m.game_start AS market_start FROM rule_picks r
            LEFT JOIN markets m ON m.condition_id = r.condition_id
@@ -642,9 +684,17 @@ def grade(conn, client) -> dict:
             conn.commit()
             out["moved"] += 1
             continue
-        if moved is not None and start - G.STARTED_EARLY_MAX <= moved < start - G.STARTED_EARLY:
+        early = G.began_early(start, moved)
+        if early:
             start = moved
         end, placed = int(start.timestamp()), int(r["decided_at"].timestamp())
+        if early and placed >= end:       # decided in play, as we had a later start: there was no bet to make before the game
+            conn.execute("""UPDATE rule_picks SET game_start = %s, close_price = NULL, clv = NULL, filled = false, roi = NULL,
+                                   pnl = CASE WHEN verdict = 'BET' THEN 0 END, graded_at = now(), updated_at = now()
+                            WHERE token_id = %s""", (start, r["token_id"]))
+            conn.commit()
+            out["in_play"] = out.get("in_play", 0) + 1
+            continue
         try:
             pts = G._side_history(conn, client, r["token_id"], r["condition_id"], placed - 60, end)
         except Exception as e:
@@ -656,7 +706,9 @@ def grade(conn, client) -> dict:
         in_play = (close is not None and price is not None and 0.10 <= price <= 0.90
                    and (close <= G.IN_PLAY_CLOSE or close >= 1 - G.IN_PLAY_CLOSE))
         below = None
-        filled = r["filled"]  # check_open has marked the BETs that filled, and the cancelled ones, which never did
+        # check_open has marked the BETs that filled, and the cancelled ones, which never did. In a game that began before the
+        # start we had, it may have seen the price of a game in play, so whether the buy filled is read again.
+        filled = None if early and r["check_code"] != "cancelled" else r["filled"]
         # A SKIP's too, so the record sets the bets that filled beside the skips that would have.
         if close is not None and price is not None and r["check_code"] != "cancelled":
             last = end - expire.get(r["token_id"], 0)

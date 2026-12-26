@@ -56,7 +56,8 @@ price we could still get 10 minutes after their entry, and scores each wallet ab
 6. **cleanup**: wallets that add nothing leave, archived first (`sbmodel/cleanup.py`): bots and hedgers,
    settled neutral wallets (150+ bets with CLV and lagged CLV within one standard error of zero, unless they
    made $500k+ lifetime), and, off the profit boards, quiet wallets. A night that would remove more than 5% of
-   the wallets removes nothing and leaves it for a manual `cleanup` run. Discovery leaves bots out for good,
+   the wallets removes nothing and leaves it for a manual `cleanup` run. `cleanup --weak` takes out neutral wallets that lose
+   to the close over 150+ bets, once and by hand (Hasan, Dec 26), to make room for new ones. Discovery leaves bots out for good,
    settled neutral wallets for 60 days and quiet ones for 30. Wallets sent by hand for review stay whatever
    their record, unless their trades are too many to read (a bot).
 7. Pushes the source leaderboard to the Google Sheet if `GOOGLE_SERVICE_ACCOUNT_JSON` and `SHEET_ID`
@@ -76,9 +77,11 @@ Kelly on the $10,000 bankroll, rounded down, from 0.5 units up to 5 units ($500)
 a tail with 20+ settled bets there at a CLV above zero, no habit of betting both sides or selling early, a bet at
 least its usual size, an edge above zero and my price no more than 5% below its entry. An NBA side the drop alone
 would stop is looked up in the league's injury report (Hasan, Dec 23; `sbmodel/nbanews.py`, read with the
-`nbainjuries` package): a change in any player's status on either team since the tail first bought is news and a skip,
-no change lets the bet through at the lower price, and a report that can't be read, or a team that hasn't filed for
-the game, is still a skip. The side's confidence (the chance it beats the no-vig close at my price, from that tail's
+`nbainjuries` package): news against the side since the tail first bought is a skip, no such news lets the bet through at
+the lower price, and a report that can't be read, or a team that hasn't filed for the game, is still a skip. News is a
+change in a player's status. It is against a team's moneyline or spread when one of its players is less likely to play or
+one of the other team's likelier; for a total, players going out are against the over and players coming back against
+the under. The side's confidence (the chance it beats the no-vig close at my price, from that tail's
 past bets: 100 x (hits + 25) / (past bets + 50)) is shown and changes no stake. Each side goes into `rule_picks`, BET
 or SKIP with every number and the check that decided it; `dash.rule_card` lists the ones still to come,
 `dash.rule_log` all of them, `dash.rule_record` is the record (CLV at my price, fills, P&L) and `dash.rule_confidence`
@@ -89,9 +92,9 @@ rows).
 
 A bet is a resting buy, and waits for its price until the start. Every run first looks at the ones still waiting
 (`check_open`): one the price has come down to is marked filled and stays in the record. An NBA one that hasn't filled
-is cancelled once the injury report shows a change in any player's status on either team since it went in (Hasan, Dec
-23: "yes apply that same rule to buys that haven't filled yet"); if the report can't be read it stays until the next
-run. A cancelled buy keeps its row, verdict BET with `check_code` 'cancelled' and the news in `decided_by`. It has no
+is cancelled once the injury report shows news against it since it went in (Hasan, Dec 23: "yes apply that same rule to
+buys that haven't filled yet"); news that only helps it leaves it alone (Dec 26: "don't cancel bets for injury news that is
+in our favour like curry being available"), and if the report can't be read it stays until the next run. A cancelled buy keeps its row, verdict BET with `check_code` 'cancelled' and the news in `decided_by`. It has no
 P&L or CLV in the record, frees its stake for the game's other bets, and the side isn't bet again. Its close is still
 graded, to show what cancelling saves or costs.
 
@@ -115,6 +118,22 @@ made after it was chosen. It decides the bets while `model_params` has
 `rule_strict` at 1; 0, or no row, turns it off. The stake is `rule_kelly_fraction` (0.25). `python -m sbmodel rulerecord` (read-only,
 `sbmodel/rulerecord.py`) prints the filled bets beside the ones that never filled, the strict rule's beside the ones it would
 drop, with errors by game and a go-live test.
+
+**Our own price forecast** (`sbmodel/forecast.py`; Dec 26, off until Hasan turns it on) says how many cents the price of every side,
+total and esports map of the next 48 hours will move by the start ("the call"). It reads what every bettor on Polymarket did there,
+not only the tails, what each of them has been worth, and what the game's other markets imply, from the public feeds, in about 9
+seconds beside the scan. If it fails, the scan goes on and the rules decide without it. Every side the rules decide keeps its call (`rule_extras.call_cents`).
+With `rule_forecast` at 1 a side that passes everything else is a BET only if the call is `rule_forecast_min` (0) cents or more, and
+one without a call is a SKIP: under $300 bet on the market, or no trade in the game for `rule_forecast_quiet` (50) minutes. In the
+study those did no better than the ones the call was against. The kinds of market it doesn't read, soccer's totals and spreads above
+all, are decided without it. Stopped sides are followed like the bets, so the record shows what stopping them saved or cost. The forecast also makes paper bets of its own (`forecast_bets`; `model_params` `forecast_bets` 0 stops
+them): a resting buy at the best bid on every side with a call of 1 cent or more, 3+ hours before the start, no tennis, a quarter
+Kelly, $500 a game. They are apart from the rules' bets, and no alert is sent for them. Each is followed as if first in line, behind
+the shares that were there, and last in line. `python -m sbmodel forecastrecord` (read-only) prints all of it, and `forecast` works out
+one scan's calls and prints only their numbers. Once a week the forecast learns again (`sbmodel/forecast_learn.py`,
+`.github/workflows/learn.yml`) from the trade history on the repository's `forecast` release, to which it first adds the games played
+(`sbmodel/forecast_store.py`); a new model is published only if last week's calls came out without its having seen them, and one over
+30 days old is not used. What was tested and what it found: `research/calls/RESULTS.md`.
 
 **The paper results restarted on Dec 25, 2:54 AM Toronto**, when the strict rule and quarter Kelly went on ("Reset the
 paper bet stats to when the new rules were implemented with quarter kelly"; they had restarted once before, on Dec 22).
@@ -159,6 +178,11 @@ at 50/50 (cancelled, or not played in time) is void: what the refund paid stays 
 from buying under or over 50¢), but it is no pick for the record, CLV, calibration, the 100-pick reviews or the
 go-live gate (`dash.golive.void_picks`, `dash.grading.void`; the paper log shows it as void).
 
+**Games that begin early**: some esports matches and small leagues start hours before the time Polymarket first gave (4 of 352
+games from Dec 22 to 26, by three to six hours). Every scan reads the coming games' starts again and takes off the ones that
+have begun (`catalogue.refresh_started`), so that a game in play isn't bet. Bets are graded at the real start: a buy the price
+reached only after it never filled, and a side decided after it is no bet.
+
 **Paper switches** (each 0, off, until live data backs it): `skip_spreads` leaves spread markets out of the bet
 rule, `fade_veto` skips a side the fades hold, and `max_tail_rank` (20) counts only the best-rated tails. Every
 side is measured for them whatever they are set to (`dash.sides_scored`: `fades_hold`, `edge_top20`), the shadow
@@ -195,22 +219,24 @@ when a run started in the last 20 minutes. It needs the Edge Function secret `GI
 that is set it only notes each slot in `dispatch_log` (its slots are older than the schedule below: set them to that when the
 token is added), and a Claude scheduled task starts the timed runs instead.
 
-**The schedule** (`sbmodel/schedule.py`; Hasan, Dec 25; Toronto time) has two kinds of run:
-- *Bet scans* (`pregame`), 15 a day: 7:50 AM, then every hour to 9:50 PM ("create hourly scans 10 minutes before 8 am - 9
-  pm so 7:50 am 8:50 am etc then remove all other scans", then a late-night one). They are the only runs that place bets. A
+**The schedule** (`sbmodel/schedule.py`; Hasan, Dec 25 and 26; Toronto time) has two kinds of run:
+- *Bet scans* (`pregame`), 18 a day: 7:50 AM, then every hour to 9:50 PM ("create hourly scans 10 minutes before 8 am - 9
+  pm so 7:50 am 8:50 am etc then remove all other scans", then a late-night one), and at 10:41 PM, 2:41 AM and 6:41 AM (Dec
+  26, after the 90-day replay, which did best with all 18). They are the only runs that place bets. A
   scan reads the tracked wallets' new bets, refreshes the card, logs new bets and sends them, cancels unfilled NBA buys on
-  injury news and grades finished games; it never finds, scores or removes a wallet. The Claude scheduled task starts them on the
-  minute, since GitHub starts its own timed runs 4 to 10 hours late.
+  injury news against them and grades finished games; it never finds, scores or removes a wallet. Two Claude scheduled tasks,
+  one for the hourly scans and one for the night ones, start them on the minute, since GitHub starts its own timed runs 4 to
+  10 hours late.
 - *Wallet runs* (`wallets`), about every 3 hours, day and night ("the scans every 3 hours or so finding new wallets and
   regrading current wallets/bets"): find new wallets, read every tracked wallet's new bets, settle them, get their
   closing prices, score every wallet, grade the paper bets, and check the open buys (filled, or off on injury news). They
   place no bets. The first from 5 AM on is the day's `nightly`, which also applies the schema, takes out wallets that add
-  nothing and games past the retention, and gives the tables' space back. The scheduled task asks for one after each scan, and GitHub's
-  timer asks at no set time (six lines, about 25 starts a day, no Claude usage), which covers the night. Both use `--if-stale`: it
-  runs one only if the last started 160 minutes ago or more and no scan is due within 40 minutes, and a long one stops
+  nothing and games past the retention, and gives the tables' space back. The scheduled tasks ask for one after each scan, and
+  GitHub's timer asks at no set time (six lines, about 25 starts a day, no Claude usage), between the night's scans too. Both
+  use `--if-stale`: it runs one only if the last started 160 minutes ago or more and no scan is due within 40 minutes, and a long one stops
   reading before the next scan.
 
-How much each schedule catches, over 45 days, counting the sides his tails bought in cells that pass the strict rule's
+How much each hourly schedule catches, over 45 days, counting the sides his tails bought in cells that pass the strict rule's
 bettor tests, with a scan's bets in 4 minutes after it starts and at least 5 before the game: the thirteen scans until Dec 25 772 of 913 (85%), the
 14 hourly ones 752 (82%), with 9:50 PM 787 (86%). A later extra scan would add little more (2:50 AM 8 more than 9:50 PM,
 3:50 AM 11, nearly all esports), and 9:50 PM is the last look at injury news before the 10:00 and 10:30 PM starts. Of the
@@ -307,5 +333,6 @@ Settings live in `sbmodel/config.py` and can be overridden with environment vari
 ## Tests
 
 ```
+pip install -r requirements.txt -r requirements-learn.txt pytest
 TEST_DATABASE_URL=postgresql://... pytest -q
 ```

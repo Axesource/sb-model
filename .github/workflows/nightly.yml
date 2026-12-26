@@ -3,12 +3,13 @@ name: nightly
 run-name: ${{ github.event.inputs.command || 'wallets' }}${{ github.event_name == 'schedule' && ' (timer)' || '' }}
 
 on:
-  # Hasan's schedule since Dec 25, Toronto time (sbmodel/schedule.py): bet scans (`pregame`, the only runs that place bets)
-  # at 7:50 AM and every hour to 9:50 PM, and a wallet run (`wallets`: find new wallets, regrade the wallets and the bets)
-  # about every 3 hours, day and night. The first wallet run from 5 AM on is the day's nightly.
+  # Hasan's schedule since Dec 26, Toronto time (sbmodel/schedule.py): bet scans (`pregame`, the only runs that place bets)
+  # at 7:50 AM and every hour to 9:50 PM, and at 10:41 PM, 2:41 AM and 6:41 AM, and a wallet run (`wallets`: find new
+  # wallets, regrade the wallets and the bets) about every 3 hours, day and night. The first wallet run from 5 AM on is the
+  # day's nightly.
   # GitHub can't hold those times: it starts a line below 4 to 10 hours late (Dec 16-22) and doesn't queue the line's next
-  # one meanwhile. So a Claude scheduled task starts each scan on the minute and asks for a wallet run after it, and the
-  # lines below only ask for wallet runs, which is what covers the night, at no Claude usage. `--if-stale` does nothing
+  # one meanwhile. So Claude scheduled tasks start each scan on the minute and ask for a wallet run after it, and the
+  # lines below only ask for wallet runs, between the night's scans too, at no Claude usage. `--if-stale` does nothing
   # when no wallet run is due or a scan is near, so six lines (about 25 starts a day, at no set time) are not too many.
   # The dispatcher (supabase/functions/dispatcher) could start all of it on time without Claude, once its GitHub token is set.
   schedule:
@@ -34,7 +35,7 @@ concurrency:
   # Every run that writes (scheduled or dispatched: nightly, wallets, pregame, sync, picks, score, grade ...) waits for the
   # one before it, so two never fight over the same rows. Read-only commands can run beside a long one. queue: max keeps
   # every waiting run in line; by default a new one takes the waiting one's place, and a bet scan could be dropped.
-  group: sbmodel-${{ contains(fromJSON('["report","inspect","dbstats","validate","export","probe","sheetrows","apispec","closecheck","simbids","notifytest","discordtest","rulecheck","rulerecord","newscheck"]'), github.event.inputs.command) && github.event.inputs.command || 'pipeline' }}
+  group: sbmodel-${{ contains(fromJSON('["report","inspect","dbstats","validate","export","probe","sheetrows","apispec","closecheck","simbids","notifytest","discordtest","rulecheck","rulerecord","newscheck","forecast","forecastrecord"]'), github.event.inputs.command) && github.event.inputs.command || 'pipeline' }}
   cancel-in-progress: false
   queue: max
 
@@ -80,7 +81,7 @@ jobs:
   test:
     # A run started by hand also runs the tests; the timed scans and wallet runs, wallet reviews and trims don't, to save
     # Actions minutes (free while the repository is public; a private one gets about 2,000 a month).
-    if: github.event_name == 'workflow_dispatch' && !contains(fromJSON('["pregame","wallets","auto","review","trim","closecheck","notifytest","discordtest","fills","rulecheck","rulerecord","newscheck"]'), github.event.inputs.command)
+    if: github.event_name == 'workflow_dispatch' && !contains(fromJSON('["pregame","wallets","auto","review","trim","closecheck","notifytest","discordtest","fills","rulecheck","rulerecord","newscheck","forecast","forecastrecord"]'), github.event.inputs.command)
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -94,7 +95,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -r requirements.txt pytest
+      - run: pip install -r requirements.txt -r requirements-learn.txt pytest
       - run: python -m pytest -q
         env:
           TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres

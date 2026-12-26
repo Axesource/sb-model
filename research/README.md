@@ -47,6 +47,13 @@ The live rules replayed with a scan every hour from 7:50 AM to 9:50 PM, Sep 26 t
 them, and 73 changes found on the first 60 days and tested once on the last 30: `hourly/PLAN.md` (written first),
 `hourly/RESULTS.md`, and `hourly/run.sh` to run it all again (`requirements-hundred.txt`).
 
+## Our own price for every market (`calls/`)
+
+Twelve ideas that use what the model doesn't, chosen on the games to Oct 31 and tried once on the newer ones: `calls/PLAN.md`
+(written first) and `calls/RESULTS.md`. What held up became the live forecast (`sbmodel/forecast.py`). `calls/replay.py` replays the
+finished code on 16 weeks of games, `calls/live_check.py` ran it on games nobody had looked at, and `calls/seed.py` made the first part
+of its trade history from the tape (`requirements-learn.txt`).
+
 ## The sports tape (`tape.py`, `tape_positions.py`, `tape_board.py`)
 
 Every fill on a Polymarket sports game since the V2 exchanges went live (28 Apr 2026), read from the chain: the
