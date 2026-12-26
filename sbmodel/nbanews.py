@@ -225,45 +225,31 @@ ORDER BY r.game_start, r.event_title, r.market_type, r.outcome
 
 
 def newscheck(conn, client) -> None:
-    """Print, read-only: the latest report; the news for each NBA side of a coming game that is a bet or that the price
-    drop stopped, since the bettor's first buy, and for a buy still waiting to fill since it went in; and how the
-    log's price drops did with news and without."""
-    rows = conn.execute(COMING_SQL).fetchall()
+    """One-off, read-only: the buys cancelled so far, against the rule since Dec 26, and whether each would have filled."""
+    import re
+    from . import grading as G
+    rows = conn.execute("""SELECT token_id, condition_id, event_title, market_type, outcome, line, decided_at, game_start,
+                                  my_price, stake, decided_by FROM rule_picks
+                           WHERE check_code = 'cancelled' ORDER BY decided_at""").fetchall()
     conn.commit()
-    reports, now = Reports(budget_s=600), time.time()
-    at = datetime.fromtimestamp(now, EASTERN).replace(tzinfo=None)
-    got = reports.latest(at, FRESH)
-    print(f"now {at:%b %d %H:%M} ET, latest report {got[0]:%b %d %H:%M}" if got else f"now {at:%b %d %H:%M} ET, no report")
-    for (day, team), players in sorted((got[1] if got else {}).items()):
-        print(f"  {day} {team}: " + ("not filed" if players is None else
-                                     ", ".join(f"{_shown(p)} {s}" for p, s in sorted(players.items())) or "nobody"))
-    from .rules import filled_yet
+    pay = G._payouts(conn, [r["token_id"] for r in rows])
+    reports = Reports(budget_s=600)
     for r in rows:
-        n = reports.news(r["event_title"], r["game_start"].timestamp(), r["first_at"], now, r["outcome"])
-        bought = datetime.fromtimestamp(r["first_at"], EASTERN) if r["first_at"] else None
-        print(f"{r['event_title']} | {r['market_type']} {r['outcome']} {r['line'] if r['line'] is not None else ''} | "
-              f"{r['verdict']} {r['check_code']}, my price {100 * r['gap']:+.1f}% from their entry | "
-              f"they bought {bought:%b %d %H:%M} | news {n['news']}{' (it helps)' if n.get('helps') else ''}: {n['what']}")
-        if r["verdict"] == "BET" and r["check_code"] != "cancelled":
-            n = reports.news(r["event_title"], r["game_start"].timestamp(), r["decided_at"].timestamp(), now, r["outcome"])
-            filled = r["filled"] if r["filled"] is not None else filled_yet(conn, client, r)
-            print(f"    our buy went in {r['decided_at'].astimezone(EASTERN):%b %d %H:%M} | "
-                  f"{ {True: 'filled', False: 'not filled', None: 'fill not read'}[filled]} | "
-                  f"news {n['news']}{' (it helps)' if n.get('helps') else ''}: {n['what']}")
-
-    # The log's NBA sides the price drop stopped, by the news since the bettor bought, beside those the rules bet.
-    from .rulecheck import _clv, drops_by_news
-    for name, items in sorted(drops_by_news(conn, reports).items()):
-        filled = [(s, r) for s, r in items if s["fill"]]
-        line = f"{name}: {len(items)} sides, {len(filled)} filled"
-        if filled:
-            clv = [_clv(s) for s, _ in filled]
-            conf = [r["confidence"] for _, r in filled if r["confidence"] is not None]
-            line += f", CLV {100 * sum(clv) / len(clv):+.2f}%, {sum(c > 0 for c in clv)} beat the close"
-            line += f", confidence {sum(conf) / len(conf):.0f}" if conf else ""
-        print(line)
-        for s, r in items if name != "bet" else []:
-            print(f"  {s['logged_at']:%b %d %H:%M} {s['event_title']} | {s['market_type']} {s['outcome']} | "
-                  f"{100 * (s['price'] / r['entry'] - 1):+.1f}% | {'filled' if s['fill'] else 'not filled'} | "
-                  f"CLV {100 * _clv(s):+.1f}% | {s['what']}")
-    print(f"{len(reports._seen)} report times looked at in {reports._spent:.0f} s")
+        placed, gs = int(r["decided_at"].timestamp()), int(r["game_start"].timestamp())
+        when = re.search(r"buy cancelled (\w+ \d+, \d+:\d+ [AP]M)", r["decided_by"]).group(1)
+        at = datetime.strptime(f"2026 {when}", "%Y %b %d, %I:%M %p").replace(tzinfo=EASTERN).timestamp()
+        n = reports.news(r["event_title"], gs, placed, at, r["outcome"])
+        try:
+            pts = G._side_history(conn, client, r["token_id"], r["condition_id"], placed - 60, gs)
+            seen = [(p, t) for t, p in pts if placed < t < gs]
+            low = min(seen) if seen else None
+            late = [p for p, t in seen if t > at]
+            fill = f"filled {G.bid_filled(pts, placed, gs, r['my_price'])}, lowest {low and low[0]} at " + (
+                f"{datetime.fromtimestamp(low[1], EASTERN):%b %d %H:%M}" if low else "?") + (
+                f", after the cancel lowest {min(late) if late else None}")
+        except Exception as e:
+            fill = f"prices not read: {e}"
+        print(f"CHECK {r['event_title']} | {r['market_type']} {r['outcome']} {r['line'] if r['line'] is not None else ''} | "
+              f"in {r['decided_at'].astimezone(EASTERN):%b %d %H:%M} at {r['my_price']} ${r['stake']} | cancelled {when} | "
+              f"news {n['news']} helps {n.get('helps')}: {n['what']} | was: {r['decided_by'].split('went in: ')[-1]} | "
+              f"{fill} | payout {pay.get(r['token_id'])}")
