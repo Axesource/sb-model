@@ -26,7 +26,9 @@ LIMITS = {
     "/v2/activity": 100,
     "/v2/leaderboard": 60,
     "gamma": 300,
+    "/markets/keyset": 200,
     "/book": 300,
+    "/books": 100,
     "default": 60,
 }
 
@@ -60,17 +62,18 @@ class PolymarketClient:
 
     # ---- low level -------------------------------------------------------
     def _limiter(self, base: str, path: str) -> RateLimiter:
-        if base == config.GAMMA_API:
+        if base == config.GAMMA_API and path not in self.limiters:
             return self.limiters["gamma"]
         return self.limiters.get(path, self.limiters["default"])
 
-    def get(self, base: str, path: str, params: Any = None) -> Any:
+    def get(self, base: str, path: str, params: Any = None, body: Any = None) -> Any:
+        """A GET, or with a body a POST (the order books of many tokens at once, which only reads)."""
         lim = self._limiter(base, path)
         for attempt in range(6):
             lim.acquire()
             self.calls += 1
             try:
-                r = self.http.get(base + path, params=params)
+                r = self.http.get(base + path, params=params) if body is None else self.http.post(base + path, json=body)
             except httpx.HTTPError as e:
                 log.warning("GET %s failed (%s), retry %d", path, e, attempt)
                 time.sleep(2 ** attempt + random.random())
@@ -115,6 +118,13 @@ class PolymarketClient:
         """One outcome token's CLOB order book: bids and asks as [{"price": "0.51", "size": "120.5"}, ...]."""
         return self.get(config.CLOB_API, "/book", {"token_id": token_id})
 
+    def books(self, token_ids: list[str]) -> list[dict]:
+        """The order books of many outcome tokens, 200 a call, as /book gives them (asset_id names the token)."""
+        out = []
+        for i in range(0, len(token_ids), 200):
+            out += self.get(config.CLOB_API, "/books", body=[{"token_id": t} for t in token_ids[i:i + 200]]) or []
+        return out
+
     # ---- endpoints -------------------------------------------------------
     def leaderboard(self, time_period: str, sort_by: str, limit: int) -> list[dict]:
         return list(self.paged("/v2/leaderboard", max_rows=limit, category="sports",
@@ -127,6 +137,12 @@ class PolymarketClient:
     def event_trades(self, event_id: str, min_usdc: float, max_rows: int = 5000) -> Iterator[dict]:
         return self.paged("/v2/trades", max_rows=max_rows, event_id=event_id, filter_type="CASH",
                           filter_amount=min_usdc, limit=1000)
+
+    def market_trades(self, condition_ids: list[str], taker_only: bool) -> list[dict]:
+        """Every trade in up to 20 markets, newest first: one row for each order that took a price, and unless taker_only one
+        for each resting order it hit too. A URL's answer is cached for 5 minutes, so each read adds its own time."""
+        return list(self.paged("/v2/trades", condition=",".join(condition_ids), taker_only=str(taker_only).lower(), limit=1000,
+                               _=time.time_ns()))
 
     def price_history(self, token_id: str, start: int, end: int, bucket_seconds: int) -> list[dict]:
         return list(self.paged("/v2/prices-history", token_id=token_id, start=start, end=end,
@@ -160,6 +176,18 @@ class PolymarketClient:
                 out[m.get("conditionId")] = m
             todo = [c for c in todo if c not in out]
         return list(out.values())
+
+    def gamma_sports_markets(self, kind: str, since_iso: str, until_iso: str, min_volume: float) -> list[dict]:
+        """The open markets of one sports bet type that end between two times and have traded this much, each with its event."""
+        out, cursor = [], None
+        while True:
+            body = self.gamma("/markets/keyset", {"closed": "false", "sports_market_types": kind, "volume_num_min": min_volume,
+                                                  "end_date_min": since_iso, "end_date_max": until_iso, "limit": 100,
+                                                  **({"after_cursor": cursor} if cursor else {})}) or {}
+            rows, cursor = body.get("markets") or [], body.get("next_cursor")
+            out += rows
+            if not cursor or not rows:
+                return out
 
     def gamma_sports(self) -> list[dict]:
         return self.gamma("/sports") or []
