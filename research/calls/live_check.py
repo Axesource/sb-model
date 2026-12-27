@@ -24,6 +24,7 @@ from sbmodel.rulerecord import clustered
 from ..common import emit
 
 HOUR = 3600
+LOOKED_AT = 1798297200            # Dec 26, 15:00 UTC: the first check ended there
 
 
 def summed(values: list[tuple]) -> dict:
@@ -95,7 +96,7 @@ def main():
     release = Release(forecast_store.TAG)
     end = forecast_store.download(release, store)[0]
     path, _ = forecast_learn.learn(store, now=end)
-    replay(client, forecast.Model(path), end, int(time.time()))
+    replay(client, forecast.Model(path), max(end, LOOKED_AT), int(time.time()))
     if forecast_store.newest_model(release.assets()) is None:
         forecast_learn.main(["--store", str(store)])
     coming(client)
