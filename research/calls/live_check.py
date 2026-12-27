@@ -1,9 +1,10 @@
-"""The live code on games nobody had looked at, then the first model (research/job.txt "calls.live_check", run on Dec 26).
+"""The live code on games nobody had looked at, then the first model (research/job.txt "calls.live_check", run on Dec 26 and 27).
 
-A. A model learned from the tape alone, whose games started before December 25, 12:00 UTC.
-B. The games since, read from the public feeds as a scan reads them. At every whole hour from the tape's end, the calls a scan
-   would have made then (sbmodel/forecast.py), against where the prices went by the start; and the paper buys it would have
-   wanted, resting for an hour at the bid the trades showed.
+A. A model learned from the tape alone: on Dec 26 its games started before December 25, 12:00 UTC, on Dec 27 before 09:00 UTC the
+   day before.
+B. The games since, read from the public feeds as a scan reads them. At every whole hour from the tape's end, or from where the
+   check before ended (LOOKED_AT), the calls a scan would have made then (sbmodel/forecast.py), against where the prices went by
+   the start; and the paper buys it would have wanted, resting for an hour at the bid the trades showed.
 C. The refit with those games in, published on the `forecast` release if there is no model there yet.
 D. The forecast for the coming games with that model: how long it takes and what it would do. It writes nothing and names no bet.
 """
