@@ -1,3 +1,3 @@
-# Modules the backtest workflow runs, one per line as "module [shards]". Dec 15: the sports tape (research/tape.py).
-# For a fresh backtest extract: "extract" then "prices 6".
-tape
+# Modules the backtest workflow runs, one per line as "module [shards]".
+# The price forecast on the games since the store ends (research/calls/live_check.py): counts only.
+calls.live_check
