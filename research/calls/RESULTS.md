@@ -95,9 +95,9 @@ little. The close is still the better yardstick, since it settles in weeks what 
 feeds by the live code, with a call every hour. 115 markets got a call of 1c or more. It said 1.40 on average and the price went
 2.33 ±0.43 that way. The buys got +2.94 ±0.47 first in line (18) and +3.17 ±1.59 last in line (3).
 
-The next day (to Dec 27, 15:00 UTC, the same way) did it again: 163 markets in 47 games, said 1.48, went 2.61 ±0.48. The buys got +1.82
-±0.86 first in line (28) and -2.0 ±1.5 last in line (2). Two days say the calls work on new games. They say little about what a buy
-gets, which hangs on so few fills.
+The next day (to Dec 27, 15:00 UTC, with the same model, a day older by then) did it again: 163 markets in 47 games, said 1.48, went
+2.61 ±0.48. The buys got +1.82 ±0.86 first in line (28) and -2.0 ±1.5 last in line (2). Two days say the calls work on new games. They
+say little about what a buy gets, which hangs on so few fills.
 
 ## What was tried to break it (newer games, calls of 1c or more every 10 minutes, first / last in line)
 
