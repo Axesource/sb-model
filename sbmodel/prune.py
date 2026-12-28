@@ -172,7 +172,7 @@ def rebuild_bloated_indexes(conn, fresh: dict | None = None) -> dict:
 SHRINK_TABLES = ("picks", "tokens", "markets")  # too big to rewrite whole this close to the limit
 SHRINK_MIN_MB = 8           # less than this to gain isn't worth moving rows for
 SHRINK_CHUNK_PAGES = 1280   # rows of 10 MB of pages moved per round
-SMALL_TABLE_MB = 30         # tables up to this size are rewritten whole (VACUUM FULL needs room for a copy)
+SMALL_TABLE_MB = 40         # tables up to this size are rewritten whole (VACUUM FULL needs room for a copy)
 
 
 def database_mb(conn, every_database: bool = True) -> float:
@@ -255,7 +255,9 @@ def compact_small(conn, max_mb: float = SMALL_TABLE_MB) -> dict:
     conn.autocommit = True
     try:
         for r in rows:
-            if database_mb(conn) + 2 * r["b"] / 2**20 > LIMIT_MIB:
+            # The copy holds only the rows that are left, so a table that has just lost most of them needs little room.
+            left = min(1.0, packed_pages(conn, r["t"]) / max(1, _pages(conn, r["t"])))
+            if database_mb(conn) + 2 * left * r["b"] / 2**20 > LIMIT_MIB:
                 continue
             conn.execute(f"VACUUM (FULL, ANALYZE) {r['t']}")
             after = conn.execute("SELECT pg_total_relation_size(%s::regclass) AS b", (r["t"],)).fetchone()["b"]

@@ -88,8 +88,11 @@ def main(argv=None):
     ap.add_argument("--no-compact", action="store_true",
                     help="prune and cleanup: free deleted rows' space for reuse instead of rewriting the tables")
     ap.add_argument("--weak", action="store_true",
-                    help="cleanup: take out the neutral wallets that lose to the close over 150+ bets, and nothing else "
-                         "(the nightly never does)")
+                    help="cleanup: take out the neutral wallets that lose to the close over 50+ bets, and no other "
+                         "wallets (the nightly never does)")
+    ap.add_argument("--extras", action="store_true",
+                    help="cleanup: clear old daily scores and watcher trades nothing reads; no wallets, unless with "
+                         "--weak (the nightly never does)")
     ap.add_argument("--if-stale", action="store_true",
                     help="wallets only if a wallet run is due: the last one started long enough ago and no bet scan is "
                          "near (sbmodel/schedule.py)")
@@ -169,8 +172,11 @@ def main(argv=None):
         from .export import print_csv
         log.info("exported %d wallets", print_csv(conn))
     if "cleanup" in cmds:
-        from .cleanup import remove_wallets
-        log.info("removed: %s", remove_wallets(conn, compact=not args.no_compact, weak=args.weak))
+        from .cleanup import clear_extras, remove_wallets
+        if args.extras:
+            log.info("old helper rows cleared: %s", clear_extras(conn))
+        if args.weak or not args.extras:
+            log.info("removed: %s", remove_wallets(conn, compact=not args.no_compact, weak=args.weak))
     if "discover" in cmds or (cmds & WALLET_RUNS and not args.skip_discover):
         log.info("wallet lists: %s", discover.from_lists(conn))
         log.info("leaderboards: %d rows", discover.from_leaderboards(conn, client))
