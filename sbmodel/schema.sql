@@ -403,6 +403,37 @@ CREATE TABLE IF NOT EXISTS discord_record (
 );
 ALTER TABLE discord_record ENABLE ROW LEVEL SECURITY;   -- no policies: only the owner reads it
 
+-- Picks from Reflex Odds (sbmodel/reflex.py; Dec 29): paper bets at sportsbooks, with their own $10,000 bankroll and
+-- record, apart from the rules' bets. A Claude session writes them; the price and grade don't change afterwards.
+CREATE TABLE IF NOT EXISTS reflex_picks (
+    id              text PRIMARY KEY,                     -- '2026-12-29 nhl Blue Jackets moneyline'
+    placed_at       timestamptz NOT NULL,                 -- when the price was taken
+    game_start      timestamptz NOT NULL,
+    sport           text NOT NULL,                        -- nba, nfl, nhl, mlb, cbb or cfb (espn.py's codes)
+    away            text NOT NULL,
+    home            text NOT NULL,
+    market_type     text NOT NULL CHECK (market_type IN ('moneyline', 'spreads', 'totals')),
+    side            text NOT NULL,                        -- the team backed, or Over / Under
+    line            double precision,                     -- for our side: -9.5 lays the points; the total for Over / Under
+    grade           text NOT NULL CHECK (grade IN ('A', 'B', 'C')),
+    stake           double precision NOT NULL CHECK (stake > 0),     -- dollars
+    odds            integer NOT NULL CHECK (abs(odds) >= 100),       -- American
+    book            text NOT NULL,
+    win_chance      double precision CHECK (win_chance BETWEEN 0 AND 1),  -- by Pinnacle's price without its margin
+    big_bets        text,                                -- share of the big bets' money on our side, and the count each way
+    resting         text,                                -- share of the money resting near the line on our side
+    sent_at         timestamptz,                          -- when its Discord message went out
+    result          text CHECK (result IN ('won', 'lost', 'push')),
+    score           text,
+    profit          double precision,                     -- dollars at its stake
+    flat_profit     double precision,                     -- dollars at a flat $100
+    graded_at       timestamptz,
+    result_sent_at  timestamptz,
+    CHECK ((market_type = 'moneyline') = (line IS NULL)),
+    CHECK ((market_type = 'totals') = (side IN ('Over', 'Under')))
+);
+ALTER TABLE reflex_picks ENABLE ROW LEVEL SECURITY;   -- no policies: only the owner reads it
+
 -- Finished runs: nightlies, bet scans (since Dec 22) and wallet runs (since Dec 25). When the last wallet run started
 -- says whether the next one is due (sbmodel wallets --if-stale; sbmodel/schedule.py).
 CREATE TABLE IF NOT EXISTS pipeline_runs (

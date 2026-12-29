@@ -53,6 +53,8 @@
               (sbmodel/discord.py); every run that logs a bet sends it the same way. With
               --last, the latest bet and its status; with --record, the track record, to its own channel
               (DISCORD_RECORD_WEBHOOK_URL; sbmodel/discord_record.py)
+  reflex      send the Reflex picks not sent yet to Discord, grade the finished ones and post their results, with a
+              record of their own (sbmodel/reflex.py); every bet scan and wallet run does it too
   fills       check the open resting buys against the prices since they went in: filled so far, or still resting
               (every wallet run and bet scan does it too; check_open_fills in sbmodel/grading.py)
 """
@@ -82,7 +84,7 @@ def main(argv=None):
                                         "validate", "dbstats", "inspect", "apispec", "sheetrows", "prune", "dash",
                                         "cleanup", "export", "probe", "grade", "pregame", "auto", "review", "trim",
                                         "closecheck", "alerts", "simbids", "notifytest", "fills", "rulecheck",
-                                        "rulerecord", "newscheck", "discordtest", "forecast", "forecastrecord"])
+                                        "rulerecord", "newscheck", "discordtest", "forecast", "forecastrecord", "reflex"])
     ap.add_argument("--limit", type=int, default=None, help="max wallets / tokens this run")
     ap.add_argument("--skip-discover", action="store_true")
     ap.add_argument("--no-compact", action="store_true",
@@ -271,6 +273,9 @@ def main(argv=None):
         except Exception:
             conn.rollback()
             log.exception("forecast's bets not graded this run")
+    if cmds & {"pregame", "reflex", *WALLET_RUNS}:
+        from .reflex import run as run_reflex
+        log.info("Reflex picks: %s", run_reflex(conn))  # apart from the rules' bets and their record
     if cmds & {"pregame", "fills", *WALLET_RUNS}:
         from .grading import check_open_fills
         try:
