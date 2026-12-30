@@ -53,9 +53,9 @@
               (sbmodel/discord.py); every run that logs a bet sends it the same way. With
               --last, the latest bet and its status; with --record, the track record, to its own channel
               (DISCORD_RECORD_WEBHOOK_URL; sbmodel/discord_record.py)
-  reflex      send the Reflex picks not sent yet to Discord, grade the finished ones and post their results, with a
-              record of their own (sbmodel/reflex.py); every bet scan and wallet run does it too. With --again, the open
-              picks are sent once more
+  reflex      send the Reflex picks not sent yet to Discord, say which were taken back, grade the finished ones and post
+              their results, with a record of their own (sbmodel/reflex.py); every bet scan and wallet run does it too.
+              With --again, the open picks are sent once more
   fills       check the open resting buys against the prices since they went in: filled so far, or still resting
               (every wallet run and bet scan does it too; check_open_fills in sbmodel/grading.py)
 """

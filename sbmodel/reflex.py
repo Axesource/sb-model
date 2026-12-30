@@ -12,6 +12,10 @@ channel (DISCORD_WEBHOOK_URL), grades finished games by ESPN's final scores, and
 after it, to the record's channel (DISCORD_RECORD_WEBHOOK_URL). From DAILY_HOUR on, Toronto time, the record also goes out
 once a day, whether or not anything settled. A row is marked in the same transaction as its message, so a send that fails is
 tried again by the next run, and two runs at once don't send a pick twice.
+
+A pick that stops passing the scan before its game is taken back (Dec 30: "if it doesnt pass the scan anymore ... send out
+another alert saying removed"). The session sets removed_at and removed_note, the next run says so once in the new bets'
+channel, and from then on the pick isn't graded or counted. If the game starts before that message could go, the pick stands.
 """
 from __future__ import annotations
 
@@ -38,25 +42,38 @@ DASHBOARD_URL = "https://claude.ai/artifact/ErzQ66ZBjY84nYtfjkKu37"      # priva
 PER_MESSAGE = 8      # Discord takes 10 embeds a message, but only 6,000 characters over all of them
 MAX_LISTED = 10      # settled picks named in one post
 
+# Taken back, and either the channel was told or it never heard of the pick.
+TAKEN_BACK = "(removed_at IS NOT NULL AND (removed_sent_at IS NOT NULL OR sent_at IS NULL))"
+
 # The picks not sent yet, marked as sent until the message fails (then rolled back). One whose game has just started still
 # goes out, so a failed send isn't lost.
 NEW_SQL = """
 UPDATE reflex_picks SET sent_at = now() WHERE id IN (
     SELECT id FROM reflex_picks
-    WHERE sent_at IS NULL AND result IS NULL AND game_start > now() - interval '3 hours'
+    WHERE sent_at IS NULL AND removed_at IS NULL AND result IS NULL AND game_start > now() - interval '3 hours'
     ORDER BY game_start, id LIMIT %s FOR UPDATE)
 RETURNING *
 """
-OPEN_SQL = """
-SELECT * FROM reflex_picks WHERE result IS NULL AND game_start < now() - interval '2 hours' ORDER BY game_start, id
+# The picks taken back that the channel still has as good, up to the start of their game: after it there's nothing to warn of.
+REMOVED_SQL = """
+UPDATE reflex_picks SET removed_sent_at = now() WHERE id IN (
+    SELECT id FROM reflex_picks
+    WHERE removed_at IS NOT NULL AND removed_sent_at IS NULL AND sent_at IS NOT NULL AND result IS NULL AND game_start > now()
+    ORDER BY game_start, id LIMIT %s FOR UPDATE)
+RETURNING *
 """
+OPEN_SQL = f"""
+SELECT * FROM reflex_picks WHERE result IS NULL AND NOT {TAKEN_BACK} AND game_start < now() - interval '2 hours'
+ORDER BY game_start, id
+"""
+COUNTED_SQL = f"SELECT * FROM reflex_picks WHERE NOT {TAKEN_BACK} ORDER BY game_start, id"
 GRADE_SQL = """
 UPDATE reflex_picks SET result = %s, score = %s, profit = %s, flat_profit = %s, graded_at = now()
 WHERE id = %s AND result IS NULL
 """
 # The day's record is claimed before it's posted, under a key of its own beside the rules' "daily:" ones.
 DAILY_SQL = "INSERT INTO discord_record (key) VALUES (%s) ON CONFLICT DO NOTHING RETURNING key"
-AGAIN_SQL = "UPDATE reflex_picks SET sent_at = NULL WHERE result IS NULL"
+AGAIN_SQL = "UPDATE reflex_picks SET sent_at = NULL WHERE result IS NULL AND removed_at IS NULL"
 SETTLED_SQL = """
 UPDATE reflex_picks SET result_sent_at = now() WHERE result IS NOT NULL AND result_sent_at IS NULL RETURNING id
 """
@@ -115,20 +132,43 @@ def headline(rows: list[dict]) -> str:
     r = rows[0]
     return f"Reflex pick: {_plain(pick_name(r))} at {_odds(r['odds'])}, {_money(r['stake'])}, grade {r['grade']}"
 
-def send_new(conn, url: str | None = None, http=None, sleep=time.sleep) -> int:
-    """Send each new pick once. Returns how many went."""
+def _why(r: dict) -> str:
+    return _plain(r["removed_note"] or "It no longer passes the scan")[:200]
+
+def removed_embed(r: dict) -> dict:
+    """A pick taken back, as a red card: what it was and why it no longer holds."""
+    start = int(r["game_start"].timestamp())
+    return {"title": f"🚫 Removed: {pick_name(r)}  {_odds(r['odds'])}"[:120], "color": RED,
+            "description": f"{_plain(r['away'])[:60]} at {_plain(r['home'])[:60]} · <t:{start}:f> (<t:{start}:R>)\n"
+                           f"**Why:** {_why(r)}",
+            "footer": {"text": "Paper bet, no longer counted in the record"}, "timestamp": r["removed_at"].isoformat()}
+
+def removed_headline(rows: list[dict]) -> str:
+    if len(rows) > 1:
+        return f"🚫 {len(rows)} Reflex picks removed"
+    return f"🚫 Reflex pick removed: {_plain(pick_name(rows[0]))}. {_why(rows[0])}"
+
+def _send(conn, sql: str, text, card, url: str | None, http, sleep) -> int:
+    """Post the rows an UPDATE marks as sent, a message at a time, until none are left. Returns how many went."""
     url, sent = discord._url(url), 0
     while url:
-        rows = sorted((dict(r) for r in conn.execute(NEW_SQL, (PER_MESSAGE,)).fetchall()),
-                      key=lambda r: (r["game_start"], r["id"]))
+        rows = sorted((dict(r) for r in conn.execute(sql, (PER_MESSAGE,)).fetchall()), key=lambda r: (r["game_start"], r["id"]))
         if rows:
-            text = f"{headline(rows)}\n[Open the dashboard](<{DASHBOARD_URL}>)"
-            post(url, {"content": text, "embeds": [embed(r) for r in rows]}, http, sleep)
+            post(url, {"content": f"{text(rows)}\n[Open the dashboard](<{DASHBOARD_URL}>)", "embeds": [card(r) for r in rows]},
+                 http, sleep)
         conn.commit()
         if not rows:
             break
         sent += len(rows)
     return sent
+
+def send_new(conn, url: str | None = None, http=None, sleep=time.sleep) -> int:
+    """Send each new pick once. Returns how many went."""
+    return _send(conn, NEW_SQL, headline, embed, url, http, sleep)
+
+def send_removed(conn, url: str | None = None, http=None, sleep=time.sleep) -> int:
+    """Say once of each pick taken back that it no longer stands, before its game starts. Returns how many went."""
+    return _send(conn, REMOVED_SQL, removed_headline, removed_embed, url, http, sleep)
 
 def final(espn, r: dict) -> list[tuple[dict, float]] | None:
     """Both teams with their points once ESPN has the game as final, else None."""
@@ -223,7 +263,7 @@ def send_results(conn, url: str | None = None, http=None, sleep=time.sleep, now:
         return 0
     local = (now or datetime.now(TORONTO)).astimezone(TORONTO)
     fresh = {r["id"] for r in conn.execute(SETTLED_SQL).fetchall()}
-    rows = [dict(r) for r in conn.execute("SELECT * FROM reflex_picks ORDER BY game_start, id").fetchall()]
+    rows = [dict(r) for r in conn.execute(COUNTED_SQL).fetchall()]
     daily = bool(rows) and local.hour >= DAILY_HOUR and \
         conn.execute(DAILY_SQL, (f"reflex-daily:{local:%Y-%m-%d}",)).fetchone() is not None
     if fresh or daily:
@@ -238,8 +278,8 @@ def run(conn, espn=None, http=None, again: bool = False) -> dict:
     if again:
         conn.execute(AGAIN_SQL)
         conn.commit()
-    for name, step in (("sent", lambda: send_new(conn, http=http)), ("graded", lambda: grade(conn, espn)),
-                       ("settled posted", lambda: send_results(conn, http=http))):
+    for name, step in (("sent", lambda: send_new(conn, http=http)), ("removed", lambda: send_removed(conn, http=http)),
+                       ("graded", lambda: grade(conn, espn)), ("settled posted", lambda: send_results(conn, http=http))):
         try:
             out[name] = step()
         except Exception as e:      # post() keeps the webhook's address out of its errors

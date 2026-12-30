@@ -440,6 +440,11 @@ ALTER TABLE reflex_picks ADD COLUMN IF NOT EXISTS line_pts double precision;    
 ALTER TABLE reflex_picks ADD COLUMN IF NOT EXISTS line_2h_pts double precision;   -- the same over the two hours before the check
 ALTER TABLE reflex_picks ADD COLUMN IF NOT EXISTS line_note text;
 ALTER TABLE reflex_picks ADD COLUMN IF NOT EXISTS line_checked_at timestamptz;
+-- A pick taken back before its game because it stopped passing the scan (Dec 30). Its message goes out once, and from then on
+-- it isn't graded or counted.
+ALTER TABLE reflex_picks ADD COLUMN IF NOT EXISTS removed_at timestamptz;
+ALTER TABLE reflex_picks ADD COLUMN IF NOT EXISTS removed_note text;
+ALTER TABLE reflex_picks ADD COLUMN IF NOT EXISTS removed_sent_at timestamptz;
 
 -- Finished runs: nightlies, bet scans (since Dec 22) and wallet runs (since Dec 25). When the last wallet run started
 -- says whether the next one is due (sbmodel wallets --if-stale; sbmodel/schedule.py).
