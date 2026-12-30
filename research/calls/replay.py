@@ -8,8 +8,9 @@ games the study was built on (to October 31) and the ones it looked at once (RES
 
 - week by week, what the calls of a cent or more said, and how far the price went that way by the start;
 - what a buy resting at the best bid on the call's side would have got by the start: put in at each bet scan and standing until
-  the next, or put in again every 10 minutes; by how strong the call is, by sport and by the hours left. The first in line has
-  filled once anyone sells at our price, the last once a trade goes below it. A side counts once, at its first fill.
+  the next, for the 18 scans a day the study was made with and for today's (sbmodel/schedule.py), or put in again every 10
+  minutes; by how strong the call is, by sport and by the hours left. The first in line has filled once anyone sells at our
+  price, the last once a trade goes below it. A side counts once, at its first fill.
 
 ± is one standard error, by game. The trades are the ones on the repository's `forecast` release, downloaded if the folder has
 none. It takes about 4 minutes and 8 GB of memory.
@@ -36,6 +37,7 @@ FIRST_DAY, LAST_DAY = date(2026, 9, 7), date(2026, 12, 24)
 START = 1785110400                       # July 27: the first trades that teach
 FIRST, NEWER, END = 1788739200, 1793491200, 1798174800        # September 7; November 1; the end of December 24 in Toronto
 STEP_DAYS = 14
+STUDY_SCANS = [(2, 41), (6, 41), *((hour, 50) for hour in range(7, 22)), (22, 41)]      # the bet scans until December 30
 ESPORTS = {"cs2", "lol", "dota2", "val", "hok", "mlbb", "ow", "sc2"}
 OWN_NAME = {"nba", "nfl", "cfb", "cbb", "mlb", "nhl", "wnba", "ufc"}
 
@@ -70,10 +72,10 @@ def weeks(h: L.History, q: pd.DataFrame) -> None:
         print(f"  {FIRST_DAY + timedelta(weeks=int(week))}  {len(z):5}  {z.said.mean():.2f}  {mean:+.2f} ±{se:.2f}")
 
 
-def scan_marks() -> np.ndarray:
-    """The 10-minute mark each bet scan's call is read at."""
+def scan_marks(scans) -> np.ndarray:
+    """The 10-minute mark each bet scan's call is read at. scans: the hour and minute of each, in Toronto."""
     days = [FIRST_DAY + timedelta(days=i) for i in range((LAST_DAY - FIRST_DAY).days + 3)]
-    at = sorted(int(datetime(d.year, d.month, d.day, *hm, tzinfo=TORONTO).timestamp()) for d in days for hm in SCANS)
+    at = sorted(int(datetime(d.year, d.month, d.day, *hm, tzinfo=TORONTO).timestamp()) for d in days for hm in scans)
     return np.array(at) // L.STEP * L.STEP
 
 
@@ -92,6 +94,14 @@ def buys(h: L.History, q: pd.DataFrame, since, until) -> pd.DataFrame:
         first[i], last[i] = got["touch"] is not None, got["below"] is not None
     close = np.where(side == 0, h.close[q.mi], 1 - h.close[q.mi])
     return q.assign(side=side, first=first, last=last, got=100 * (close - ours))
+
+
+def at_scans(h: L.History, q: pd.DataFrame, scans) -> pd.DataFrame:
+    """The calls each bet scan would have read, as buys that stand until the next. They are in 4 minutes after its mark."""
+    marks = scan_marks(scans)
+    z = q[np.isin(q.t, marks)]
+    following = marks[np.minimum(np.searchsorted(marks, z.t) + 1, len(marks) - 1)]
+    return buys(h, z, z.t.to_numpy() + 240, following + 240)
 
 
 def show(name: str, z: pd.DataFrame) -> None:
@@ -114,12 +124,9 @@ def main():
     h, q = walk(store)
     weeks(h, q)
     q = q[q.call.abs() >= .5].sort_values("t", kind="stable")
-    marks = scan_marks()
-    scans = q[np.isin(q.t, marks)]
-    following = marks[np.minimum(np.searchsorted(marks, scans.t) + 1, len(marks) - 1)]
-    # A scan's bets are in 4 minutes after its mark; the 10-minute version's, 1 minute after.
-    for how, z in (("at the scans", buys(h, scans, scans.t.to_numpy() + 240, following + 240)),
-                   ("every 10 minutes", buys(h, q, q.t.to_numpy() + 60, q.t.to_numpy() + L.STEP + 60))):
+    for how, z in ((f"at the study's {len(STUDY_SCANS)} scans a day", at_scans(h, q, STUDY_SCANS)),
+                   (f"at today's {len(SCANS)} scans a day", at_scans(h, q, SCANS)),
+                   ("every 10 minutes", buys(h, q, q.t.to_numpy() + 60, q.t.to_numpy() + L.STEP + 60))):     # in a minute after its mark
         for name, p in (("to October 31", z[z.gs < NEWER]), ("from November 1", z[z.gs >= NEWER])):
             print(f"buys {how}, games {name}")
             for least in (.5, 1, 1.5):

@@ -99,6 +99,20 @@ The next day (to Dec 27, 15:00 UTC, with the same model, a day older by then) di
 2.61 ±0.48. The buys got +1.82 ±0.86 first in line (28) and -2.0 ±1.5 last in line (2). Two days say the calls work on new games. They
 say little about what a buy gets, which hangs on so few fills.
 
+**At 7 scans a day.** Everything above looks for bets at the 18 scans a day of late December. Since December 30 there are 7
+(`research/hourly/RESULTS.md`). The same replays at those times, first / last in line (`replay.py` prints both; its 18 came out within
+0.1 cents of the tables above):
+
+| | Older | Newer |
+| --- | --- | --- |
+| The forecast's own bets (1c or more, 3+ hours before the start, no tennis) | +1.15 ±0.13 / +0.10 ±0.25 | +1.14 ±0.14 / +0.11 ±0.24 |
+| ... how many filled, for 100 at the 18 scans | 80 / 92 | 81 / 101 |
+| The live rule's bets, forecast for | +0.83 ±0.29 / -0.42 ±0.45 | +1.36 ±0.27 / -0.13 ±0.41 |
+| The live rule's bets, against or none | +0.04 ±0.30 / -0.78 ±0.40 | -0.04 ±0.27 / -1.02 ±0.37 |
+
+A bet gets as much, and there are fewer of them. Over both periods the live bets it is for beat the others by 1.06 ±0.28 first in line
+(0.94 ±0.27 at the 18 scans), and it is for 35% of them (39%).
+
 ## What was tried to break it (newer games, calls of 1c or more every 10 minutes, first / last in line)
 
 - **By week**: first in line above zero in all 16 weeks, older and newer.
