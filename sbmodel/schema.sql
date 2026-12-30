@@ -433,6 +433,13 @@ CREATE TABLE IF NOT EXISTS reflex_picks (
     CHECK ((market_type = 'totals') = (side IN ('Over', 'Under')))
 );
 ALTER TABLE reflex_picks ENABLE ROW LEVEL SECURITY;   -- no policies: only the owner reads it
+-- What the books' price moves said of a pick when it was checked; shown on Discord and the dashboard, changes no grade or price.
+ALTER TABLE reflex_picks ADD COLUMN IF NOT EXISTS books_toward integer;           -- books that moved toward our side since they opened it
+ALTER TABLE reflex_picks ADD COLUMN IF NOT EXISTS books_total integer;
+ALTER TABLE reflex_picks ADD COLUMN IF NOT EXISTS line_pts double precision;      -- the typical move, in points of win chance
+ALTER TABLE reflex_picks ADD COLUMN IF NOT EXISTS line_2h_pts double precision;   -- the same over the two hours before the check
+ALTER TABLE reflex_picks ADD COLUMN IF NOT EXISTS line_note text;
+ALTER TABLE reflex_picks ADD COLUMN IF NOT EXISTS line_checked_at timestamptz;
 
 -- Finished runs: nightlies, bet scans (since Dec 22) and wallet runs (since Dec 25). When the last wallet run started
 -- says whether the next one is due (sbmodel wallets --if-stale; sbmodel/schedule.py).

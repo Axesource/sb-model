@@ -15,6 +15,7 @@ so a send that fails is tried again by the next run, and two runs at once don't 
 from __future__ import annotations
 
 import logging
+import re
 import time
 from datetime import timedelta
 
@@ -27,7 +28,11 @@ from .notify import _money, _num
 log = logging.getLogger(__name__)
 
 UNIT, BANKROLL = 100, 10_000
-BLUE = 0x3498DB
+BLUE, GOLD = 0x3498DB, 0xF1C40F
+GRADES = {"A": GOLD, "B": BLUE, "C": GREY}
+SPORTS = {"nhl": "🏒", "nba": "🏀", "cbb": "🏀", "nfl": "🏈", "cfb": "🏈", "mlb": "⚾"}
+RESULTS = {"won": "✅", "lost": "❌", "push": "➖"}
+DASHBOARD_URL = "https://claude.ai/artifact/ErzQ66ZBjY84nYtfjkKu37"      # private: it opens for its owner only
 PER_MESSAGE = 8      # Discord takes 10 embeds a message, but only 6,000 characters over all of them
 MAX_LISTED = 10      # settled picks named in one post
 
@@ -47,6 +52,7 @@ GRADE_SQL = """
 UPDATE reflex_picks SET result = %s, score = %s, profit = %s, flat_profit = %s, graded_at = now()
 WHERE id = %s AND result IS NULL
 """
+AGAIN_SQL = "UPDATE reflex_picks SET sent_at = NULL WHERE result IS NULL"
 SETTLED_SQL = """
 UPDATE reflex_picks SET result_sent_at = now() WHERE result IS NOT NULL AND result_sent_at IS NULL RETURNING id
 """
@@ -68,26 +74,40 @@ def pick_name(r: dict) -> str:
         return f"{r['side']} {'+' if r['line'] > 0 else '−' if r['line'] < 0 else ''}{abs(r['line']):g}"
     return f"{r['side']} to win"
 
+def _bar(pct: float) -> str:
+    full = max(0, min(10, round(pct / 10)))
+    return "█" * full + "░" * (10 - full)
+
+def _meters(r: dict) -> str:
+    """Our side's share of the big bets, of the resting money and of the books that moved, as bars in a code block."""
+    rows = []
+    big = re.match(r"\s*(\d+)%(?:\s*\((\d+)-(\d+)\))?", r["big_bets"] or "")
+    rest = re.match(r"\s*(\d+)%", r["resting"] or "")
+    if big:
+        rows.append(("Big bets", int(big[1]), f"{big[1]}%" + (f" {big[2]}–{big[3]}" if big[2] else "")))
+    if rest:
+        rows.append(("Resting", int(rest[1]), f"{rest[1]}%"))
+    if r.get("books_total"):
+        moved = "" if r["line_pts"] is None else f" {_signed(r['line_pts'], 1, '')}"
+        rows.append(("Books", 100 * r["books_toward"] / r["books_total"], f"{r['books_toward']}/{r['books_total']}{moved}"))
+    return "```\n" + "\n".join(f"{name:<8} {_bar(p)} {text}" for name, p, text in rows) + "\n```" if rows else ""
+
 def embed(r: dict) -> dict:
-    """One pick as a Discord embed. <t:...> shows a time in the reader's own time zone."""
-    start, placed = int(r["game_start"].timestamp()), int(r["placed_at"].timestamp())
-    fields = [("Odds", f"{_odds(r['odds'])} at {_plain(r['book'])[:60]}"),
-              ("Stake", f"{_money(r['stake'])} ({_units(r['stake'])})"),
-              ("To win", f"${winnings(r['stake'], r['odds']):,.2f}"),
-              ("Grade", r["grade"]),
-              ("Win chance by the odds", "?" if r["win_chance"] is None else f"{100 * r['win_chance']:.1f}%"),
-              ("Big bets on this side", _plain(r["big_bets"])[:60] or "?"),
-              ("Resting money", _plain(r["resting"])[:60] or "?")]
-    return {"title": f"Reflex pick: {pick_name(r)}"[:120], "color": BLUE,
-            "description": f"{r['sport'].upper()} · {_plain(r['away'])[:60]} at {_plain(r['home'])[:60]}\n"
-                           f"Starts <t:{start}:f> (<t:{start}:R>)\nPrice taken <t:{placed}:f>",
-            "fields": [{"name": n, "value": v, "inline": True} for n, v in fields],
-            "footer": {"text": "Paper bet at a sportsbook. The price and grade don't change once it's logged."}}
+    """One pick as a card: its color is its grade. <t:...> shows a time in the reader's own time zone."""
+    start, odds = int(r["game_start"].timestamp()), r["odds"]
+    need = 100 / (odds + 100) if odds > 0 else -odds / (100 - odds)
+    chance = "" if r["win_chance"] is None else f"Odds give it {100 * r['win_chance']:.1f}%, it needs {100 * need:.1f}%. "
+    note = f"*{_plain(r['line_note'])[:120]}*" if r.get("line_note") else ""
+    return {"title": f"{SPORTS.get(r['sport'], '🎯')} {pick_name(r)}  {_odds(odds)}"[:120], "color": GRADES[r["grade"]],
+            "description": f"{_plain(r['away'])[:60]} at {_plain(r['home'])[:60]} · <t:{start}:f> (<t:{start}:R>)\n"
+                           f"**Grade {r['grade']}** · **{_money(r['stake'])}** to win **${winnings(r['stake'], odds):,.2f}** · "
+                           f"{_plain(r['book'])[:60]}\n{_meters(r)}{note}",
+            "footer": {"text": chance + "Paper bet, price locked"}, "timestamp": r["placed_at"].isoformat()}
 
 def headline(rows: list[dict]) -> str:
-    """The text above the embeds, which is what a phone notification shows."""
+    """The text above the cards, which is what a phone notification shows."""
     if len(rows) > 1:
-        return f"{len(rows)} new Reflex picks"
+        return f"{len(rows)} new Reflex picks, {_money(sum(r['stake'] for r in rows))} at risk"
     r = rows[0]
     return f"Reflex pick: {_plain(pick_name(r))} at {_odds(r['odds'])}, {_money(r['stake'])}, grade {r['grade']}"
 
@@ -98,7 +118,8 @@ def send_new(conn, url: str | None = None, http=None, sleep=time.sleep) -> int:
         rows = sorted((dict(r) for r in conn.execute(NEW_SQL, (PER_MESSAGE,)).fetchall()),
                       key=lambda r: (r["game_start"], r["id"]))
         if rows:
-            post(url, {"content": headline(rows), "embeds": [embed(r) for r in rows]}, http, sleep)
+            text = f"{headline(rows)}\n[Open the dashboard](<{DASHBOARD_URL}>)"
+            post(url, {"content": text, "embeds": [embed(r) for r in rows]}, http, sleep)
         conn.commit()
         if not rows:
             break
@@ -161,32 +182,29 @@ def message(rows: list[dict], fresh: set[str]) -> dict:
     """The picks that just settled and the record after them. Its first line is what a phone shows."""
     done = [r for r in rows if r["result"]]
     new = [r for r in done if r["id"] in fresh]
-    pnl, staked = sum(r["profit"] for r in done), sum(r["stake"] for r in done)
+    pnl, staked, made = sum(r["profit"] for r in done), sum(r["stake"] for r in done), sum(r["profit"] for r in new)
     won, lost = (sum(r["result"] == k for r in done) for k in ("won", "lost"))
     waiting = [r for r in rows if not r["result"]]
-    lines = [f"**{r['result'].capitalize()} {_cash(r['profit'])}**: {_plain(pick_name(r))[:80]} at {_odds(r['odds'])}, "
-             f"{_money(r['stake'])}, grade {r['grade']} ({r['sport'].upper()}, {_plain(r['score'])[:90]})"
-             for r in new[:MAX_LISTED]]
+    lines = [f"{RESULTS[r['result']]} **{_plain(pick_name(r))[:80]}** {_odds(r['odds'])} · **{_cash(r['profit'])}**\n"
+             f"Grade {r['grade']} · {_plain(r['score'])[:90]}" for r in new[:MAX_LISTED]]
     if len(new) > MAX_LISTED:
         lines.append(f"and {len(new) - MAX_LISTED} more")
-    made = sum(r["profit"] for r in new)
     color = lambda v: GREEN if v > 0 else RED if v < 0 else GREY  # noqa: E731
-    fields = [("Net units", _signed(pnl / UNIT, 2, "u")), ("Cash", _cash(pnl)),
-              ("ROI", _signed(100 * pnl / staked, 1, "%")),
-              ("Record", _tally(done) + (" (last is pushes)" if len(done) > won + lost else "")),
-              ("Win rate", f"{100 * won / (won + lost):.1f}%" if won + lost else "none yet"),
-              ("Bankroll", f"${BANKROLL + pnl:,.2f}"),
-              (f"Same picks at a flat ${UNIT}", _cash(sum(r["flat_profit"] for r in done))),
-              ("Open picks", f"{len(waiting)}, {_money(sum(r['stake'] for r in waiting))}" if waiting else "0")]
-    fields = [{"name": n, "value": v, "inline": True} for n, v in fields]
+    units = _signed(pnl / UNIT, 2, "u")
+    table = [("Profit", f"{_cash(pnl)} ({units})"), ("Bankroll", f"${BANKROLL + pnl:,.2f}"),
+             ("ROI", _signed(100 * pnl / staked, 1, "%")),
+             ("Win rate", f"{100 * won / (won + lost):.0f}%" if won + lost else "none yet"),
+             (f"Flat ${UNIT}", _cash(sum(r["flat_profit"] for r in done)))]
     by_grade = [(g, [r for r in done if r["grade"] == g]) for g in "ABC"]
-    fields.append({"name": "By grade", "inline": False, "value": "\n".join(
-        f"{g}: {_tally(some)}, {_signed(sum(r['profit'] for r in some) / UNIT, 2, 'u')}" for g, some in by_grade if some)})
-    return {"content": f"Reflex record: {_tally(done)}, {_signed(pnl / UNIT, 2, 'u')} ({_cash(pnl)})",
-            "embeds": [{"title": f"{len(new)} Reflex pick{'s' if len(new) > 1 else ''} settled: {_cash(made)}",
-                        "color": color(made), "description": "\n".join(lines)},
-                       {"title": "Reflex record", "color": color(pnl), "fields": fields,
-                        "footer": {"text": "Paper bets, kept apart from the Polymarket record. 1 unit is $100."}}]}
+    grades = [f"Grade {g:<4}{_tally(some):<8}{_signed(sum(r['profit'] for r in some) / UNIT, 2, 'u')}" for g, some in by_grade if some]
+    first = f"{RESULTS[new[0]['result']]} {_plain(pick_name(new[0]))} {_cash(made)}" if len(new) == 1 else f"{len(new)} settled, {_cash(made)}"
+    left = f"{len(waiting)} open, {_money(sum(r['stake'] for r in waiting))} at risk" if waiting else "No open picks"
+    return {"content": f"Reflex: {first} · record {_tally(done)}, {units}",
+            "embeds": [{"title": f"{_cash(made)} from {len(new)} pick{'s' if len(new) > 1 else ''}", "color": color(made),
+                        "description": "\n".join(lines)},
+                       {"title": f"Reflex record {_tally(done)}", "url": DASHBOARD_URL, "color": color(pnl),
+                        "description": "```\n" + "\n".join([f"{n:<10}{v}" for n, v in table] + [""] + grades) + "\n```",
+                        "footer": {"text": f"{left}. Paper bets, kept apart from the Polymarket record."}}]}
 
 def send_results(conn, url: str | None = None, http=None, sleep=time.sleep) -> int:
     """Post each settled pick once, with the record. Returns how many."""
@@ -200,9 +218,13 @@ def send_results(conn, url: str | None = None, http=None, sleep=time.sleep) -> i
     conn.commit()
     return len(fresh)
 
-def run(conn, espn=None, http=None) -> dict:
-    """Send, grade and post. Never raises: the run that calls it has the rules' bets to see to."""
+def run(conn, espn=None, http=None, again: bool = False) -> dict:
+    """Send, grade and post; with again, the open picks once more. Never raises: the run that calls it has the rules' bets
+    to see to."""
     out = {}
+    if again:
+        conn.execute(AGAIN_SQL)
+        conn.commit()
     for name, step in (("sent", lambda: send_new(conn, http=http)), ("graded", lambda: grade(conn, espn)),
                        ("settled posted", lambda: send_results(conn, http=http))):
         try:
