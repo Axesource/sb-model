@@ -37,6 +37,7 @@ class Board(Espn):
 def secrets(monkeypatch):
     monkeypatch.setenv("DISCORD_WEBHOOK_URL", URL)
     monkeypatch.setenv("DISCORD_RECORD_WEBHOOK_URL", URL)
+    monkeypatch.setattr(reflex, "DAILY_HOUR", 24)      # no daily record, whatever the hour the tests run at
 
 def test_each_new_pick_goes_once(conn, secrets):
     _pick(conn, "a")
@@ -91,6 +92,7 @@ def test_results_are_graded_and_posted_once(conn, secrets):
     for line in ("Profit    +$132.00 (+1.32u)", "Bankroll  $10,132.00", "ROI       +37.7%", "Win rate  50%",      # 132 / 350
                  "Flat $100 +$16.00", "Grade A   1–0     +2.32u", "Grade B   0–1     −1.00u", "Grade C   0–0–1   0.00u"):
         assert line in record["description"]
+    assert "```Next check for results: <t:" in record["description"]
     assert record["footer"]["text"].startswith("1 open, $200 at risk.")
     assert reflex.run(conn, Board(), http)["settled posted"] == 0 and len(http.posts) == 2
     assert discord_record.stats([dict(r) for r in conn.execute(discord_record.BETS_SQL)], 10_000)["settled"] == 0
@@ -131,3 +133,25 @@ def test_the_open_picks_can_be_sent_again(conn, secrets):
     assert reflex.run(conn, Board(), http) == {"sent": 1, "graded": 1, "settled posted": 1}
     assert reflex.run(conn, Board(), http, again=True) == {"sent": 1, "graded": 0, "settled posted": 0}
     assert len(http.posts) == 3 and reflex.run(conn, Board(), http)["sent"] == 0
+
+def test_the_record_goes_out_once_a_day(conn, secrets, monkeypatch):
+    monkeypatch.setattr(reflex, "DAILY_HOUR", 9)
+    early, late = (datetime(2026, 12, 30, hour, 55, tzinfo=timezone.utc) for hour in (12, 14))      # 7:55 and 9:55 AM Toronto
+    http = FakeHttp()
+    assert reflex.send_results(conn, URL, http, now=late) == 0 and not http.posts                   # no picks yet
+    _pick(conn, "won", hours=-5)
+    _pick(conn, "later")
+    assert reflex.grade(conn, Board()) == 1
+    assert reflex.send_results(conn, URL, http, now=early) == 1 and reflex.send_results(conn, URL, http, now=early) == 0
+    assert [p["content"].split(":")[0] for p in http.posts] == ["Reflex"]
+    with pytest.raises(RuntimeError):
+        reflex.send_results(conn, URL, FakeHttp(500), now=late)
+    conn.rollback()
+    assert reflex.send_results(conn, URL, http, now=late) == 0 and reflex.send_results(conn, URL, http, now=late) == 0
+    assert len(http.posts) == 2
+    assert http.posts[1]["content"] == "Reflex daily record: 1–0, +2.32u · 1 open, $200 at risk"
+    (record,) = http.posts[1]["embeds"]
+    assert record["title"] == "Daily Reflex record 1–0"
+    next_check = int(datetime(2026, 12, 30, 15, 50, tzinfo=timezone.utc).timestamp())               # 10:50 AM Toronto
+    assert f"Next check for results: <t:{next_check}:t>." in record["description"]
+    assert conn.execute("SELECT key FROM discord_record").fetchall() == [{"key": "reflex-daily:2026-12-30"}]

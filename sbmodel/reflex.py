@@ -9,21 +9,23 @@ here reads or writes the rules' bets, and discord_record.py doesn't count these.
 
 Every bet scan and wallet run (and `python -m sbmodel reflex`, at once) sends the picks not sent yet to the new bets'
 channel (DISCORD_WEBHOOK_URL), grades finished games by ESPN's final scores, and posts what has settled, with the record
-after it, to the record's channel (DISCORD_RECORD_WEBHOOK_URL). A row is marked in the same transaction as its message,
-so a send that fails is tried again by the next run, and two runs at once don't send a pick twice.
+after it, to the record's channel (DISCORD_RECORD_WEBHOOK_URL). From DAILY_HOUR on, Toronto time, the record also goes out
+once a day, whether or not anything settled. A row is marked in the same transaction as its message, so a send that fails is
+tried again by the next run, and two runs at once don't send a pick twice.
 """
 from __future__ import annotations
 
 import logging
 import re
 import time
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from . import discord, discord_record
 from .discord import GREEN, RED, _plain, post
-from .discord_record import GREY, _cash, _signed, score
+from .discord_record import DAILY_HOUR, GREY, _cash, _signed, score
 from .espn import Espn, our_team
 from .notify import _money, _num
+from .schedule import TORONTO, next_scan
 
 log = logging.getLogger(__name__)
 
@@ -52,6 +54,8 @@ GRADE_SQL = """
 UPDATE reflex_picks SET result = %s, score = %s, profit = %s, flat_profit = %s, graded_at = now()
 WHERE id = %s AND result IS NULL
 """
+# The day's record is claimed before it's posted, under a key of its own beside the rules' "daily:" ones.
+DAILY_SQL = "INSERT INTO discord_record (key) VALUES (%s) ON CONFLICT DO NOTHING RETURNING key"
 AGAIN_SQL = "UPDATE reflex_picks SET sent_at = NULL WHERE result IS NULL"
 SETTLED_SQL = """
 UPDATE reflex_picks SET result_sent_at = now() WHERE result IS NOT NULL AND result_sent_at IS NULL RETURNING id
@@ -178,43 +182,52 @@ def _tally(rows: list[dict]) -> str:
     n = {k: sum(r["result"] == k for r in rows) for k in ("won", "lost", "push")}
     return score({"won": n["won"], "lost": n["lost"], "void": n["push"]})
 
-def message(rows: list[dict], fresh: set[str]) -> dict:
-    """The picks that just settled and the record after them. Its first line is what a phone shows."""
+def message(rows: list[dict], fresh: set[str], daily: bool = False, check: datetime | None = None) -> dict:
+    """The picks that just settled, if any, and the record. Its first line is what a phone shows; check is when finished
+    games are looked at next."""
     done = [r for r in rows if r["result"]]
     new = [r for r in done if r["id"] in fresh]
     pnl, staked, made = sum(r["profit"] for r in done), sum(r["stake"] for r in done), sum(r["profit"] for r in new)
     won, lost = (sum(r["result"] == k for r in done) for k in ("won", "lost"))
     waiting = [r for r in rows if not r["result"]]
-    lines = [f"{RESULTS[r['result']]} **{_plain(pick_name(r))[:80]}** {_odds(r['odds'])} · **{_cash(r['profit'])}**\n"
-             f"Grade {r['grade']} · {_plain(r['score'])[:90]}" for r in new[:MAX_LISTED]]
-    if len(new) > MAX_LISTED:
-        lines.append(f"and {len(new) - MAX_LISTED} more")
     color = lambda v: GREEN if v > 0 else RED if v < 0 else GREY  # noqa: E731
     units = _signed(pnl / UNIT, 2, "u")
     table = [("Profit", f"{_cash(pnl)} ({units})"), ("Bankroll", f"${BANKROLL + pnl:,.2f}"),
-             ("ROI", _signed(100 * pnl / staked, 1, "%")),
+             ("ROI", _signed(100 * pnl / staked, 1, "%") if staked else "none yet"),
              ("Win rate", f"{100 * won / (won + lost):.0f}%" if won + lost else "none yet"),
              (f"Flat ${UNIT}", _cash(sum(r["flat_profit"] for r in done)))]
     by_grade = [(g, [r for r in done if r["grade"] == g]) for g in "ABC"]
     grades = [f"Grade {g:<4}{_tally(some):<8}{_signed(sum(r['profit'] for r in some) / UNIT, 2, 'u')}" for g, some in by_grade if some]
-    first = f"{RESULTS[new[0]['result']]} {_plain(pick_name(new[0]))} {_cash(made)}" if len(new) == 1 else f"{len(new)} settled, {_cash(made)}"
     left = f"{len(waiting)} open, {_money(sum(r['stake'] for r in waiting))} at risk" if waiting else "No open picks"
-    return {"content": f"Reflex: {first} · record {_tally(done)}, {units}",
-            "embeds": [{"title": f"{_cash(made)} from {len(new)} pick{'s' if len(new) > 1 else ''}", "color": color(made),
-                        "description": "\n".join(lines)},
-                       {"title": f"Reflex record {_tally(done)}", "url": DASHBOARD_URL, "color": color(pnl),
-                        "description": "```\n" + "\n".join([f"{n:<10}{v}" for n, v in table] + [""] + grades) + "\n```",
-                        "footer": {"text": f"{left}. Paper bets, kept apart from the Polymarket record."}}]}
+    text, embeds = f"Reflex daily record: {_tally(done)}, {units} · {left}", []
+    if new:
+        lines = [f"{RESULTS[r['result']]} **{_plain(pick_name(r))[:80]}** {_odds(r['odds'])} · **{_cash(r['profit'])}**\n"
+                 f"Grade {r['grade']} · {_plain(r['score'])[:90]}" for r in new[:MAX_LISTED]]
+        if len(new) > MAX_LISTED:
+            lines.append(f"and {len(new) - MAX_LISTED} more")
+        first = f"{RESULTS[new[0]['result']]} {_plain(pick_name(new[0]))} {_cash(made)}" if len(new) == 1 else f"{len(new)} settled, {_cash(made)}"
+        text = f"Reflex: {first} · record {_tally(done)}, {units}"
+        embeds.append({"title": f"{_cash(made)} from {len(new)} pick{'s' if len(new) > 1 else ''}", "color": color(made),
+                       "description": "\n".join(lines)})
+    when = f"Next check for results: <t:{int(check.timestamp())}:t>. A result posts only once a pick has settled." if check else ""
+    embeds.append({"title": f"{'Daily ' if daily else ''}Reflex record {_tally(done)}", "url": DASHBOARD_URL, "color": color(pnl),
+                   "description": "```\n" + "\n".join([f"{n:<10}{v}" for n, v in table] + ([""] + grades if grades else [])) + f"\n```{when}",
+                   "footer": {"text": f"{left}. Paper bets, kept apart from the Polymarket record."}})
+    return {"content": text, "embeds": embeds}
 
-def send_results(conn, url: str | None = None, http=None, sleep=time.sleep) -> int:
-    """Post each settled pick once, with the record. Returns how many."""
+def send_results(conn, url: str | None = None, http=None, sleep=time.sleep, now: datetime | None = None) -> int:
+    """Post each settled pick once, with the record, and once a day from DAILY_HOUR on, Toronto time, the record whether or
+    not anything settled. Returns how many settled picks went."""
     url = discord_record._url(url)
     if not url:
         return 0
+    local = (now or datetime.now(TORONTO)).astimezone(TORONTO)
     fresh = {r["id"] for r in conn.execute(SETTLED_SQL).fetchall()}
-    if fresh:
-        rows = [dict(r) for r in conn.execute("SELECT * FROM reflex_picks ORDER BY game_start, id").fetchall()]
-        post(url, message(rows, fresh), http, sleep, discord_record.SECRET)
+    rows = [dict(r) for r in conn.execute("SELECT * FROM reflex_picks ORDER BY game_start, id").fetchall()]
+    daily = bool(rows) and local.hour >= DAILY_HOUR and \
+        conn.execute(DAILY_SQL, (f"reflex-daily:{local:%Y-%m-%d}",)).fetchone() is not None
+    if fresh or daily:
+        post(url, message(rows, fresh, daily, next_scan(local)), http, sleep, discord_record.SECRET)
     conn.commit()
     return len(fresh)
 
