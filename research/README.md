@@ -44,7 +44,8 @@ A replay of the current rules on every pre-game sports fill since April, and 100
 
 The live rules replayed with a scan every hour from 7:50 AM to 9:50 PM, Sep 26 to Dec 24, against the 13 scans before
 them, and 73 changes found on the first 60 days and tested once on the last 30: `hourly/PLAN.md` (written first),
-`hourly/RESULTS.md`, and `hourly/run.sh` to run it all again (`requirements-hundred.txt`).
+`hourly/RESULTS.md`, and `hourly/run.sh` to run it all again (`requirements-hundred.txt`). `hourly/fewer.py` (Dec 30) picked
+the seven scans a day of the 18.
 
 ## Our own price for every market (`calls/`)
 

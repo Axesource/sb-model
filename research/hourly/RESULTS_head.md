@@ -73,6 +73,30 @@ The old 13 scans did better than the 15 of today: +1.55% CLV against +1.08% (dif
 
 This wasn't in the plan, so it is a lead, not a test. The schedule is Hasan's choice and nothing here changes it.
 
+### Fewer scans (Dec 30)
+
+"Cut bet scans and only keep the necessary and good times" (Hasan). `fewer.py` tried every set of the 18 times live then, with
+the live rule (2.5 standard errors) but no injury reports and no forecast. CLV dollars are the stakes times their CLV.
+
+| Tracked wallets, 90 days | Filled | Of all 18 | Profit | ROI | CLV | CLV dollars |
+| --- | --- | --- | --- | --- | --- | --- |
+| All 18 | 841 | 100% | +$8,917 | +7.4% ±5.6 | +1.90% ±0.55 | $1,837 |
+| **The 7 kept** | 709 | 84% | +$7,138 | +7.0% ±6.2 | +2.04% ±0.59 | $1,869 |
+| The 11 cut, on their own | 654 | 78% | +$6,151 | +6.4% ±6.2 | +1.48% ±0.59 | $1,240 |
+| The 7 and 7:50 PM | 729 | 87% | +$6,931 | +6.6% ±6.1 | +2.07% ±0.58 | $1,915 |
+| Without 12:50 PM | 686 | 82% | +$7,248 | +7.3% ±6.3 | +2.11% ±0.61 | $1,807 |
+| Five: 2:41, 6:41, 9:50 AM, 6:50, 10:41 PM | 640 | 76% | +$7,111 | +7.6% ±6.5 | +2.21% ±0.63 | $1,823 |
+
+- 2:41 AM and 6:41 AM are in nearly every good set of any size, then 9:50 AM and 10:41 PM. The night's scans are the first look
+  at what tails bought since the evening, on esports and tennis that start before breakfast.
+- The seven rank first of the 31,824 sets of seven on filled bets (tracked and every wallet, with and without the football and
+  baseball that is ending, and the last 30 days) and CLV dollars together. That is the same data they were chosen on. Chosen for
+  the filled bets on one half of the days, a set of seven keeps 81 to 85% of them on the other, against 71 to 77% for a typical
+  seven. CLV dollars don't carry over like that, so they count for less in
+  the ranking.
+- Fewer scans are fewer bets, not better ones: the CLV gain, +0.14 ±0.25, may be nothing, and the profit was $1,779 less.
+- All 16 bets since the paper restart had one of the seven between the bettor's first buy and the start.
+
 ## What the replay can't see
 
 - **The gap in the tape, now filled.** Polymarket moved new markets to a third exchange (Protocol V2) from Nov 2, which

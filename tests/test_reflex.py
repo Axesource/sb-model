@@ -152,6 +152,6 @@ def test_the_record_goes_out_once_a_day(conn, secrets, monkeypatch):
     assert http.posts[1]["content"] == "Reflex daily record: 1–0, +2.32u · 1 open, $200 at risk"
     (record,) = http.posts[1]["embeds"]
     assert record["title"] == "Daily Reflex record 1–0"
-    next_check = int(datetime(2026, 12, 30, 15, 50, tzinfo=timezone.utc).timestamp())               # 10:50 AM Toronto
+    next_check = int(datetime(2026, 12, 30, 17, 50, tzinfo=timezone.utc).timestamp())               # 12:50 PM Toronto
     assert f"Next check for results: <t:{next_check}:t>." in record["description"]
     assert conn.execute("SELECT key FROM discord_record").fetchall() == [{"key": "reflex-daily:2026-12-30"}]
