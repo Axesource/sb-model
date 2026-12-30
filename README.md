@@ -266,7 +266,9 @@ Reflex picks (`sbmodel/reflex.py`, Dec 29): paper bets at sportsbooks, found on 
 same Discord channels as the bets above but with their own $10,000 bankroll and record; nothing in the rules' record counts
 them. A Claude session writes each pick to `reflex_picks` with its price, book and grade (A stakes 2 units, B 1, C half),
 and the price and grade don't change afterwards. Every bet scan and wallet run sends the new ones, grades finished games by
-ESPN's final scores and posts what settled with the Reflex record; `python -m sbmodel reflex` does it at once.
+ESPN's final scores and posts what settled with the Reflex record; `python -m sbmodel reflex` does it at once. Each pick is
+a card colored by its grade, with bars for our side's share of the big bets, of the resting money and of the books that
+moved; `reflex --again` sends the open ones once more.
 
 Phone alerts (`sbmodel/notify.py`): off. On Dec 16 Hasan chose to keep the alerts in Claude, so no `NTFY_TOPIC`
 secret is set and nothing is sent. With one set, the run that logs a bet would push it to the phone at once

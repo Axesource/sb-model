@@ -38,25 +38,27 @@ def secrets(monkeypatch):
     monkeypatch.setenv("DISCORD_WEBHOOK_URL", URL)
     monkeypatch.setenv("DISCORD_RECORD_WEBHOOK_URL", URL)
 
-def _fields(e):
-    return {f["name"]: f["value"] for f in e["fields"]}
-
 def test_each_new_pick_goes_once(conn, secrets):
     _pick(conn, "a")
     http = FakeHttp()
     assert reflex.run(conn, http=http) == {"sent": 1, "graded": 0, "settled posted": 0}
     (body,) = http.posts
-    assert body["content"] == "Reflex pick: Blue Jackets to win at +116, $200, grade A"
-    f = _fields(body["embeds"][0])
-    assert f["Odds"] == "+116 at Caesars" and f["Stake"] == "$200 (2 units)" and f["To win"] == "$232.00"
-    assert f["Win chance by the odds"] == "45.6%" and f["Big bets on this side"] == "91% (8-2)"
+    assert body["content"].startswith("Reflex pick: Blue Jackets to win at +116, $200, grade A\n[Open the dashboard](<https://")
+    (e,) = body["embeds"]
+    assert e["title"] == "🏒 Blue Jackets to win  +116" and e["color"] == reflex.GOLD
+    assert "**Grade A** · **$200** to win **$232.00** · Caesars\n" in e["description"]
+    assert e["description"].endswith("```\nBig bets █████████░ 91% 8–2\nResting  ██████░░░░ 57%\n```")
+    assert e["footer"]["text"] == "Odds give it 45.6%, it needs 46.3%. Paper bet, price locked"
     _pick(conn, "b", "Over", "totals", 233.5, -107, 100, "B")
     _pick(conn, "c", "Canadiens", "spreads", -1.5, -120, 50, "C")
+    conn.execute("UPDATE reflex_picks SET books_toward = 14, books_total = 15, line_pts = 2.9, line_note = 'Holding' WHERE id = 'b'")
+    conn.commit()
     assert reflex.run(conn, http=http)["sent"] == 2 and reflex.run(conn, http=http)["sent"] == 0
-    assert http.posts[1]["content"] == "2 new Reflex picks" and len(http.posts) == 2
-    assert [e["title"] for e in http.posts[1]["embeds"]] == ["Reflex pick: Over 233.5", "Reflex pick: Canadiens −1.5"]
-    assert _fields(http.posts[1]["embeds"][0])["Stake"] == "$100 (1 unit)"
-    assert _fields(http.posts[1]["embeds"][1])["Stake"] == "$50 (0.5 units)"
+    assert http.posts[1]["content"].startswith("2 new Reflex picks, $150 at risk\n") and len(http.posts) == 2
+    over, spread = http.posts[1]["embeds"]
+    assert over["title"] == "🏒 Over 233.5  −107" and over["color"] == reflex.BLUE
+    assert over["description"].endswith("Books    █████████░ 14/15 +2.9\n```*Holding*")
+    assert spread["title"] == "🏒 Canadiens −1.5  −120" and "Books" not in spread["description"]
 
 def test_a_failed_send_is_tried_again_and_hides_the_address(conn, secrets, caplog):
     _pick(conn, "a")
@@ -80,14 +82,16 @@ def test_results_are_graded_and_posted_once(conn, secrets):
     http = FakeHttp()
     assert reflex.run(conn, Board(), http) == {"sent": 1, "graded": 3, "settled posted": 3}
     body = http.posts[-1]
-    assert body["content"] == "Reflex record: 1–1–1, +1.32u (+$132.00)"
-    assert body["embeds"][0]["title"] == "3 Reflex picks settled: +$132.00"
-    assert "**Won +$232.00**: Blue Jackets to win at +116, $200, grade A (NHL, Columbus Blue Jackets 3, Montreal " \
-           "Canadiens 2)" in body["embeds"][0]["description"]
-    f = _fields(body["embeds"][1])
-    assert f["Bankroll"] == "$10,132.00" and f["Win rate"] == "50.0%" and f["ROI"] == "+37.7%"      # 132 / 350
-    assert f["Same picks at a flat $100"] == "+$16.00" and f["Open picks"] == "1, $200"
-    assert f["By grade"] == "A: 1–0, +2.32u\nB: 0–1, −1.00u\nC: 0–0–1, 0.00u"
+    assert body["content"] == "Reflex: 3 settled, +$132.00 · record 1–1–1, +1.32u"
+    first, record = body["embeds"]
+    assert first["title"] == "+$132.00 from 3 picks" and first["color"] == reflex.GREEN
+    assert "✅ **Blue Jackets to win** +116 · **+$232.00**\nGrade A · Columbus Blue Jackets 3, Montreal Canadiens 2" \
+        in first["description"]
+    assert record["title"] == "Reflex record 1–1–1"
+    for line in ("Profit    +$132.00 (+1.32u)", "Bankroll  $10,132.00", "ROI       +37.7%", "Win rate  50%",      # 132 / 350
+                 "Flat $100 +$16.00", "Grade A   1–0     +2.32u", "Grade B   0–1     −1.00u", "Grade C   0–0–1   0.00u"):
+        assert line in record["description"]
+    assert record["footer"]["text"].startswith("1 open, $200 at risk.")
     assert reflex.run(conn, Board(), http)["settled posted"] == 0 and len(http.posts) == 2
     assert discord_record.stats([dict(r) for r in conn.execute(discord_record.BETS_SQL)], 10_000)["settled"] == 0
 
@@ -110,12 +114,20 @@ def test_settle(side, kind, line, points, result):
 
 def test_the_longest_message_stays_within_discords_limits(conn, secrets):
     for i in range(reflex.PER_MESSAGE):
-        _pick(conn, f"p{i}", "_" * 999, away="_" * 999, home="_" * 999)
-    conn.execute("UPDATE reflex_picks SET book = repeat('_', 999), big_bets = repeat('_', 999), resting = repeat('_', 999)")
+        _pick(conn, f"p{i}", "_" * 999, stake=12345, away="_" * 999, home="_" * 999)
+    conn.execute("UPDATE reflex_picks SET book = repeat('_', 999), big_bets = '100% (99-99)', resting = '100%', books_toward = 16, "
+                 "books_total = 16, line_pts = -10.4, line_note = repeat('_', 999)")
     conn.commit()
     http = FakeHttp()
     assert reflex.run(conn, http=http)["sent"] == reflex.PER_MESSAGE
     (body,) = http.posts
-    size = sum(len(e["title"]) + len(e["description"]) + len(e["footer"]["text"])
-               + sum(len(f["name"]) + len(f["value"]) for f in e["fields"]) for e in body["embeds"])
+    size = sum(len(e["title"]) + len(e["description"]) + len(e["footer"]["text"]) for e in body["embeds"])
     assert size <= 6000 and len(body["embeds"]) <= 10
+
+def test_the_open_picks_can_be_sent_again(conn, secrets):
+    _pick(conn, "open")
+    _pick(conn, "done", hours=-5)
+    http = FakeHttp()
+    assert reflex.run(conn, Board(), http) == {"sent": 1, "graded": 1, "settled posted": 1}
+    assert reflex.run(conn, Board(), http, again=True) == {"sent": 1, "graded": 0, "settled posted": 0}
+    assert len(http.posts) == 3 and reflex.run(conn, Board(), http)["sent"] == 0
