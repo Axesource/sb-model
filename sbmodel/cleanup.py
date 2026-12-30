@@ -11,9 +11,13 @@ of zero, so it is far from being a tail (1.96 above) or a fade (1.96 below), and
 whatever their record. Over a month, about one such wallet in 50 would cross into a role; it can come back through
 discovery after NEUTRAL_BLOCK_DAYS. This makes room for new wallets on the free plan's 500 MB.
 
-Weak neutral (Dec 26), only when asked for (`cleanup --weak`): as many bets and lagged CLV below zero, without being a fade,
-so the wallet never starts a bet either. Hasan had them removed once, to make room for the wallets waiting to be read, and
-not every day, so the nightly leaves them. `--weak` takes nothing else, and spares our proven winners and the holds.
+Weak neutral (Dec 26), only when asked for (`cleanup --weak`): lagged CLV below zero over WEAK_BETS or more bets, without
+being a fade, so the wallet never starts a bet either. Of 456 such wallets on Dec 21, one was a tail a week later. Hasan had
+them removed once, to make room for the wallets waiting to be read, and not every day, so the nightly leaves them. `--weak`
+takes no other wallets, and spares our proven winners and the holds.
+
+Old helper rows, only when asked for too (`cleanup --extras`): neutral wallets' daily scores from before today and the
+minute watcher's old trades, which no bet, score or page reads (clear_extras).
 
 A removed wallet's picks, scores and source row are deleted, then the markets nobody holds a pick in any more;
 all of it goes to the archive first (sbmodel/archive.py).
@@ -40,6 +44,8 @@ PROFIT_BOARDS = ["lb:all:pnl", "lb:month:pnl", "lb:week:pnl", "lb:month:volume"]
 LOW_ACTIVITY_BETS = 10  # bets with a closing price in 90 days; 50 are needed to be ranked
 QUIET_BLOCK_DAYS = 30   # how long discovery leaves out a wallet removed for too little activity
 SETTLED_BETS = 150      # a neutral wallet with this many bets with CLV, and lagged CLV within 1 SE of zero, is settled
+WEAK_BETS = 50          # `--weak`: 150 until Dec 28, which left most of the wallets that lose to the close
+EXTRA_DAYS = 7          # `--extras`: the watcher's trades older than this go, once their game has begun
 NEUTRAL_BLOCK_DAYS = 60  # how long discovery leaves out a settled neutral wallet
 PROVEN_LIFETIME_USD = 500_000  # as grading.PROVEN_LIFETIME_USD: our proven winners always stay
 NIGHTLY_MAX_SHARE = 0.05  # the nightly removes at most this share of the wallets in one go; more waits for a look
@@ -59,7 +65,7 @@ SELECT wallet, id, name, lb_pnl, n_settled, pnl, roi, lag_clv,
             WHEN manual THEN NULL  -- sent by hand for review (sbmodel/review.py): kept whatever its record
             WHEN role = 'excluded' THEN 'bot or hedger: ' || array_to_string(
                 ARRAY(SELECT f FROM unnest(flags) f WHERE f = ANY(%(exclude)s::text[]) ORDER BY f), ', ')
-            WHEN %(weak)s AND role = 'neutral' AND n_clv >= %(settled)s AND lag_clv < 0
+            WHEN %(weak)s AND role = 'neutral' AND n_clv >= %(weak_bets)s AND lag_clv < 0
                  AND coalesce(lb_pnl, 0) < %(proven)s AND NOT hold
                  THEN 'neutral: loses to the close over ' || n_clv || ' bets'
             WHEN role = 'neutral' AND n_clv >= %(settled)s AND lag_clv_se > 0 AND abs(lag_clv) < lag_clv_se
@@ -81,7 +87,7 @@ def remove_wallets(conn, compact: bool = True, max_share: float | None = None, t
     like that needs a look first (a manual cleanup run has no cap). tidy=False leaves the vacuum to the caller.
     weak=True removes the weak neutral wallets and no others."""
     params = {"boards": PROFIT_BOARDS, "exclude": sorted(EXCLUDE_FLAGS), "low": LOW_ACTIVITY_BETS,
-              "settled": SETTLED_BETS, "proven": PROVEN_LIFETIME_USD, "weak": weak}
+              "settled": SETTLED_BETS, "proven": PROVEN_LIFETIME_USD, "weak": weak, "weak_bets": WEAK_BETS}
     before = conn.execute("SELECT count(*) AS n FROM sources").fetchone()["n"]
     with conn.cursor() as cur:
         cur.execute(PLAN, params)
@@ -125,4 +131,31 @@ def remove_wallets(conn, compact: bool = True, max_share: float | None = None, t
     if tidy:
         out["database_mb"] = round(prune.compact(conn) if compact else prune.vacuum(conn), 1)
     log.info("cleanup: %s", out)
+    return out
+
+
+def clear_extras(conn) -> dict:
+    """Delete old rows that nothing reads any more, archived first, and no wallet, bet or price. A neutral wallet's scores
+    from before the latest day (every reader takes the latest one; Mondays stay, to compare the weeks), and the trades the
+    minute watcher saw over EXTRA_DAYS ago (sbmodel/fastwatch.sql: it adds up a wallet's buys of a side until the game
+    begins) unless their game is still to come. Returns the rows deleted per table."""
+    old = {"scores": """FROM scores x WHERE x.role = 'neutral' AND x.day < (SELECT max(day) FROM scores)
+                        AND extract(isodow FROM x.day) <> 1"""}
+    if conn.execute("SELECT to_regclass('public.fast_trades') AS t").fetchone()["t"]:
+        old["fast_trades"] = f"""FROM fast_trades x WHERE x.seen_at < now() - interval '{EXTRA_DAYS} days'
+                                 AND NOT EXISTS (SELECT 1 FROM markets m WHERE m.condition_id = x.condition_id
+                                                 AND m.game_start > now())"""
+    conn.commit()
+    try:  # one snapshot, so the rows that go are the rows archived
+        conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+        archived = archive.keep(conn, "extras", {t: f"SELECT x.* {rows}" for t, rows in old.items()})
+        out = {t: conn.execute(f"DELETE {rows}").rowcount for t, rows in old.items()}
+        if out != archived:
+            raise RuntimeError(f"extras: {archived} rows archived but {out} deleted")
+    except Exception:
+        conn.rollback()
+        raise
+    conn.commit()
+    prune.vacuum(conn, tuple(old))
+    log.info("extras: %s", out)
     return out

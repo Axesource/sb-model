@@ -56,3 +56,16 @@ def test_trim_reports_sizes_and_deletes_nothing(conn):
     assert out["db_mb_after"] <= out["db_mb_before"] and set(out["shrunk"]) == set(prune.SHRINK_TABLES)
     assert dict(conn.execute(CHECKSUM).fetchone()) == before
     assert conn.execute("SELECT count(*) AS n FROM sources").fetchone()["n"] == wallets
+
+
+def test_a_table_that_lost_most_of_its_rows_is_rewritten_near_the_limit(conn, monkeypatch):
+    conn.execute("INSERT INTO sources (wallet) SELECT 'w' || g FROM generate_series(1, 40000) g")
+    conn.commit()
+    size = conn.execute("SELECT pg_total_relation_size('sources') / 1048576.0 AS mb").fetchone()["mb"]
+    # Room for a copy of what's left once most rows are gone, and not for a copy of the whole table.
+    monkeypatch.setattr(prune, "LIMIT_MIB", prune.database_mb(conn) + float(size))
+    assert "sources" not in prune.compact_small(conn)
+    conn.execute("DELETE FROM sources WHERE id % 10 <> 0")
+    conn.commit()
+    assert prune.compact_small(conn)["sources"] > 0.5 * float(size)
+    assert conn.execute("SELECT count(*) AS n FROM sources").fetchone()["n"] == 4000

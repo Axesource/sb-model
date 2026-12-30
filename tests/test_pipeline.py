@@ -970,13 +970,14 @@ def _adds_wallets(conn):
 
 
 def test_a_weak_cleanup_takes_only_the_neutral_wallets_that_lose_to_the_close(conn):
-    """Hasan, Dec 26: "Remove 67 weak wallets once". The nightly leaves them alone."""
+    """Hasan, Dec 26: "Remove 67 weak wallets once" (150+ bets then, 50+ since Dec 28). The nightly leaves them alone."""
     from sbmodel import cleanup
     wallet = _adds_wallets(conn)
     wallet("0xweak", "neutral", 200, -0.8, 0.5, 100_000, "lb:all:pnl")
     wallet("0xflat", "neutral", 200, -0.2, 0.5)                 # near zero, but below it
     wallet("0xabove", "neutral", 200, 0.8, 0.5)
-    wallet("0xyoung", "neutral", 120, -0.8, 0.5)
+    wallet("0xyoung", "neutral", 60, -0.8, 0.5)
+    wallet("0xfew", "neutral", 49, -0.8, 0.5)
     wallet("0xproven", "neutral", 200, -0.8, 0.5, 2_000_000)
     wallet("0xhold", "neutral", 200, -0.8, 0.5, via="hold")
     wallet("0xsent", "neutral", 200, -0.8, 0.5, via="manual")
@@ -984,13 +985,52 @@ def test_a_weak_cleanup_takes_only_the_neutral_wallets_that_lose_to_the_close(co
     wallet("0xthin", "thin", 3, 0.0, 0.5)                       # the ordinary cleanup would take it
     conn.commit()
     out = cleanup.remove_wallets(conn, compact=False, weak=True)
-    assert out["by_reason"] == {"neutral": 2} and out["removed"] == 2
+    assert out["by_reason"] == {"neutral": 3} and out["removed"] == 3
     gone = {r["wallet"]: r["reason"] for r in conn.execute("SELECT * FROM removed_wallets")}
     assert gone == {"0xweak": "neutral: loses to the close over 200 bets",
+                    "0xyoung": "neutral: loses to the close over 60 bets",
                     "0xflat": "neutral: loses to the close over 200 bets"}
     wallet("0xweak2", "neutral", 200, -0.8, 0.5)
     conn.commit()
     assert cleanup.remove_wallets(conn, compact=False)["by_reason"] == {"low activity": 1}
+
+
+def test_clearing_extras_takes_only_old_rows_nothing_reads(conn, monkeypatch):
+    """Neutral wallets' older daily scores (Mondays stay) and the watcher's old trades, archived first; no wallet goes."""
+    from pathlib import Path
+    from sbmodel import archive, cleanup
+    conn.execute(Path(cleanup.__file__).with_name("fastwatch.sql").read_text())
+    for w in ("0xneutral", "0xtail"):
+        conn.execute("INSERT INTO sources (wallet, discovered_via, last_synced_ts) VALUES (%s, ARRAY['lb:all:pnl'], 5)", (w,))
+        for day in ("2026-12-13", "2026-12-14", "2026-12-15", "2026-12-16"):  # a Sunday to a Wednesday
+            conn.execute("""INSERT INTO scores (wallet, day, n_picks, n_settled, n_clv, wins, losses, pushes, staked, pnl, flags,
+                                                eligible, role)
+                            VALUES (%s, %s, 1, 1, 60, 0, 0, 0, 0, 0, '{}', false, %s)""", (w, day, w[2:]))
+    conn.execute("""INSERT INTO markets (condition_id, question, market_type, game_start)
+                    VALUES ('0xover', 'q', 'moneyline', now() - interval '8 days'), ('0xahead', 'q', 'moneyline', now() + interval '1 day')""")
+    for token, market, days in (("old", "0xover", 9), ("unknown", "0xgone", 9), ("ahead", "0xahead", 9), ("recent", "0xover", 6)):
+        conn.execute("""INSERT INTO fast_trades (wallet, token_id, ts, condition_id, seen_at)
+                        VALUES ('0xtail', %s, 1, %s, now() - make_interval(days => %s))""", (token, market, days))
+    conn.commit()
+
+    def rows():
+        return ({(r["wallet"], r["day"].day) for r in conn.execute("SELECT wallet, day FROM scores")},
+                {r["token_id"] for r in conn.execute("SELECT token_id FROM fast_trades")})
+    before = rows()
+
+    def fails(paths):
+        raise RuntimeError("no upload")
+    real = archive.upload
+    monkeypatch.setattr(archive, "upload", fails)
+    with pytest.raises(RuntimeError):
+        cleanup.clear_extras(conn)
+    assert rows() == before  # nothing goes unless it was archived
+    monkeypatch.setattr(archive, "upload", real)
+
+    assert cleanup.clear_extras(conn) == {"scores": 2, "fast_trades": 2}
+    assert rows() == ({("0xneutral", 14), ("0xneutral", 16)} | {("0xtail", d) for d in (13, 14, 15, 16)}, {"ahead", "recent"})
+    assert conn.execute("SELECT count(*) AS n FROM sources").fetchone()["n"] == 2
+    assert cleanup.clear_extras(conn) == {"scores": 0, "fast_trades": 0}
 
 
 def test_cleanup_removes_settled_neutral_wallets(conn):

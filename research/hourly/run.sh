@@ -17,4 +17,5 @@ for s in hourly onhour old13; do
     python "$here/p05.py" d_$s.parquet c_$s.parquet
 done
 for r in r3 r2 r5 r4 sched diag; do python "$here/$r.py" > $r.txt; done
+python "$here/p04.py" now18 d_now18.parquet && python "$here/fewer.py" > fewer.txt     # the seven scans of Dec 30
 python "$here/write_results.py" tables.md     # RESULTS.md is RESULTS_head.md and these

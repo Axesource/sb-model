@@ -53,6 +53,9 @@
               (sbmodel/discord.py); every run that logs a bet sends it the same way. With
               --last, the latest bet and its status; with --record, the track record, to its own channel
               (DISCORD_RECORD_WEBHOOK_URL; sbmodel/discord_record.py)
+  reflex      send the Reflex picks not sent yet to Discord, grade the finished ones and post their results, with a
+              record of their own (sbmodel/reflex.py); every bet scan and wallet run does it too. With --again, the open
+              picks are sent once more
   fills       check the open resting buys against the prices since they went in: filled so far, or still resting
               (every wallet run and bet scan does it too; check_open_fills in sbmodel/grading.py)
 """
@@ -82,14 +85,17 @@ def main(argv=None):
                                         "validate", "dbstats", "inspect", "apispec", "sheetrows", "prune", "dash",
                                         "cleanup", "export", "probe", "grade", "pregame", "auto", "review", "trim",
                                         "closecheck", "alerts", "simbids", "notifytest", "fills", "rulecheck",
-                                        "rulerecord", "newscheck", "discordtest", "forecast", "forecastrecord"])
+                                        "rulerecord", "newscheck", "discordtest", "forecast", "forecastrecord", "reflex"])
     ap.add_argument("--limit", type=int, default=None, help="max wallets / tokens this run")
     ap.add_argument("--skip-discover", action="store_true")
     ap.add_argument("--no-compact", action="store_true",
                     help="prune and cleanup: free deleted rows' space for reuse instead of rewriting the tables")
     ap.add_argument("--weak", action="store_true",
-                    help="cleanup: take out the neutral wallets that lose to the close over 150+ bets, and nothing else "
-                         "(the nightly never does)")
+                    help="cleanup: take out the neutral wallets that lose to the close over 50+ bets, and no other "
+                         "wallets (the nightly never does)")
+    ap.add_argument("--extras", action="store_true",
+                    help="cleanup: clear old daily scores and watcher trades nothing reads; no wallets, unless with "
+                         "--weak (the nightly never does)")
     ap.add_argument("--if-stale", action="store_true",
                     help="wallets only if a wallet run is due: the last one started long enough ago and no bet scan is "
                          "near (sbmodel/schedule.py)")
@@ -101,6 +107,7 @@ def main(argv=None):
                          "candidate: kept while it doesn't bet, so it's read again when it does)")
     ap.add_argument("--last", action="store_true", help="discordtest: send the latest bet again, with its status")
     ap.add_argument("--record", action="store_true", help="discordtest: send the track record to its own channel")
+    ap.add_argument("--again", action="store_true", help="reflex: send the open picks again, in the look they have now")
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -169,8 +176,11 @@ def main(argv=None):
         from .export import print_csv
         log.info("exported %d wallets", print_csv(conn))
     if "cleanup" in cmds:
-        from .cleanup import remove_wallets
-        log.info("removed: %s", remove_wallets(conn, compact=not args.no_compact, weak=args.weak))
+        from .cleanup import clear_extras, remove_wallets
+        if args.extras:
+            log.info("old helper rows cleared: %s", clear_extras(conn))
+        if args.weak or not args.extras:
+            log.info("removed: %s", remove_wallets(conn, compact=not args.no_compact, weak=args.weak))
     if "discover" in cmds or (cmds & WALLET_RUNS and not args.skip_discover):
         log.info("wallet lists: %s", discover.from_lists(conn))
         log.info("leaderboards: %d rows", discover.from_leaderboards(conn, client))
@@ -265,6 +275,9 @@ def main(argv=None):
         except Exception:
             conn.rollback()
             log.exception("forecast's bets not graded this run")
+    if cmds & {"pregame", "reflex", *WALLET_RUNS}:
+        from .reflex import run as run_reflex
+        log.info("Reflex picks: %s", run_reflex(conn, again=args.again and "reflex" in cmds))  # apart from the rules' bets and their record
     if cmds & {"pregame", "fills", *WALLET_RUNS}:
         from .grading import check_open_fills
         try:
