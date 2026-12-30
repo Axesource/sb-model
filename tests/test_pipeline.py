@@ -882,6 +882,19 @@ def test_sync_holds_back_first_reads_when_the_database_is_full(conn, monkeypatch
     assert stats["held_back"] == 2 and stats["wallets"] == 1
 
 
+def test_a_quiet_wallet_already_read_is_not_held_back(conn, monkeypatch):
+    """Read once with no trades, its last_synced_ts is still 0; it must be read again when the database is full."""
+    monkeypatch.setattr(config, "DB_STOP_NEW_MB", 0)
+    conn.execute("""INSERT INTO sources (wallet, heavy, last_sync_at) VALUES
+                    ('0xquiet', false, now() - interval '3 days'), ('0xheavy', true, now() - interval '3 days'),
+                    ('0xnew', false, NULL)""")
+    conn.commit()
+    stats = sync.sync_all(conn, FakeClient())
+    assert stats["held_back"] == 2 and stats["wallets"] == 1
+    assert [r["wallet"] for r in conn.execute(
+        "SELECT wallet FROM sources WHERE last_sync_at > now() - interval '1 minute'")] == ["0xquiet"]
+
+
 def test_leaderboard_profit_is_kept(conn, monkeypatch):
     from sbmodel import discover
 
