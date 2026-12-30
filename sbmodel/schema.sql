@@ -398,7 +398,7 @@ ALTER TABLE discord_alerts ENABLE ROW LEVEL SECURITY;   -- no policies: only the
 
 -- The track record's channel (sbmodel/discord_record.py): the settled bets and the daily summaries posted.
 CREATE TABLE IF NOT EXISTS discord_record (
-    key             text PRIMARY KEY,                     -- a settled bet's token_id, or daily:<Toronto date>
+    key             text PRIMARY KEY,                     -- a settled bet's token_id, daily:<Toronto date>, or reflex-daily:<Toronto date> (sbmodel/reflex.py)
     sent_at         timestamptz NOT NULL DEFAULT now()
 );
 ALTER TABLE discord_record ENABLE ROW LEVEL SECURITY;   -- no policies: only the owner reads it
