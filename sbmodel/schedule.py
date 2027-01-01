@@ -18,6 +18,7 @@ TORONTO = ZoneInfo("America/Toronto")
 SCANS = [(2, 41), (6, 41), (9, 50), (12, 50), (14, 50), (18, 50), (22, 41)]     # hour and minute of each bet scan
 WALLETS_EVERY = timedelta(minutes=160)          # between two starts: under 3 hours, so a late start doesn't cost an hour
 KEEP_CLEAR = timedelta(minutes=40)              # a wallet run takes about 20 minutes: none starts this close to a scan
+JOINS_LINE = timedelta(minutes=3)               # nor just after its time, before the scan itself has joined GitHub's line
 STOP_SYNC, STOP_PRICES = timedelta(minutes=20), timedelta(minutes=10)   # a long one stops reading this long before it
 NIGHTLY_HOUR = 5                                # the first from 5 AM on is the nightly: every US game has settled
 
@@ -34,7 +35,7 @@ def wallets_due(last: datetime | None, last_nightly: datetime | None, now: datet
     run and the day's housekeeping) for the first one from 5 AM on, "wallets" for the others, None if none is due."""
     if last is not None and now - last < WALLETS_EVERY:
         return None
-    if next_scan(now) - now < KEEP_CLEAR:
+    if next_scan(now - JOINS_LINE) - now < KEEP_CLEAR:
         return None
     local = now.astimezone(TORONTO)
     since = local.replace(hour=NIGHTLY_HOUR, minute=0, second=0, microsecond=0)

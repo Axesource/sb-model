@@ -233,7 +233,7 @@ token is added), and a Claude scheduled task starts the timed runs instead.
   place no bets. The first from 5 AM on is the day's `nightly`, which also applies the schema, takes out wallets that add
   nothing and games past the retention, and gives the tables' space back. The scheduled tasks ask for one after each scan, and
   GitHub's timer asks at no set time (six lines, about 25 starts a day, no Claude usage), between the night's scans too. Both
-  use `--if-stale`: it runs one only if the last started 160 minutes ago or more and no scan is due within 40 minutes, and a long one stops
+  use `--if-stale`: it runs one only if the last started 160 minutes ago or more and no scan is due within 40 minutes or was due in the last 3, and a long one stops
   reading before the next scan.
 
 Why these seven: `research/hourly/fewer.py` tried every set of the 18 times over 90 days (`research/hourly/RESULTS.md`). They

@@ -30,6 +30,9 @@ def test_the_seven_scans_and_the_next_one():
     (at(26, 6, 47), at(26, 3, 0), at(25, 8, 56), "nightly"),
     (at(26, 6, 15), at(26, 3, 0), at(25, 8, 56), None),          # the 6:41 scan comes first
     (at(26, 9, 20), at(26, 3, 0), at(25, 8, 56), None),          # and here the 9:50 one
+    (at(26, 22, 41), at(26, 19, 46), at(26, 6, 47), None),       # the 10:41 scan is only now joining the line (Dec 31)
+    (at(26, 22, 43), at(26, 19, 46), at(26, 6, 47), None),
+    (at(26, 22, 45), at(26, 19, 46), at(26, 6, 47), "wallets"),  # the ask that comes with the scan waits for it to end
     (at(26, 1, 50), at(25, 21, 56), at(25, 6, 47), "wallets"),   # between the night's scans
     (at(26, 2, 10), at(25, 21, 56), at(25, 6, 47), None),
     (at(26, 4, 30), at(26, 1, 0), at(25, 5, 30), "wallets"),     # before 5 AM it is still yesterday's day
