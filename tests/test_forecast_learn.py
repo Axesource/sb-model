@@ -190,6 +190,14 @@ def test_a_refit_adds_the_games_since_the_last_one(store, tmp_path, monkeypatch)
     assert forecast_store.refresh(folder, force=True) is release and len(release.files) == n      # the store has it all
 
 
+def test_a_forced_refit_with_no_new_games(store, tmp_path, monkeypatch):
+    release = FakeRelease({p.name: p for p in store.iterdir()})
+    n = len(release.files)
+    monkeypatch.setattr(forecast_store, "Release", lambda tag: release)
+    monkeypatch.setattr(forecast_store, "PolymarketClient", World)      # it has no markets
+    assert forecast_store.refresh(tmp_path / "here", force=True) is release and len(release.files) == n
+
+
 def test_an_empty_release_asks_for_the_seed(monkeypatch, tmp_path):
     monkeypatch.setattr(forecast_store, "Release", lambda tag: FakeRelease({}))
     with pytest.raises(RuntimeError, match="seed"):
