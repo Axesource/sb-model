@@ -10,8 +10,8 @@ the last part's end and up to its own (epoch seconds, in its files' names), in t
   markets-<end>.parquet       mid, cond, ev, sport, mt, line, o0, o1, leg, gs, pay0, as forecast_inputs.describe wants them
 
 The markets go up last: a part without them isn't read, as the run that was writing it died, and the next run covers the same
-games. The first part was made from the chain (research/calls/seed.py) and each refit adds one from the public trades feed.
-A refit also adds its model-<made>.npz, and the live scan takes the newest.
+games. The first part was made from the chain (research/calls/seed.py) and each refit adds one from the public trades feed, if a
+new game has started since the last one's end. A refit also adds its model-<made>.npz, and the live scan takes the newest.
 """
 from __future__ import annotations
 
@@ -71,7 +71,7 @@ def write(con, table: str, path: Path, order: str) -> Path:
 
 def add_part(store: Path, client: PolymarketClient, after: int, end: int) -> list[Path]:
     """The games that started after `after` and up to `end`, read from the public feeds into a part of their own. Returns its
-    files in the order they are to go up."""
+    files in the order they are to go up: none if no new game started, and the next refit then covers the same hours again."""
     import duckdb
     t0, con = time.time(), duckdb.connect()
     con.execute(f"CREATE TABLE markets ({MARKET_COLS}); CREATE TABLE trades ({TRADE_COLS}); CREATE TABLE wallets ({WALLET_COLS})")
@@ -80,6 +80,9 @@ def add_part(store: Path, client: PolymarketClient, after: int, end: int) -> lis
     first_market, = con.execute(f"SELECT max(mid) + 1 FROM read_parquet('{store}/markets-*.parquet')").fetchone()
     next_wallet = max(numbers.values()) + 1
     ms = [m for m in forecast_feed.markets(client, after, end, closed=(True, False)) if m["cond"] not in seen]   # a game moved later
+    if not ms:
+        log.info("store: no new games up to %s", datetime.fromtimestamp(end, timezone.utc))
+        return []
     con.executemany("INSERT INTO markets VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [
         (first_market + i, *(m[k] for k in ("cond", "ev", "sport", "mt", "line", "o0", "o1", "leg", "gs", "pay0"))) for i, m in enumerate(ms)])
     n = 0
