@@ -157,9 +157,10 @@ def _tails(side: dict, recs: Records) -> list[tuple[dict, dict | None, bool]]:
     return out
 
 
-def replay(sides: list[dict], tails: list[list], prm: dict) -> list[dict]:
+def replay(sides: list[dict], tails: list[list], prm: dict, adjust=None) -> list[dict]:
     """Every side decided in the order it was logged, the sides logged together sharing their games' cap as one run
-    does, and earlier BETs on a game counting against it."""
+    does, and earlier BETs on a game counting against it. `adjust(side, result)`, if given, changes each tail's checked
+    bet before the side is decided (research/oddsportal.py)."""
     placed = defaultdict(float)
     out, batch = [], []
 
@@ -176,6 +177,8 @@ def replay(sides: list[dict], tails: list[list], prm: dict) -> list[dict]:
             flush()
         if ts:
             results = [R.check_bettor(b, st, s["price"], 0.0, both, prm, 0.0) for b, st, both in ts]
+            if adjust:
+                results = [adjust(s, r) for r in results]
             d = R.decide_side(results, prm)
         else:
             d = {"verdict": "SKIP", "check": "no_tail", "decided_by": "no tail backs it", "pick": None, "stake": 0,
