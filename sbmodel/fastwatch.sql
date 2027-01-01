@@ -23,6 +23,8 @@ CREATE TABLE IF NOT EXISTS fast_trades (
 );
 
 -- One paper bet per market: the first side a tail buys before the game, at the ask when the watcher saw it.
+-- The order-book recorder (sbmodel/books.sql, view book_watch) reads token_id, condition_id and game_start: re-run
+-- books.sql if any of them changes.
 CREATE TABLE IF NOT EXISTS fast_signals (
     id           bigserial PRIMARY KEY,
     condition_id text NOT NULL UNIQUE,
