@@ -16,6 +16,9 @@ being a fade, so the wallet never starts a bet either. Of 456 such wallets on De
 them removed once, to make room for the wallets waiting to be read, and not every day, so the nightly leaves them. `--weak`
 takes no other wallets, and spares our proven winners and the holds.
 
+A list Hasan has looked at and confirmed (Jan 2): `cleanup --wallet 0x... --wallet 0x...` removes those wallets and no
+others, whatever their record, except any that is a tail, hold or fade by now (named_wallets).
+
 Old helper rows, only when asked for too (`cleanup --extras`): neutral wallets' daily scores from before today and the
 minute watcher's old trades, which no bet, score or page reads (clear_extras).
 
@@ -79,18 +82,35 @@ SELECT wallet, id, name, lb_pnl, n_settled, pnl, roi, lag_clv,
 FROM w
 """
 
+ROLES_THAT_COUNT = ["tail", "light_tail", "fade"]  # a named wallet with one of these by now stays
+
+
+def named_wallets(cur, wallets: list[str]) -> None:
+    """Cut the plan (temp table cleanup) down to the named wallets, each with a reason, without those that count now."""
+    cur.execute("""DELETE FROM cleanup c WHERE NOT c.wallet = ANY(%s) OR EXISTS (
+                       SELECT 1 FROM scores s WHERE s.wallet = c.wallet AND s.role = ANY(%s)
+                       AND s.day = (SELECT max(day) FROM scores))""", (wallets, ROLES_THAT_COUNT))
+    cur.execute("""UPDATE cleanup c SET reason = coalesce(
+                       (SELECT 'neutral: ' || CASE WHEN s.lag_clv < 0 THEN 'loses to the close' ELSE 'no clear edge' END
+                               || ' over ' || s.n_clv || ' bets'
+                        FROM scores s WHERE s.wallet = c.wallet AND s.role = 'neutral'
+                        AND s.day = (SELECT max(day) FROM scores)), 'low activity: removed by hand')
+                   WHERE reason IS NULL""")
+
 
 def remove_wallets(conn, compact: bool = True, max_share: float | None = None, tidy: bool = True,
-                   weak: bool = False) -> dict:
+                   weak: bool = False, only: list[str] | None = None) -> dict:
     """Returns how many wallets were removed for each reason, how many are left, and the database size. With
     max_share (the nightly), nothing is removed if the plan takes more than that share of the wallets: a jump
     like that needs a look first (a manual cleanup run has no cap). tidy=False leaves the vacuum to the caller.
-    weak=True removes the weak neutral wallets and no others."""
+    weak=True removes the weak neutral wallets and no others; only=[...] the named wallets and no others."""
     params = {"boards": PROFIT_BOARDS, "exclude": sorted(EXCLUDE_FLAGS), "low": LOW_ACTIVITY_BETS,
               "settled": SETTLED_BETS, "proven": PROVEN_LIFETIME_USD, "weak": weak, "weak_bets": WEAK_BETS}
     before = conn.execute("SELECT count(*) AS n FROM sources").fetchone()["n"]
     with conn.cursor() as cur:
         cur.execute(PLAN, params)
+        if only:
+            named_wallets(cur, [w.lower() for w in only])
         cur.execute("DELETE FROM cleanup WHERE reason IS NULL"
                     + (" OR reason NOT LIKE 'neutral: loses to the close%'" if weak else ""))
         cur.execute("""SELECT split_part(reason, ':', 1) AS why, count(*) AS n FROM cleanup GROUP BY 1""")
