@@ -138,11 +138,15 @@ class Tape:
         k = k[(self.ts[k] > since) & (self.ts[k] <= until) & ~self.taker[k]]      # each resting order that traded
         return self.ts[k], self.p0[k] if side == 0 else 1 - self.p0[k], np.where(self.d[k] == (1 if side == 0 else -1), self.size[k], 0.0)
 
-    def close(self, i: int, side: int) -> float | None:
-        """The last midpoint before the start."""
-        bid, ask, *_ = self.trades.quotes(np.array([i]), np.array([self.markets[i]["gs"] - 1]))
+    def mid(self, i: int, side: int, at: int, oldest: float = math.inf) -> float | None:
+        """The midpoint at a moment. oldest: None as well if the market last traded more seconds before it than this."""
+        bid, ask, since_bid, since_ask, _ = self.trades.quotes(np.array([i]), np.array([at]))
         mid = float(bid[0] + ask[0]) / 2
-        return None if math.isnan(mid) else mid if side == 0 else 1 - mid
+        return None if math.isnan(mid) or min(since_bid[0], since_ask[0]) > oldest else mid if side == 0 else 1 - mid
+
+    def close(self, i: int, side: int, oldest: float = math.inf) -> float | None:
+        """The last midpoint before the start."""
+        return self.mid(i, side, self.markets[i]["gs"] - 1, oldest)
 
 
 def fills(ts, price, shares, ours: float, ahead: float, stake: float) -> dict[str, int | None]:

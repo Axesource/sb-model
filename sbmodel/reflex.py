@@ -13,9 +13,14 @@ after it, to the record's channel (DISCORD_RECORD_WEBHOOK_URL). From DAILY_HOUR 
 once a day, whether or not anything settled. A row is marked in the same transaction as its message, so a send that fails is
 tried again by the next run, and two runs at once don't send a pick twice.
 
+Since Jan 2 a pick is only sent if our own price forecast backs it; the others are skipped (reflex_prices.py, which also keeps
+every pick's closing price).
+
 A pick that stops passing the scan before its game is taken back (Dec 30: "if it doesnt pass the scan anymore ... send out
 another alert saying removed"). The session sets removed_at and removed_note, the next run says so once in the new bets'
-channel, and from then on the pick isn't graded or counted. If the game starts before that message could go, the pick stands.
+channel, and from then on the pick isn't counted. If the game starts before that message could go, the pick stands. Whoever bet a
+removed pick when it was posted still holds it, so the removed picks are graded too, and so are the skipped ones: the record has a
+line of their own for each, outside its totals.
 """
 from __future__ import annotations
 
@@ -24,7 +29,8 @@ import re
 import time
 from datetime import datetime, timedelta
 
-from . import discord, discord_record
+from . import discord, discord_record, reflex_prices
+from .client import PolymarketClient
 from .discord import GREEN, RED, _plain, post
 from .discord_record import DAILY_HOUR, GREY, _cash, _signed, score
 from .espn import Espn, our_team
@@ -45,12 +51,13 @@ MAX_LISTED = 10      # settled picks named in one post
 # Taken back, and either the channel was told or it never heard of the pick.
 TAKEN_BACK = "(removed_at IS NOT NULL AND (removed_sent_at IS NOT NULL OR sent_at IS NULL))"
 
-# The picks not sent yet, marked as sent until the message fails (then rolled back). One whose game has just started still
-# goes out, so a failed send isn't lost.
-NEW_SQL = """
+# The checked picks not sent yet, marked as sent until the message fails (then rolled back). One whose game has just started
+# still goes out, so a failed send isn't lost.
+NEW_SQL = f"""
 UPDATE reflex_picks SET sent_at = now() WHERE id IN (
     SELECT id FROM reflex_picks
-    WHERE sent_at IS NULL AND removed_at IS NULL AND result IS NULL AND game_start > now() - interval '3 hours'
+    WHERE sent_at IS NULL AND removed_at IS NULL AND result IS NULL AND NOT {reflex_prices.UNCHECKED}
+      AND game_start > now() - interval '3 hours'
     ORDER BY game_start, id LIMIT %s FOR UPDATE)
 RETURNING *
 """
@@ -63,19 +70,24 @@ UPDATE reflex_picks SET removed_sent_at = now() WHERE id IN (
 RETURNING *
 """
 OPEN_SQL = f"""
-SELECT * FROM reflex_picks WHERE result IS NULL AND NOT {TAKEN_BACK} AND game_start < now() - interval '2 hours'
+SELECT * FROM reflex_picks WHERE result IS NULL AND game_start < now() - interval '2 hours'
+  AND (NOT {TAKEN_BACK} OR game_start > now() - interval '14 days')
 ORDER BY game_start, id
 """
-COUNTED_SQL = f"SELECT * FROM reflex_picks WHERE NOT {TAKEN_BACK} ORDER BY game_start, id"
+ALL_SQL = f"SELECT *, {TAKEN_BACK} AS taken_back, {reflex_prices.UNCHECKED} AS unchecked FROM reflex_picks ORDER BY game_start, id"
 GRADE_SQL = """
 UPDATE reflex_picks SET result = %s, score = %s, profit = %s, flat_profit = %s, graded_at = now()
 WHERE id = %s AND result IS NULL
 """
 # The day's record is claimed before it's posted, under a key of its own beside the rules' "daily:" ones.
 DAILY_SQL = "INSERT INTO discord_record (key) VALUES (%s) ON CONFLICT DO NOTHING RETURNING key"
-AGAIN_SQL = "UPDATE reflex_picks SET sent_at = NULL WHERE result IS NULL AND removed_at IS NULL"
-SETTLED_SQL = """
-UPDATE reflex_picks SET result_sent_at = now() WHERE result IS NOT NULL AND result_sent_at IS NULL RETURNING id
+# What has been sent was good to send, so it isn't checked again.
+AGAIN_SQL = """
+UPDATE reflex_picks SET checked_at = coalesce(checked_at, sent_at), sent_at = NULL
+WHERE result IS NULL AND removed_at IS NULL AND sent_at IS NOT NULL
+"""
+SETTLED_SQL = f"""
+UPDATE reflex_picks SET result_sent_at = now() WHERE result IS NOT NULL AND result_sent_at IS NULL AND NOT {TAKEN_BACK} RETURNING id
 """
 
 def _odds(v: int) -> str:
@@ -87,6 +99,10 @@ def _units(stake: float) -> str:
 
 def winnings(stake: float, odds: int) -> float:
     return round(stake * (odds / 100 if odds > 0 else 100 / -odds), 2)
+
+def needs(odds: int) -> float:
+    """The chance at which a bet at these odds breaks even."""
+    return 100 / (odds + 100) if odds > 0 else -odds / (100 - odds)
 
 def pick_name(r: dict) -> str:
     if r["market_type"] == "totals":
@@ -100,7 +116,8 @@ def _bar(pct: float) -> str:
     return "█" * full + "░" * (10 - full)
 
 def _meters(r: dict) -> str:
-    """Our side's share of the big bets, of the resting money and of the books that moved, as bars in a code block."""
+    """Our side's share of the big bets, of the resting money and of the books that moved, as bars in a code block, and how far
+    our forecast has its price moving."""
     rows = []
     big = re.match(r"\s*(\d+)%(?:\s*\((\d+)-(\d+)\))?", r["big_bets"] or "")
     rest = re.match(r"\s*(\d+)%", r["resting"] or "")
@@ -111,13 +128,15 @@ def _meters(r: dict) -> str:
     if r.get("books_total"):
         moved = "" if r["line_pts"] is None else f" {_signed(r['line_pts'], 1, '')}"
         rows.append(("Books", 100 * r["books_toward"] / r["books_total"], f"{r['books_toward']}/{r['books_total']}{moved}"))
-    return "```\n" + "\n".join(f"{name:<8} {_bar(p)} {text}" for name, p, text in rows) + "\n```" if rows else ""
+    lines = [f"{name:<8} {_bar(p)} {text}" for name, p, text in rows]
+    if r.get("forecast_cents") is not None:
+        lines.append(f"Forecast {_signed(r['forecast_cents'], 1, 'c')} by the start")
+    return "```\n" + "\n".join(lines) + "\n```" if lines else ""
 
 def embed(r: dict) -> dict:
     """One pick as a card: its color is its grade. <t:...> shows a time in the reader's own time zone."""
     start, odds = int(r["game_start"].timestamp()), r["odds"]
-    need = 100 / (odds + 100) if odds > 0 else -odds / (100 - odds)
-    chance = "" if r["win_chance"] is None else f"Odds give it {100 * r['win_chance']:.1f}%, it needs {100 * need:.1f}%. "
+    chance = "" if r["win_chance"] is None else f"Odds give it {100 * r['win_chance']:.1f}%, it needs {100 * needs(odds):.1f}%. "
     note = f"*{_plain(r['line_note'])[:120]}*" if r.get("line_note") else ""
     return {"title": f"{SPORTS.get(r['sport'], '🎯')} {pick_name(r)}  {_odds(odds)}"[:120], "color": GRADES[r["grade"]],
             "description": f"{_plain(r['away'])[:60]} at {_plain(r['home'])[:60]} · <t:{start}:f> (<t:{start}:R>)\n"
@@ -222,14 +241,32 @@ def _tally(rows: list[dict]) -> str:
     n = {k: sum(r["result"] == k for r in rows) for k in ("won", "lost", "push")}
     return score({"won": n["won"], "lost": n["lost"], "void": n["push"]})
 
-def message(rows: list[dict], fresh: set[str], daily: bool = False, check: datetime | None = None) -> dict:
+def _line(name: str, rows: list[dict]) -> str:
+    return f"{name:<10}{_tally(rows) + ' ':<8}{_signed(sum(r['profit'] for r in rows) / UNIT, 2, 'u')}"
+
+def against_close(rows: list[dict]) -> list[float]:
+    """How much better than Polymarket's closing price each pick's odds were, in percent of the stake: what a bet at them is worth
+    at that price, less the stake. Only the picks whose price there is for the very same line."""
+    return [100 * (r["pm_close"] / needs(r["odds"]) - 1) for r in rows if r["pm_close"] is not None and r["pm_line"] == r["line"]]
+
+def _extras(counted: list[dict], removed: list[dict], skipped: list[dict]) -> list[str]:
+    """The record's last lines: how the picks outside it did, and how the odds taken compare with the closing price."""
+    apart = [_line(name, done) for name, rows in (("Removed", removed), ("Skipped", skipped)) if (done := [r for r in rows if r["result"]])]
+    closes = [f"{name:<10}{_signed(sum(v) / len(v), 1, '%'):<8}beat {sum(x > 0 for x in v)}/{len(v)}"
+              for name, rows in (("Counted", counted), ("Removed", removed), ("Skipped", skipped)) if (v := against_close(rows))]
+    return (["", "Not counted"] + apart if apart else []) + (["", "Odds vs Polymarket's close"] + closes if closes else [])
+
+def message(every: list[dict], fresh: set[str], daily: bool = False, check: datetime | None = None) -> dict:
     """The picks that just settled, if any, and the record. Its first line is what a phone shows; check is when finished
     games are looked at next."""
+    rows = [r for r in every if not r["taken_back"]]
+    skipped = [r for r in every if r["taken_back"] and r["skipped_at"]]
+    removed = [r for r in every if r["taken_back"] and r["sent_at"]]       # a pick taken back before it was sent is never mentioned
     done = [r for r in rows if r["result"]]
     new = [r for r in done if r["id"] in fresh]
     pnl, staked, made = sum(r["profit"] for r in done), sum(r["stake"] for r in done), sum(r["profit"] for r in new)
     won, lost = (sum(r["result"] == k for r in done) for k in ("won", "lost"))
-    waiting = [r for r in rows if not r["result"]]
+    waiting = [r for r in rows if not r["result"] and not r["unchecked"]]
     color = lambda v: GREEN if v > 0 else RED if v < 0 else GREY  # noqa: E731
     units = _signed(pnl / UNIT, 2, "u")
     table = [("Profit", f"{_cash(pnl)} ({units})"), ("Bankroll", f"${BANKROLL + pnl:,.2f}"),
@@ -237,8 +274,10 @@ def message(rows: list[dict], fresh: set[str], daily: bool = False, check: datet
              ("Win rate", f"{100 * won / (won + lost):.0f}%" if won + lost else "none yet"),
              (f"Flat ${UNIT}", _cash(sum(r["flat_profit"] for r in done)))]
     by_grade = [(g, [r for r in done if r["grade"] == g]) for g in "ABC"]
-    grades = [f"Grade {g:<4}{_tally(some):<8}{_signed(sum(r['profit'] for r in some) / UNIT, 2, 'u')}" for g, some in by_grade if some]
+    grades = [_line(f"Grade {g}", some) for g, some in by_grade if some]
     left = f"{len(waiting)} open, {_money(sum(r['stake'] for r in waiting))} at risk" if waiting else "No open picks"
+    if unchecked := sum(r["unchecked"] for r in rows):
+        left += f", {unchecked} waiting for the forecast"
     text, embeds = f"Reflex daily record: {_tally(done)}, {units} · {left}", []
     if new:
         lines = [f"{RESULTS[r['result']]} **{_plain(pick_name(r))[:80]}** {_odds(r['odds'])} · **{_cash(r['profit'])}**\n"
@@ -251,7 +290,8 @@ def message(rows: list[dict], fresh: set[str], daily: bool = False, check: datet
                        "description": "\n".join(lines)})
     when = f"Next check for results: <t:{int(check.timestamp())}:t>. A result posts only once a pick has settled." if check else ""
     embeds.append({"title": f"{'Daily ' if daily else ''}Reflex record {_tally(done)}", "url": DASHBOARD_URL, "color": color(pnl),
-                   "description": "```\n" + "\n".join([f"{n:<10}{v}" for n, v in table] + ([""] + grades if grades else [])) + f"\n```{when}",
+                   "description": "```\n" + "\n".join([f"{n:<10}{v}" for n, v in table] + ([""] + grades if grades else []) +
+                                                     _extras(rows, removed, skipped)) + f"\n```{when}",
                    "footer": {"text": f"{left}. Paper bets, kept apart from the Polymarket record."}})
     return {"content": text, "embeds": embeds}
 
@@ -263,7 +303,7 @@ def send_results(conn, url: str | None = None, http=None, sleep=time.sleep, now:
         return 0
     local = (now or datetime.now(TORONTO)).astimezone(TORONTO)
     fresh = {r["id"] for r in conn.execute(SETTLED_SQL).fetchall()}
-    rows = [dict(r) for r in conn.execute(COUNTED_SQL).fetchall()]
+    rows = [dict(r) for r in conn.execute(ALL_SQL).fetchall()]
     daily = bool(rows) and local.hour >= DAILY_HOUR and \
         conn.execute(DAILY_SQL, (f"reflex-daily:{local:%Y-%m-%d}",)).fetchone() is not None
     if fresh or daily:
@@ -271,19 +311,28 @@ def send_results(conn, url: str | None = None, http=None, sleep=time.sleep, now:
     conn.commit()
     return len(fresh)
 
-def run(conn, espn=None, http=None, again: bool = False) -> dict:
-    """Send, grade and post; with again, the open picks once more. Never raises: the run that calls it has the rules' bets
-    to see to."""
-    out = {}
-    if again:
-        conn.execute(AGAIN_SQL)
-        conn.commit()
-    for name, step in (("sent", lambda: send_new(conn, http=http)), ("removed", lambda: send_removed(conn, http=http)),
-                       ("graded", lambda: grade(conn, espn)), ("settled posted", lambda: send_results(conn, http=http))):
+def run(conn, espn=None, http=None, again: bool = False, client=None, scan=None) -> dict:
+    """Check the new picks, send, grade, read the closing prices and post; with again, the open picks once more. client:
+    Polymarket's; scan: this run's price forecast (forecast.Scan), if it has one. Never raises: the run that calls it has the
+    rules' bets to see to."""
+    espn, client = espn or Espn(), client or PolymarketClient()
+
+    def attempt(name: str, step):
         try:
-            out[name] = step()
+            return step()
         except Exception as e:      # post() keeps the webhook's address out of its errors
             conn.rollback()
-            out[name] = "failed"
             log.warning("Reflex picks not %s this run: %s", name, str(e)[:200])
-    return out
+            return "failed"
+
+    def ready():
+        reflex_prices.add_columns(conn)
+        if again:
+            conn.execute(AGAIN_SQL)
+            conn.commit()
+
+    attempt("made ready", ready)
+    return {name: attempt(name, step) for name, step in (
+        ("checked", lambda: reflex_prices.check(conn, client, espn, scan)), ("sent", lambda: send_new(conn, http=http)),
+        ("removed", lambda: send_removed(conn, http=http)), ("graded", lambda: grade(conn, espn)),
+        ("closed", lambda: reflex_prices.closing(conn, client, espn)), ("settled posted", lambda: send_results(conn, http=http)))}

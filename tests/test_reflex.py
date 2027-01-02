@@ -1,10 +1,11 @@
 """Reflex picks on Discord (sbmodel/reflex.py): each pick, removal and result once, a failed send tried again, graded by the
-final score, and the rules' record left alone."""
+final score, and the rules' record left alone. The forecast's check is off here; it has tests of its own, with the closing prices
+(test_reflex_prices.py)."""
 from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from sbmodel import discord_record, reflex
+from sbmodel import discord_record, reflex, reflex_prices
 from sbmodel.espn import Espn
 from test_discord import URL, FakeHttp
 
@@ -33,6 +34,15 @@ class Board(Espn):
     def scoreboard(self, code, day):
         return self.events
 
+@pytest.fixture(autouse=True)
+def unchecked(monkeypatch):
+    monkeypatch.setattr(reflex_prices, "settings", lambda conn: {**reflex_prices.DEFAULTS, "reflex_forecast": 0})
+
+def _did(**n):
+    """What a run returns when it did only this."""
+    return {"checked": {}, "sent": 0, "removed": 0, "graded": 0, "closed": 0, "settled posted": 0,
+            **{k.replace("_", " "): v for k, v in n.items()}}
+
 @pytest.fixture()
 def secrets(monkeypatch):
     monkeypatch.setenv("DISCORD_WEBHOOK_URL", URL)
@@ -42,7 +52,7 @@ def secrets(monkeypatch):
 def test_each_new_pick_goes_once(conn, secrets):
     _pick(conn, "a")
     http = FakeHttp()
-    assert reflex.run(conn, http=http) == {"sent": 1, "removed": 0, "graded": 0, "settled posted": 0}
+    assert reflex.run(conn, http=http) == _did(sent=1)
     (body,) = http.posts
     assert body["content"].startswith("Reflex pick: Blue Jackets to win at +116, $200, grade A\n[Open the dashboard](<https://")
     (e,) = body["embeds"]
@@ -72,7 +82,7 @@ def test_no_secret_sends_nothing(conn, monkeypatch):
     monkeypatch.delenv("DISCORD_RECORD_WEBHOOK_URL", raising=False)
     _pick(conn, "a")
     http = FakeHttp()
-    assert reflex.run(conn, http=http) == {"sent": 0, "removed": 0, "graded": 0, "settled posted": 0} and not http.posts
+    assert reflex.run(conn, http=http) == _did() and not http.posts
     assert conn.execute("SELECT sent_at FROM reflex_picks").fetchone()["sent_at"] is None
 
 def test_results_are_graded_and_posted_once(conn, secrets):
@@ -81,7 +91,7 @@ def test_results_are_graded_and_posted_once(conn, secrets):
     _pick(conn, "push", "Canadiens", "spreads", 1.0, -110, 50, "C", hours=-5)
     _pick(conn, "later")
     http = FakeHttp()
-    assert reflex.run(conn, Board(), http) == {"sent": 1, "removed": 0, "graded": 3, "settled posted": 3}
+    assert reflex.run(conn, Board(), http) == _did(sent=1, graded=3, settled_posted=3)
     body = http.posts[-1]
     assert body["content"] == "Reflex: 3 settled, +$132.00 · record 1–1–1, +1.32u"
     first, record = body["embeds"]
@@ -118,7 +128,7 @@ def test_the_longest_message_stays_within_discords_limits(conn, secrets):
     for i in range(reflex.PER_MESSAGE):
         _pick(conn, f"p{i}", "_" * 999, stake=12345, away="_" * 999, home="_" * 999)
     conn.execute("UPDATE reflex_picks SET book = repeat('_', 999), big_bets = '100% (99-99)', resting = '100%', books_toward = 16, "
-                 "books_total = 16, line_pts = -10.4, line_note = repeat('_', 999)")
+                 "books_total = 16, line_pts = -10.4, line_note = repeat('_', 999), forecast_cents = -10.04, checked_at = now()")
     conn.commit()
     http = FakeHttp()
     assert reflex.run(conn, http=http)["sent"] == reflex.PER_MESSAGE
@@ -130,8 +140,8 @@ def test_the_open_picks_can_be_sent_again(conn, secrets):
     _pick(conn, "open")
     _pick(conn, "done", hours=-5)
     http = FakeHttp()
-    assert reflex.run(conn, Board(), http) == {"sent": 1, "removed": 0, "graded": 1, "settled posted": 1}
-    assert reflex.run(conn, Board(), http, again=True) == {"sent": 1, "removed": 0, "graded": 0, "settled posted": 0}
+    assert reflex.run(conn, Board(), http) == _did(sent=1, graded=1, settled_posted=1)
+    assert reflex.run(conn, Board(), http, again=True) == _did(sent=1)
     assert len(http.posts) == 3 and reflex.run(conn, Board(), http)["sent"] == 0
 
 def test_the_record_goes_out_once_a_day(conn, secrets, monkeypatch):
@@ -141,6 +151,7 @@ def test_the_record_goes_out_once_a_day(conn, secrets, monkeypatch):
     assert reflex.send_results(conn, URL, http, now=late) == 0 and not http.posts                   # no picks yet
     _pick(conn, "won", hours=-5)
     _pick(conn, "later")
+    conn.execute("UPDATE reflex_picks SET sent_at = now()")
     assert reflex.grade(conn, Board()) == 1
     assert reflex.send_results(conn, URL, http, now=early) == 1 and reflex.send_results(conn, URL, http, now=early) == 0
     assert [p["content"].split(":")[0] for p in http.posts] == ["Reflex"]
@@ -160,13 +171,13 @@ def _remove(conn, id, why="Big bets on our side fell to 71% (a pick needs 80%)")
     conn.execute("UPDATE reflex_picks SET removed_at = now(), removed_note = %s WHERE id = %s", (why, id))
     conn.commit()
 
-def test_a_pick_taken_back_is_announced_once_and_leaves_the_record(conn, secrets):
+def test_a_pick_taken_back_is_announced_once_and_leaves_the_records_totals(conn, secrets):
     _pick(conn, "gone")
     _pick(conn, "stays", "Over", "totals", 5.5, -110, 100, "B")
     http = FakeHttp()
     assert reflex.run(conn, http=http)["sent"] == 2
     _remove(conn, "gone")
-    assert reflex.run(conn, http=http) == {"sent": 0, "removed": 1, "graded": 0, "settled posted": 0}
+    assert reflex.run(conn, http=http) == _did(removed=1)
     body = http.posts[-1]
     assert body["content"].startswith("🚫 Reflex pick removed: Blue Jackets to win. Big bets on our side fell to 71% (a pick needs 80%)\n")
     (e,) = body["embeds"]
@@ -175,16 +186,29 @@ def test_a_pick_taken_back_is_announced_once_and_leaves_the_record(conn, secrets
     assert reflex.run(conn, http=http)["removed"] == 0 and len(http.posts) == 2
     conn.execute("UPDATE reflex_picks SET game_start = game_start - interval '10 hours'")
     conn.commit()
-    assert reflex.run(conn, Board(), http) == {"sent": 0, "removed": 0, "graded": 1, "settled posted": 1}       # only the other one
-    assert "record 0–1" in http.posts[-1]["content"]                                # 3-2 is under 5.5
-    assert "No open picks" in http.posts[-1]["embeds"][-1]["footer"]["text"]
+    assert reflex.run(conn, Board(), http) == _did(graded=2, settled_posted=1)      # the result of the other one is posted
+    assert http.posts[-1]["content"] == "Reflex: ❌ Over 5.5 −$100.00 · record 0–1, −1.00u"       # 3-2 is under 5.5
+    record = http.posts[-1]["embeds"][-1]
+    assert "No open picks" in record["footer"]["text"] and "Bankroll  $9,900.00\n" in record["description"]
+    assert "\n\nNot counted\nRemoved   1–0     +2.32u\n```" in record["description"]
     assert reflex.run(conn, http=http, again=True)["sent"] == 0
+
+def test_a_removed_picks_result_alone_posts_nothing(conn, secrets):
+    _pick(conn, "gone")
+    http = FakeHttp()
+    assert reflex.run(conn, http=http)["sent"] == 1
+    _remove(conn, "gone")
+    assert reflex.run(conn, http=http)["removed"] == 1
+    conn.execute("UPDATE reflex_picks SET game_start = game_start - interval '10 hours'")
+    conn.commit()
+    assert reflex.run(conn, Board(), http) == _did(graded=1) and len(http.posts) == 2
+    assert reflex.run(conn, Board(), http) == _did()
 
 def test_a_pick_taken_back_before_it_was_sent_is_never_mentioned(conn, secrets):
     _pick(conn, "a")
     _remove(conn, "a")
     http = FakeHttp()
-    assert reflex.run(conn, http=http) == {"sent": 0, "removed": 0, "graded": 0, "settled posted": 0} and not http.posts
+    assert reflex.run(conn, http=http) == _did() and not http.posts
 
 def test_a_removal_that_missed_the_start_leaves_the_pick_standing(conn, secrets):
     _pick(conn, "a")
@@ -193,7 +217,8 @@ def test_a_removal_that_missed_the_start_leaves_the_pick_standing(conn, secrets)
     _remove(conn, "a")
     conn.execute("UPDATE reflex_picks SET game_start = now() - interval '5 hours'")
     conn.commit()
-    assert reflex.run(conn, Board(), http) == {"sent": 0, "removed": 0, "graded": 1, "settled posted": 1}
+    assert reflex.run(conn, Board(), http) == _did(graded=1, settled_posted=1)
+    assert "Not counted" not in http.posts[-1]["embeds"][-1]["description"]
 
 def test_a_failed_removal_is_tried_again(conn, secrets):
     _pick(conn, "a")
