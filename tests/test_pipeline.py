@@ -882,6 +882,19 @@ def test_sync_holds_back_first_reads_when_the_database_is_full(conn, monkeypatch
     assert stats["held_back"] == 2 and stats["wallets"] == 1
 
 
+def test_a_quiet_wallet_already_read_is_not_held_back(conn, monkeypatch):
+    """Read once with no trades, its last_synced_ts is still 0; it must be read again when the database is full."""
+    monkeypatch.setattr(config, "DB_STOP_NEW_MB", 0)
+    conn.execute("""INSERT INTO sources (wallet, heavy, last_sync_at) VALUES
+                    ('0xquiet', false, now() - interval '3 days'), ('0xheavy', true, now() - interval '3 days'),
+                    ('0xnew', false, NULL)""")
+    conn.commit()
+    stats = sync.sync_all(conn, FakeClient())
+    assert stats["held_back"] == 2 and stats["wallets"] == 1
+    assert [r["wallet"] for r in conn.execute(
+        "SELECT wallet FROM sources WHERE last_sync_at > now() - interval '1 minute'")] == ["0xquiet"]
+
+
 def test_leaderboard_profit_is_kept(conn, monkeypatch):
     from sbmodel import discover
 
@@ -1075,6 +1088,23 @@ def test_nightly_cleanup_leaves_a_big_jump_for_a_look(conn):
     assert conn.execute("SELECT count(*) AS n FROM removed_wallets").fetchone()["n"] == 0
     out = cleanup.remove_wallets(conn, compact=False)  # a manual run has no cap
     assert out["removed"] == 30 and out["left"] == 10
+
+
+def test_cleanup_removes_only_the_named_wallets(conn):
+    from sbmodel import cleanup
+    for w, role, n, clv in [("0xneg", "neutral", 60, -1), ("0xpos", "neutral", 70, 0.1), ("0xother", "neutral", 200, 0),
+                            ("0xnowtail", "tail", 90, 2), ("0xbot", "excluded", 80, 0), ("0xquiet", "thin", 5, 0)]:
+        conn.execute("INSERT INTO sources (wallet, discovered_via, last_synced_ts) VALUES (%s, ARRAY['lb:all:pnl'], 5)", (w,))
+        conn.execute("""INSERT INTO scores (wallet, day, n_picks, n_settled, n_clv, wins, losses, pushes, staked, pnl, flags,
+                                            eligible, role, lag_clv, lag_clv_se)
+                        VALUES (%s, current_date, 1, 1, %s, 0, 0, 0, 0, 0, '{wash}', false, %s, %s, 0.5)""", (w, n, role, clv))
+    conn.commit()
+    out = cleanup.remove_wallets(conn, compact=False, only=["0xNEG", "0xpos", "0xnowtail", "0xbot", "0xquiet", "0xgone"])
+    assert out["removed"] == 4
+    assert {r["wallet"] for r in conn.execute("SELECT wallet FROM sources")} == {"0xother", "0xnowtail"}
+    reasons = {r["wallet"]: r["reason"] for r in conn.execute("SELECT wallet, reason FROM removed_wallets")}
+    assert reasons == {"0xneg": "neutral: loses to the close over 60 bets", "0xpos": "neutral: no clear edge over 70 bets",
+                       "0xbot": "bot or hedger: wash", "0xquiet": "low activity: removed by hand"}
 
 
 def test_sync_reads_known_wallets_first_then_the_likeliest_tails(conn):

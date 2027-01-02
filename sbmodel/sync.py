@@ -328,15 +328,18 @@ def sync_all(conn, client: PolymarketClient, limit: int | None = None, deadline:
     """Read every active wallet's new trades, or only the wallets named in only. Wallets already read go first,
     stalest first, so the scored ones stay current. First reads come after them, the likeliest tails first: on a
     recent profit board (month or week), then by lifetime sports profit, so the ones worth most get the room when
-    the database is near its limit."""
+    the database is near its limit. A wallet read before that had no trades (last_synced_ts still 0) is not a first
+    read: it holds nothing yet, so it is read every run and shows up as soon as it bets, full database or not."""
     floor = int(time.time()) - config.LOOKBACK_DAYS * 86400
     wallets = conn.execute(
-        """SELECT wallet, id, heavy, GREATEST(last_synced_ts, %s) AS since, last_synced_ts = 0 AS first_read
-           FROM sources WHERE active AND (%s::text[] IS NULL OR wallet = ANY(%s::text[]))
-           ORDER BY last_synced_ts = 0,
-                    CASE WHEN last_synced_ts = 0
+        """SELECT wallet, id, heavy, since, first_read
+           FROM (SELECT *, GREATEST(last_synced_ts, %s) AS since,
+                        last_sync_at IS NULL OR (heavy AND last_synced_ts = 0) AS first_read FROM sources) s
+           WHERE active AND (%s::text[] IS NULL OR wallet = ANY(%s::text[]))
+           ORDER BY first_read,
+                    CASE WHEN first_read
                          THEN NOT coalesce(discovered_via && ARRAY['lb:month:pnl', 'lb:week:pnl'], false) END,
-                    CASE WHEN last_synced_ts = 0 THEN lb_pnl END DESC NULLS LAST,
+                    CASE WHEN first_read THEN lb_pnl END DESC NULLS LAST,
                     last_sync_at NULLS FIRST, wallet
            LIMIT %s""",
         (floor, only, only, limit or 1_000_000)).fetchall()

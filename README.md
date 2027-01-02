@@ -14,6 +14,7 @@ price we could still get 10 minutes after their entry, and scores each wallet ab
 2. **sync**: each wallet's trades since the last run (`/v2/activity`, 90 days back on first sync).
    Wallets already read go first, stalest first; first reads come after, the likeliest tails first (a recent
    profit board, then lifetime profit), and wait while the database is near its limit (`DB_STOP_NEW_MB`).
+   A wallet read before that had no trades isn't a first read: it is read every run, so it shows up as soon as it bets.
    Only trades on sports *games* are kept (Gamma market has a game start time). A wallet with more
    than 25,000 trades in a run (counting every market, not just sports) is synced as `heavy`: its
    positions name the sports games it bet, and only those games' trades are read. A wallet with more
@@ -58,7 +59,7 @@ price we could still get 10 minutes after their entry, and scores each wallet ab
    made $500k+ lifetime), and, off the profit boards, quiet wallets. A night that would remove more than 5% of
    the wallets removes nothing and leaves it for a manual `cleanup` run. `cleanup --weak` takes out neutral wallets that lose
    to the close over 50+ bets, once and by hand (Hasan, Dec 26), to make room for new ones, and `cleanup --extras` clears old
-   daily scores and watcher trades nothing reads. Discovery leaves bots out for good,
+   daily scores and watcher trades nothing reads. `cleanup --wallet 0x…` (any number) removes the named wallets and no others. Discovery leaves bots out for good,
    settled neutral wallets for 60 days and quiet ones for 30. Wallets sent by hand for review stay whatever
    their record, unless their trades are too many to read (a bot).
 7. Pushes the source leaderboard to the Google Sheet if `GOOGLE_SERVICE_ACCOUNT_JSON` and `SHEET_ID`

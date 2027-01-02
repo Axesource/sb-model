@@ -100,7 +100,7 @@ def main(argv=None):
                     help="wallets only if a wallet run is due: the last one started long enough ago and no bet scan is "
                          "near (sbmodel/schedule.py)")
     ap.add_argument("--wallet", action="append", default=[],
-                    help="wallet(s) for inspect or review, or the only ones to sync")
+                    help="wallet(s) for inspect or review, the only ones to sync, or the only ones cleanup removes")
     ap.add_argument("--via", default="manual", choices=["manual", "tape", "hold"],
                     help="review: manual (sent by hand: kept whatever its record), tape (a research tape "
                          "candidate: the cleanup treats it like any discovered wallet) or hold (a quiet tape "
@@ -177,10 +177,13 @@ def main(argv=None):
         log.info("exported %d wallets", print_csv(conn))
     if "cleanup" in cmds:
         from .cleanup import clear_extras, remove_wallets
+        if args.wallet and (args.weak or args.extras):
+            raise SystemExit("cleanup: --wallet goes without --weak or --extras")
         if args.extras:
             log.info("old helper rows cleared: %s", clear_extras(conn))
         if args.weak or not args.extras:
-            log.info("removed: %s", remove_wallets(conn, compact=not args.no_compact, weak=args.weak))
+            log.info("removed: %s", remove_wallets(conn, compact=not args.no_compact, weak=args.weak,
+                                                       only=args.wallet or None))
     if "discover" in cmds or (cmds & WALLET_RUNS and not args.skip_discover):
         log.info("wallet lists: %s", discover.from_lists(conn))
         log.info("leaderboards: %d rows", discover.from_leaderboards(conn, client))
