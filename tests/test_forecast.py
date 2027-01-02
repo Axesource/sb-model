@@ -3,6 +3,7 @@ paper bets (forecast.py). The refit and the trade store have tests of their own 
 import json
 import time
 from datetime import datetime, timezone
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -14,6 +15,13 @@ from sbmodel import forecast_inputs as F
 NOW = int(time.time())
 SHARP, CROWD, MAKER = "0x" + "aa" * 20, "0x" + "bb" * 20, "0x" + "cc" * 20
 PRM = dict(rules.DEFAULTS, rule_forecast=1)
+
+
+@pytest.fixture(autouse=True)
+def clock(monkeypatch):
+    """forecast.py reads the time as NOW, which the trades and starts here are set from, so it doesn't matter how long after loading
+    this file a test runs. The database's now() stays the real time."""
+    monkeypatch.setattr(forecast, "time", SimpleNamespace(time=lambda: NOW))
 
 
 # ---- a small world: markets, trades and order books, served as Polymarket's feeds serve them ----------------------------------

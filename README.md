@@ -221,29 +221,27 @@ when a run started in the last 20 minutes. It needs the Edge Function secret `GI
 that is set it only notes each slot in `dispatch_log` (its slots are older than the schedule below: set them to that when the
 token is added), and a Claude scheduled task starts the timed runs instead.
 
-**The schedule** (`sbmodel/schedule.py`; Hasan, Dec 25 and 26; Toronto time) has two kinds of run:
-- *Bet scans* (`pregame`), 18 a day: 7:50 AM, then every hour to 9:50 PM ("create hourly scans 10 minutes before 8 am - 9
-  pm so 7:50 am 8:50 am etc then remove all other scans", then a late-night one), and at 10:41 PM, 2:41 AM and 6:41 AM (Dec
-  26, after the 90-day replay, which did best with all 18). They are the only runs that place bets. A
-  scan reads the tracked wallets' new bets, refreshes the card, logs new bets and sends them, cancels unfilled NBA buys on
-  injury news against them and grades finished games; it never finds, scores or removes a wallet. Two Claude scheduled tasks,
-  one for the hourly scans and one for the night ones, start them on the minute, since GitHub starts its own timed runs 4 to
-  10 hours late.
+**The schedule** (`sbmodel/schedule.py`; Hasan, Dec 25 to 30; Toronto time) has two kinds of run:
+- *Bet scans* (`pregame`), 7 a day: 2:41, 6:41 and 9:50 AM, and 12:50, 2:50, 6:50 and 10:41 PM. "Cut bet scans and only keep the
+  necessary and good times" (Dec 30): they are the best seven of the 18 he had (hourly from 7:50 AM to 9:50 PM, and three at
+  night). They are the only runs that place bets. A scan reads the tracked wallets' new bets, refreshes the card, logs new
+  bets and sends them, cancels unfilled NBA buys on injury news against them and grades finished games; it never finds,
+  scores or removes a wallet. Two Claude scheduled tasks, one for the times at :50 and one for those at :41, start them on
+  the minute, since GitHub starts its own timed runs 4 to 10 hours late.
 - *Wallet runs* (`wallets`), about every 3 hours, day and night ("the scans every 3 hours or so finding new wallets and
   regrading current wallets/bets"): find new wallets, read every tracked wallet's new bets, settle them, get their
   closing prices, score every wallet, grade the paper bets, and check the open buys (filled, or off on injury news). They
   place no bets. The first from 5 AM on is the day's `nightly`, which also applies the schema, takes out wallets that add
   nothing and games past the retention, and gives the tables' space back. The scheduled tasks ask for one after each scan, and
   GitHub's timer asks at no set time (six lines, about 25 starts a day, no Claude usage), between the night's scans too. Both
-  use `--if-stale`: it runs one only if the last started 160 minutes ago or more and no scan is due within 40 minutes, and a long one stops
+  use `--if-stale`: it runs one only if the last started 160 minutes ago or more and no scan is due within 40 minutes or was due in the last 3, and a long one stops
   reading before the next scan.
 
-How much each hourly schedule catches, over 45 days, counting the sides his tails bought in cells that pass the strict rule's
-bettor tests, with a scan's bets in 4 minutes after it starts and at least 5 before the game: the thirteen scans until Dec 25 772 of 913 (85%), the
-14 hourly ones 752 (82%), with 9:50 PM 787 (86%). A later extra scan would add little more (2:50 AM 8 more than 9:50 PM,
-3:50 AM 11, nearly all esports), and 9:50 PM is the last look at injury news before the 10:00 and 10:30 PM starts. Of the
-scans' minute, :50 catches the most, but for a game that starts on the hour its bets have about 6 minutes to fill: in the log so
-far 17% of the sides decided 5 to 10 minutes before the start filled, against 43% at 25 to 90 minutes and 65% past 4 hours.
+Why these seven: `research/hourly/fewer.py` tried every set of the 18 times over 90 days (`research/hourly/RESULTS.md`). They
+keep 84% of the bets that filled and all of the closing line value; an eighth, at 7:50 PM, would keep 3% more, and each one
+after it 1 to 3%. Of the tails of Dec 30, over 45 days, they catch 361 of the 431 sides all 18 catch, and 323 of the 359 caught
+25 minutes or more before the start, when a buy still fills. Wallet runs come as often as before: with GitHub's asks of Dec 26
+to 30, seven a day either way. Between 6:50 PM and a 10 PM start an open NBA buy gets its injury check from a wallet run.
 
 Bet alerts (`sbmodel/alerts.sql`): the Claude scheduled task calls `claim_rule_alerts()`, which returns each BET of
 Hasan's rules that hasn't been sent, as a ready line (the bettor's price, my price, the fair price, the edge, the
@@ -269,8 +267,10 @@ them. A Claude session writes each pick to `reflex_picks` with its price, book a
 and the price and grade don't change afterwards. Every bet scan and wallet run sends the new ones, grades finished games by
 ESPN's final scores and posts what settled with the Reflex record; `python -m sbmodel reflex` does it at once. Each pick is
 a card colored by its grade, with bars for our side's share of the big bets, of the resting money and of the books that
-moved; `reflex --again` sends the open ones once more. Every record post says when finished games are checked next, and from
-9 AM Toronto the Reflex record goes out once a day whether or not anything settled.
+moved; `reflex --again` sends the open ones once more. A pick that stops passing the scan before its game is taken back
+(Dec 30): the next run says so once, with the reason, in the new bets' channel, and from then on it isn't graded or counted,
+but if the game starts before that message could go, the pick stands. Every record post says when finished games are checked
+next, and from 9 AM Toronto the Reflex record goes out once a day whether or not anything settled.
 
 Phone alerts (`sbmodel/notify.py`): off. On Dec 16 Hasan chose to keep the alerts in Claude, so no `NTFY_TOPIC`
 secret is set and nothing is sent. With one set, the run that logs a bet would push it to the phone at once

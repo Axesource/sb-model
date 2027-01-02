@@ -2,6 +2,7 @@
 (forecast_store.py). Skipped without requirements-learn.txt."""
 import shutil
 import time
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -16,6 +17,15 @@ from sbmodel import forecast_inputs as F  # noqa: E402
 
 NOW = int(time.time()) // 3600 * 3600
 DAY = 86400
+
+
+@pytest.fixture(autouse=True)
+def clock(monkeypatch):
+    """forecast.py and forecast_store.py read the time as 45 minutes past NOW, and World sets its starts and trades from then, so it
+    doesn't matter how long after loading this file a test runs. Not on the hour, as the store has to round it down."""
+    for module in (forecast, forecast_store):
+        monkeypatch.setattr(module, "time", SimpleNamespace(time=lambda: NOW + 2700.5))
+    monkeypatch.setattr("test_forecast.NOW", NOW + 2700)
 
 
 @pytest.fixture()
@@ -152,17 +162,17 @@ def test_a_refit_adds_the_games_since_the_last_one(store, tmp_path, monkeypatch)
     stray = tmp_path / "stray"
     stray.write_bytes(b"a part whose run died before its markets went up")
     release = FakeRelease({**{p.name: p for p in store.iterdir()}, f"trades-{end + 50}.parquet": stray})
-    w = World().market("n1", hours=(NOW - 10 * 3600 - time.time()) / 3600, closed=True, outcomePrices='["1", "0"]')
-    w.market("n2", hours=(NOW - 2 * 3600 - time.time()) / 3600).market("c410", hours=(NOW - 12 * 3600 - time.time()) / 3600, closed=True)
+    w = World().market("n1", hours=-10, closed=True, outcomePrices='["1", "0"]')
+    w.market("n2", hours=-2).market("c410", hours=-12, closed=True)
     # Read: the first game. Not yet: a game of two hours ago. Already there: a game that was moved.
-    ago = (time.time() - NOW) / 60 + 600
+    ago = 10 * 60                                                # the first game began this many minutes ago
     w.trade(ago + 60, "n1", .50, 100, who=SHARP).trade(ago + 30, "n1", .49, 100, buy=False, who="0x" + "ee" * 20).trade(ago - 30, "n1", .8, 5)
     w.trade(ago + 60, "c410", .50, 100)
     monkeypatch.setattr(forecast_store, "Release", lambda tag: release)
     monkeypatch.setattr(forecast_store, "PolymarketClient", lambda: w)
     folder = tmp_path / "here"
     assert forecast_store.refresh(folder) is release
-    new = NOW - 6 * 3600 if time.time() < NOW + 3600 else None
+    new = NOW - 6 * 3600
     assert f"trades-{end + 50}.parquet" not in release.got and list(release.files)[-3:] == [f"{k}-{new}.parquet" for k in ("wallets", "trades", "markets")]
     c = duckdb.connect()
     read = lambda q: c.execute(q.format(f"{folder}/", new)).fetchall()  # noqa: E731
@@ -174,7 +184,7 @@ def test_a_refit_adds_the_games_since_the_last_one(store, tmp_path, monkeypatch)
     assert h.n == 421 and h.m.set_index("cond").pay0["n1"] == 1
 
     # A fresh model: nothing to do, unless it is forced.
-    release.files[f"model-{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}.npz"] = stray
+    release.files[f"model-{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime(NOW))}.npz"] = stray
     n = len(release.files)
     assert forecast_store.refresh(folder) is None and len(release.files) == n
     assert forecast_store.refresh(folder, force=True) is release and len(release.files) == n      # the store has it all

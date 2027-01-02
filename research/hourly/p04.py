@@ -1,9 +1,9 @@
-"""Every (scan, tail, side) with what was known at the scan. usage: p04.py <schedule> <out> ; schedule: hourly | old13 | h24"""
+"""Every (scan, tail, side) with what was known at the scan. usage: p04.py <schedule> <out> ; schedule: hourly | onhour | old13 | now18"""
 import duckdb,time,sys,datetime as dt,numpy as np,pandas as pd
 from zoneinfo import ZoneInfo
 from qsim import Q,F,rt
 t0=time.time(); TZ=ZoneInfo('America/Toronto'); sch,out=sys.argv[1],sys.argv[2]
-SL={'hourly':[(h,50) for h in range(7,22)],'onhour':[(h,0) for h in range(8,22)],'old13':[(2,41),(6,41),(8,41)]+[(h,41) for h in range(11,20)]+[(22,41)]}[sch]
+SL={'hourly':[(h,50) for h in range(7,22)],'onhour':[(h,0) for h in range(8,22)],'now18':[(2,41),(6,41)]+[(h,50) for h in range(7,22)]+[(22,41)],'old13':[(2,41),(6,41),(8,41)]+[(h,41) for h in range(11,20)]+[(22,41)]}[sch]
 D0=dt.date(2026,9,26); ND=int(sys.argv[3]) if len(sys.argv)>3 else 90
 sc=[]
 for i in range(ND):

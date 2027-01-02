@@ -1,0 +1,27 @@
+3 2:41 AM, 9:50 AM, 7:50 PM | tracked 64% of the filled bets, 70% of the CLV dollars; every wallet 63% of the filled bets, 79% of the CLV dollars;
+4 2:41 AM, 6:41 AM, 9:50 AM, 7:50 PM | tracked 72% of the filled bets, 88% of the CLV dollars; every wallet 70% of the filled bets, 95% of the CLV dollars;
+5 2:41 AM, 6:41 AM, 9:50 AM, 5:50 PM, 10:41 PM | tracked 77% of the filled bets, 93% of the CLV dollars; every wallet 76% of the filled bets, 109% of the CLV dollars;
+6 2:41 AM, 6:41 AM, 9:50 AM, 2:50 PM, 6:50 PM, 10:41 PM | tracked 82% of the filled bets, 98% of the CLV dollars; every wallet 81% of the filled bets, 113% of the CLV dollars;
+7 2:41 AM, 6:41 AM, 9:50 AM, 12:50 PM, 2:50 PM, 6:50 PM, 10:41 PM | tracked 84% of the filled bets, 101% of the CLV dollars; every wallet 85% of the filled bets, 116% of the CLV dollars;
+8 2:41 AM, 6:41 AM, 9:50 AM, 12:50 PM, 2:50 PM, 5:50 PM, 7:50 PM, 10:41 PM | tracked 88% of the filled bets, 98% of the CLV dollars; every wallet 88% of the filled bets, 121% of the CLV dollars;
+9 2:41 AM, 6:41 AM, 9:50 AM, 12:50 PM, 2:50 PM, 5:50 PM, 6:50 PM, 7:50 PM, 10:41 PM | tracked 89% of the filled bets, 102% of the CLV dollars; every wallet 89% of the filled bets, 124% of the CLV dollars;
+10 2:41 AM, 6:41 AM, 8:50 AM, 9:50 AM, 10:50 AM, 12:50 PM, 2:50 PM, 5:50 PM, 7:50 PM, 10:41 PM | tracked 93% of the filled bets, 103% of the CLV dollars; every wallet 93% of the filled bets, 115% of the CLV dollars;
+11 2:41 AM, 6:41 AM, 8:50 AM, 9:50 AM, 10:50 AM, 12:50 PM, 2:50 PM, 5:50 PM, 6:50 PM, 7:50 PM, 10:41 PM | tracked 94% of the filled bets, 106% of the CLV dollars; every wallet 93% of the filled bets, 118% of the CLV dollars;
+12 2:41 AM, 6:41 AM, 7:50 AM, 8:50 AM, 9:50 AM, 10:50 AM, 12:50 PM, 2:50 PM, 5:50 PM, 6:50 PM, 7:50 PM, 10:41 PM | tracked 95% of the filled bets, 108% of the CLV dollars; every wallet 94% of the filled bets, 121% of the CLV dollars;
+the pick ranks 1 of 31824 sets of seven: 2:41 AM, 6:41 AM, 9:50 AM, 12:50 PM, 2:50 PM, 6:50 PM, 10:41 PM
+tracked most filled bets on the first half: 2:41 AM, 6:41 AM, 8:50 AM, 11:50 AM, 2:50 PM, 6:50 PM, 10:41 PM | on the second half 83% (best there 86%, a typical seven 71%)
+tracked most filled bets on the second half: 2:41 AM, 6:41 AM, 9:50 AM, 1:50 PM, 5:50 PM, 7:50 PM, 10:41 PM | on the first half 81% (best there 88%, a typical seven 74%)
+every wallet most filled bets on the first half: 2:41 AM, 6:41 AM, 8:50 AM, 11:50 AM, 4:50 PM, 7:50 PM, 10:41 PM | on the second half 83% (best there 85%, a typical seven 75%)
+every wallet most filled bets on the second half: 2:41 AM, 6:41 AM, 9:50 AM, 1:50 PM, 4:50 PM, 7:50 PM, 10:41 PM | on the first half 85% (best there 87%, a typical seven 77%)
+tracked      all 18                 bets 1146 filled 841 (100%) 517-299 profit 8917 roi 7.4 ±5.6 clv 1.9 ±0.55 against all 18 +0.00 ±0.00 harsh 0.47 CLV dollars 1837 drawdown -1290
+tracked      the 7 kept             bets 941 filled 709 (84%) 439-252 profit 7138 roi 7.0 ±6.2 clv 2.04 ±0.59 against all 18 +0.14 ±0.25 harsh 0.66 CLV dollars 1869 drawdown -1766
+tracked      the 11 cut             bets 917 filled 654 (78%) 405-231 profit 6151 roi 6.4 ±6.2 clv 1.48 ±0.59 against all 18 -0.43 ±0.29 harsh -0.1 CLV dollars 1240 drawdown -1296
+tracked      kept and 7:50 PM       bets 962 filled 729 (87%) 449-262 profit 6931 roi 6.6 ±6.1 clv 2.07 ±0.58 against all 18 +0.17 ±0.22 harsh 0.64 CLV dollars 1915 drawdown -1780
+tracked      kept without 12:50 PM  bets 901 filled 686 (82%) 428-240 profit 7248 roi 7.3 ±6.3 clv 2.11 ±0.61 against all 18 +0.21 ±0.27 harsh 0.73 CLV dollars 1807 drawdown -2031
+tracked      five: 2, 6, 9, 18, 22  bets 843 filled 640 (76%) 399-224 profit 7111 roi 7.6 ±6.5 clv 2.21 ±0.63 against all 18 +0.31 ±0.31 harsh 0.88 CLV dollars 1823 drawdown -1910
+every wallet all 18                 bets 2403 filled 1637 (100%) 995-595 profit 12623 roi 5.1 ±3.6 clv 1.27 ±0.47 against all 18 +0.00 ±0.00 harsh -0.42 CLV dollars 2304 drawdown -1795
+every wallet the 7 kept             bets 2024 filled 1386 (85%) 842-508 profit 9104 roi 4.2 ±4.0 clv 1.38 ±0.49 against all 18 +0.11 ±0.25 harsh -0.29 CLV dollars 2691 drawdown -1564
+every wallet the 11 cut             bets 1988 filled 1346 (82%) 812-497 profit 7549 roi 3.6 ±3.9 clv 1.08 ±0.52 against all 18 -0.19 ±0.22 harsh -0.75 CLV dollars 1571 drawdown -2381
+every wallet kept and 7:50 PM       bets 2072 filled 1426 (87%) 864-526 profit 8495 roi 3.9 ±3.9 clv 1.39 ±0.48 against all 18 +0.12 ±0.24 harsh -0.29 CLV dollars 2828 drawdown -1701
+every wallet kept without 12:50 PM  bets 1928 filled 1322 (81%) 811-476 profit 10502 roi 5.1 ±4.0 clv 1.35 ±0.51 against all 18 +0.08 ±0.27 harsh -0.25 CLV dollars 2622 drawdown -1497
+every wallet five: 2, 6, 9, 18, 22  bets 1802 filled 1224 (75%) 756-436 profit 10897 roi 5.6 ±4.1 clv 1.37 ±0.53 against all 18 +0.10 ±0.30 harsh -0.18 CLV dollars 2484 drawdown -1650
