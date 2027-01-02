@@ -261,15 +261,27 @@ Toronto: net units, cash, ROI, record, win rate, settled bets, bankroll, average
 open bets and results by sport. It counts as the dashboard does, from `paper_start`. `discordtest --record` sends it now.
 
 Reflex picks (`sbmodel/reflex.py`, Dec 29): paper bets at sportsbooks, found on Reflex Odds in a Claude session, on the
-same Discord channels as the bets above but with their own $10,000 bankroll and record; nothing in the rules' record counts
-them. A Claude session writes each pick to `reflex_picks` with its price, book and grade (A stakes 2 units, B 1, C half),
-and the price and grade don't change afterwards. Every bet scan and wallet run sends the new ones, grades finished games by
-ESPN's final scores and posts what settled with the Reflex record; `python -m sbmodel reflex` does it at once. Each pick is
-a card colored by its grade, with bars for our side's share of the big bets, of the resting money and of the books that
-moved; `reflex --again` sends the open ones once more. A pick that stops passing the scan before its game is taken back
-(Dec 30): the next run says so once, with the reason, in the new bets' channel, and from then on it isn't graded or counted,
-but if the game starts before that message could go, the pick stands. Every record post says when finished games are checked
-next, and from 9 AM Toronto the Reflex record goes out once a day whether or not anything settled.
+same Discord channels as the bets above but with their own $10,000 bankroll and record; nothing in the rules' record
+counts them. A Claude session writes each pick to `reflex_picks` with its price, book and grade (A stakes 2 units, B 1,
+C half), and the price and grade don't change afterwards. Every bet scan and wallet run sends the new ones that our own
+price forecast backs, grades finished games by ESPN's final scores and posts what settled with the Reflex record;
+`python -m sbmodel reflex` does it at once. Each pick is a card colored by its grade, with bars for our side's share of
+the big bets, of the resting money and of the books that moved, and the forecast; `reflex --again` sends the open ones
+once more. A pick that stops passing the scan before its game is taken back (Dec 30): the next run says so once, with
+the reason, in the new bets' channel, and from then on it isn't counted, but if the game starts before that message
+could go, the pick stands. Every record post says when finished games are checked next, and from 9 AM Toronto the Reflex
+record goes out once a day whether or not anything settled.
+
+The forecast's say in the Reflex picks (`sbmodel/reflex_prices.py`, Jan 2): a pick is only sent if the forecast has our
+side's price at Polymarket rising half a cent or more by the start (`reflex_forecast_min` in `model_params`; with
+`reflex_forecast` at 0 every pick is sent). The first run after a pick is saved asks the forecast about it, once. A pick
+it doesn't back, or has no call on, is skipped and never sent: `skipped_at` is set, and `removed_at` with it, so
+whatever leaves the removed picks out leaves it out too. A pick on a game more than 47 hours away waits for a run that
+has the game in the forecast's reach. If a later scan finds a skipped pick again, write its new price and time in the
+row and empty `removed_at`, and the next run asks once more. Removed and skipped picks are graded too, for lines of
+their own in the record, outside its totals, so a query over `result` has to leave them out, as `TAKEN_BACK` in
+`sbmodel/reflex.py` does. Once its game has begun, every pick also gets Polymarket's last price before the start
+(`pm_close`), and the record shows how the odds taken compare with it.
 
 Phone alerts (`sbmodel/notify.py`): off. On Dec 16 Hasan chose to keep the alerts in Claude, so no `NTFY_TOPIC`
 secret is set and nothing is sent. With one set, the run that logs a bet would push it to the phone at once

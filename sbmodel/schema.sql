@@ -441,10 +441,22 @@ ALTER TABLE reflex_picks ADD COLUMN IF NOT EXISTS line_2h_pts double precision; 
 ALTER TABLE reflex_picks ADD COLUMN IF NOT EXISTS line_note text;
 ALTER TABLE reflex_picks ADD COLUMN IF NOT EXISTS line_checked_at timestamptz;
 -- A pick taken back before its game because it stopped passing the scan (Dec 30). Its message goes out once, and from then on
--- it isn't graded or counted.
+-- it isn't counted; its result is kept (since Jan 2), for a line of its own in the record.
 ALTER TABLE reflex_picks ADD COLUMN IF NOT EXISTS removed_at timestamptz;
 ALTER TABLE reflex_picks ADD COLUMN IF NOT EXISTS removed_note text;
 ALTER TABLE reflex_picks ADD COLUMN IF NOT EXISTS removed_sent_at timestamptz;
+-- Jan 2 (sbmodel/reflex_prices.py): our own price forecast is asked before a pick is sent, and a pick it doesn't back is skipped:
+-- never sent, and removed_at is set with skipped_at, so what leaves the removed picks out leaves it out too.
+ALTER TABLE reflex_picks ADD COLUMN IF NOT EXISTS checked_at timestamptz;         -- when the forecast was asked; no pick is sent before
+ALTER TABLE reflex_picks ADD COLUMN IF NOT EXISTS forecast_cents double precision;  -- how far it had our side's price moving by the start
+ALTER TABLE reflex_picks ADD COLUMN IF NOT EXISTS skipped_at timestamptz;
+-- Our side at Polymarket, on the line nearest ours, and its midpoints, for the picks sent, removed and skipped alike.
+ALTER TABLE reflex_picks ADD COLUMN IF NOT EXISTS pm_condition text;
+ALTER TABLE reflex_picks ADD COLUMN IF NOT EXISTS pm_token text;
+ALTER TABLE reflex_picks ADD COLUMN IF NOT EXISTS pm_line double precision;       -- that line, for our side
+ALTER TABLE reflex_picks ADD COLUMN IF NOT EXISTS pm_price double precision;      -- when the pick's odds were taken
+ALTER TABLE reflex_picks ADD COLUMN IF NOT EXISTS pm_close double precision;      -- the last before the start
+ALTER TABLE reflex_picks ADD COLUMN IF NOT EXISTS closed_at timestamptz;          -- when they were read, whether or not there was a price
 
 -- Finished runs: nightlies, bet scans (since Dec 22) and wallet runs (since Dec 25). When the last wallet run started
 -- says whether the next one is due (sbmodel wallets --if-stale; sbmodel/schedule.py).
@@ -594,6 +606,9 @@ INSERT INTO model_params (key, value, note) VALUES
     ('rule_forecast_min', 0, 'with rule_forecast on: the least the forecast must have the price move by the start, in cents'),
     ('rule_forecast_quiet', 50, 'with rule_forecast on: no bet if the game last traded longer ago than this, in minutes'),
     ('forecast_bets', 1, 'at 1, the forecast makes paper bets of its own (forecast_bets), apart from the rules'' bets'),
+    ('reflex_forecast', 1, 'at 1, a Reflex pick is only sent if our own price forecast backs it (sbmodel/reflex_prices.py); at 0 every pick is'),
+    ('reflex_forecast_min', 0.5, 'with reflex_forecast on: the least the forecast must have the pick''s price rise by the start, in cents'),
+    ('reflex_forecast_quiet', 50, 'with reflex_forecast on: no pick if the game last traded longer ago than this, in minutes'),
     ('rule_habit_max_pct', 10, 'Hasan''s rules: betting both sides of a market, or selling a quarter of a position or more before the start, more often than this (percent of markets or bets) is a habit')
 ON CONFLICT (key) DO NOTHING;
 

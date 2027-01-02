@@ -53,9 +53,9 @@
               (sbmodel/discord.py); every run that logs a bet sends it the same way. With
               --last, the latest bet and its status; with --record, the track record, to its own channel
               (DISCORD_RECORD_WEBHOOK_URL; sbmodel/discord_record.py)
-  reflex      send the Reflex picks not sent yet to Discord, say which were taken back, grade the finished ones and post
-              their results, with a record of their own (sbmodel/reflex.py); every bet scan and wallet run does it too.
-              With --again, the open picks are sent once more
+  reflex      send the Reflex picks not sent yet to Discord, if our price forecast backs them (sbmodel/reflex_prices.py), say
+              which were taken back, grade the finished ones and post their results, with a record of their own
+              (sbmodel/reflex.py); every bet scan and wallet run does it too. With --again, the open picks are sent once more
   fills       check the open resting buys against the prices since they went in: filled so far, or still resting
               (every wallet run and bet scan does it too; check_open_fills in sbmodel/grading.py)
 """
@@ -276,8 +276,8 @@ def main(argv=None):
             conn.rollback()
             log.exception("forecast's bets not graded this run")
     if cmds & {"pregame", "reflex", *WALLET_RUNS}:
-        from .reflex import run as run_reflex
-        log.info("Reflex picks: %s", run_reflex(conn, again=args.again and "reflex" in cmds))  # apart from the rules' bets and their record
+        from .reflex import run as run_reflex  # apart from the rules' bets and their record
+        log.info("Reflex picks: %s", run_reflex(conn, again=args.again and "reflex" in cmds, client=client, scan=forecast))
     if cmds & {"pregame", "fills", *WALLET_RUNS}:
         from .grading import check_open_fills
         try:
